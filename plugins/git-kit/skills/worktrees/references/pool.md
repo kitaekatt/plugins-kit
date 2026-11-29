@@ -165,6 +165,7 @@ Remove inputs that the repository does not use.
 | `pool.upstream` | Optional remote-tracking branch, such as `origin/dev` or `upstream/develop`. The remote must exist, the name must have the form `<remote>/<branch>`, and `..` is invalid. Default: the remote default branch resolved below. |
 | `pool.rebuildable` | Optional list of relative gitignore-style globs for reproducible ignored outputs. Default: empty list. No glob can match tracked files. |
 | `pool.idle_claim_hours` | Integer, default 2. Maintenance parks a live session's claim after this many hours without change or process use. 0 keeps every live claim. |
+| `pool.copy_on_write` | Boolean, default true. Clone a step's `recreate` outputs from the source clone instead of running the step. See [Copy-on-write setup](#copy-on-write-setup). false always runs the steps. |
 | `setup[].id` | Unique stable ID: letters, digits, underscore, or hyphen, starting with a letter. |
 | `setup[].argv` | Nonempty argument array. Commands run in declaration order without a shell. |
 | `setup[].path_bound` | Boolean, default false. Repeat this step after relocation during preparation, take, or adoption. |
@@ -172,6 +173,7 @@ Remove inputs that the repository does not use.
 | `rerun_files` | Map from tracked inputs to known setup IDs. Default: empty map. |
 
 Preparation runs every setup step in declaration order.
+A step can get its outputs by a copy-on-write clone instead; see [Copy-on-write setup](#copy-on-write-setup).
 Take follows the selection rules in [Claims](#claims).
 The record stores input object IDs and a definition hash.
 `pool.upstream` selects the upstream for spare creation, freshness, and safety checks.
@@ -222,6 +224,37 @@ User `~/.claude/bootstrap.json` and `bootstrap.local.json` can set
 Project layers cannot change it. At or below the floor, only new builds block.
 Takes, release, reconciliation, reuse, and removal remain available.
 Setup can still fail for lack of space.
+
+## Copy-on-write setup
+
+By default (`pool.copy_on_write: true`), each setup run (preparation, take
+reruns) first checks whether the source clone can supply a step's outputs.
+The source clone is the record's `repo.source_clone`, normally the main checkout.
+A step gets its outputs by a clone when all of these are true:
+
+- The step is not `path_bound` and declares `recreate` paths.
+- `rerun_files` maps at least one input to the step.
+- Each of those inputs in the source clone's working tree has the same blob as the worktree's `HEAD`.
+- Each `recreate` path exists in the source clone, is not a symbolic link, and is not older than the newest of those inputs.
+- A probe clone of one input into the worktree succeeds.
+
+Then git-kit clones each `recreate` path and does not run the step's command.
+The step counts as built. Only `recreate` paths are cloned, so a step must
+declare every output it makes. Other ignored data, such as a local database or
+`pool.rebuildable` files that no step recreates, is never cloned.
+macOS uses clonefile(2) (APFS). Linux uses `cp --reflink=always` after an
+FICLONE probe. Symbolic links stay links. A cloned file shares no data with the
+source after a write: each side changes only its own copy.
+
+Otherwise the step runs as before. The reason is in the log and the record.
+Windows and other platforms always run the steps. A probe that reports an
+unsupported filesystem or a clone across volumes runs the steps. A clone
+that fails after the probe passed fails the setup: the record keeps the error
+and the log, the same as a failed command.
+
+Each setup run adds `setup.steps.<id>` to the record:
+`{"method": "clone" | "run", "reason": <why not cloned, or null>, "seconds": <duration>}`.
+The setup log has one `copy-on-write <id>:` line and one `setup <id>: cloned|ran in <seconds>s` line for each step.
 
 ## Claims
 
@@ -551,8 +584,8 @@ Record version 1 contains `id`, `repo`, `path`, `state`, `operation`, `holder`,
 `processes`, `extension`, `safety`, `worker`, and `error`.
 Operation stores name, phase, previous state, time, and rename paths.
 Holder stores agent, session, claim, claim time, PID, and start identity.
-Setup stores built OID, definition hash, input OIDs, selected steps, and
-the final-path result. Errors store step, reason, exit code, and log.
+Setup stores built OID, definition hash, input OIDs, selected steps, per-step
+method (`steps`), and the final-path result. Errors store step, reason, exit code, and log.
 Release retains `last_claim`. Dead-holder recovery retains `last_holder`.
 Adoption retains the prior waiting details in `last_waiting`.
 Optional `discard` stores the inventory-bound proposal, `user_direction`, and outcome,
