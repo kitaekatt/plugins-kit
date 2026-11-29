@@ -580,6 +580,28 @@ Remediation lanes do not classify -- they apply edits from the decided list.
 Carry exact before/after text for a before/after FIX; a lane records "failed"
 (not a guess) when the before-text no longer matches.
 
+### Size remediation target (0.8 of the limit)
+
+When a remediation cuts a file, or a set of files that shares one total,
+because its size is over a limit X (lines, tokens or characters: a
+threshold whose breach is a FAIL, such as `import_max_lines` or
+`wrapper_max_lines`, or a harness limit such as Claude Code's total for the
+instruction files it loads), the cut brings the size to 0.8X or less.
+Cutting to just under X is an incomplete remediation: the next small
+addition crosses X again, and the audit repeats to remove a few lines.
+
+- A finding that proposes a size cut states the target number (0.8X) and
+  the current size.
+- When the cuts the audit can name do not reach 0.8X, the finding says so
+  and gives the shortfall. It does not present a cut that stops just under
+  X as complete.
+- A size signal (R-3, PD-7, skill-standards 3.1) is not a limit. It
+  prompts a CRP evaluation, and a split made for it moves what the CRP test
+  names, with no size target.
+- A harness limit reaches the audit only through the request or the
+  harness message that names it. Carry X and the files it totals into the
+  findings, because a detect lane reads one file and cannot see a total.
+
 ### Step 6 -- Final summary
 
 When `fixMode` is `propose`, nothing was edited: render each FIX finding and

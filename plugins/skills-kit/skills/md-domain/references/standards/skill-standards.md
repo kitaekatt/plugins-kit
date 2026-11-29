@@ -696,7 +696,7 @@ stub, and the procedure lives in a `references/` document the agent reads once.
 | **Required blocks** | SKILL.md file with frontmatter and trigger; ONE numbered step that follows a procedure document under `references/`; that procedure document, which holds the ordered steps, tool commands and consulted content |
 | **Required patterns** | activation metadata, exclusion clause, a direct citation of every `references/` file the stub names (a cited file that does not exist is a FAIL) |
 | **Optional blocks** | a `technique_wrapper:` YAML block with `procedure` (skill-relative path), optional `identity` and `arguments`; normally absent |
-| **Prohibited patterns** | a body longer than `wrapper_max_lines` lines (default 40); a `technique_skill:` contract beside it (a skill claims one type); `techniques`, `steps`, `rules`, `counters`, `facts`, `patterns`, `members`, `index` or `anti_patterns` keys in the optional block |
+| **Prohibited patterns** | a body longer than `wrapper_max_lines` lines (default 40; a cut targets 0.8 of the limit; see `../lanes/audit-lane.md`, "Size remediation target"); a `technique_skill:` contract beside it (a skill claims one type); `techniques`, `steps`, `rules`, `counters`, `facts`, `patterns`, `members`, `index` or `anti_patterns` keys in the optional block |
 | **Audit** | Rules `wrapper-ordered-step`, `wrapper-procedure-cited`, `wrapper-max-lines` (all FAIL). The YAML contract row is judgment-required without a block, never a FAIL. Does the procedure document, read once, let the agent finish the technique on every later firing? |
 
 ### capability-skill

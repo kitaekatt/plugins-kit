@@ -12,7 +12,14 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterator
 
-import worktrees as wt
+# The hook runs under the bootstrap interpreter, but the lifecycle extensions
+# it loads import pydantic, which only the git-kit venv holds. Re-exec there
+# first; the vendored guard is stdlib-only and a no-op inside the venv.
+from bootstrap_guard import reexec_under_plugin_venv  # noqa: E402
+
+reexec_under_plugin_venv("git-kit")
+
+import worktrees as wt  # noqa: E402
 
 if TYPE_CHECKING:
     from worktree_lifecycle import Lifecycle

@@ -1504,15 +1504,16 @@ GIT_BACKGROUND_TECHNIQUE = (
     "            " + SNAPSHOT_LAUNCHER_SKILL + " land <latest sha> -F <msgfile>. Report the `landed` sha with\n"
     "            `tree_equal` and `patch_id_equal`. The commit equals the reviewed content, and edits made after\n"
     "            the freeze stay as unstaged changes. If the user asks to commit while the runner is still\n"
-    "            working, say so and land when it returns. A non-zero exit: report its stderr and stop; never\n"
-    "            substitute `git commit -- <paths>`, `git stash` or a reset. A committed range has nothing to land.\n"
+    "            working, say so and land when it returns. A committed range has nothing to land.\n"
     "          tool: Bash\n"
     "      checklist:\n"
     "        - Target chosen: this session's own paths (freeze run before editing resumed) or a committed range's tip and base\n"
     "        - ONE runner launched with `run_in_background: true` and the fixed brief; the user told in one line; no waiting, polling or sleeping\n"
     "        - Findings and every `?` gate presented in one turn\n"
     "        - Uncommitted fixes reviewed as a delta (`--snapshot <snap2> --base <snap1>`); superseded snapshots dropped\n"
-    "        - Landed with `snapshot_review.py land` only on the user's request or a named CLAUDE.md requirement, with the landed sha reported; otherwise reported ready"
+    "        - Landed with `snapshot_review.py land` only on the user's request or a named CLAUDE.md requirement, with the landed sha reported; otherwise reported ready\n"
+    "      gotchas:\n"
+    "        - A `land` that exits non-zero may still have landed a commit (its post-commit verification or snapshot cleanup failed). Report its stderr and any `landed` sha, then stop. Never substitute `git commit -- <paths>`, `git stash` or a reset: each commits or discards content the review did not see."
 )
 
 # p4 counterparts of the git runner tokens above. Only the CL's own files are
@@ -1600,7 +1601,7 @@ P4_BACKGROUND_TECHNIQUE = (
     "          action: |\n"
     "            Before the CL is submitted, run `verify <latest record>` and report the result with the\n"
     "            snapshot id: exit 0 means the CL equals the reviewed snapshot and is ready for the user's own\n"
-    "            `p4 submit -c <CL>`; exit 1 names the files to review again first. This skill never submits.\n"
+    "            `p4 submit -c <CL>`; exit 1 names the files to review again first.\n"
     "            If the user asks to submit while the runner is still working, say the review is running.\n"
     "          tool: Bash\n"
     "      checklist:\n"
@@ -1609,7 +1610,9 @@ P4_BACKGROUND_TECHNIQUE = (
     "        - ONE runner launched with `run_in_background: true` and the fixed brief; the user told in one line; no waiting, polling or sleeping\n"
     "        - verify run on hand-back; findings, every `?` gate, fold-in candidates and changed files presented in one turn\n"
     "        - Fixes and fold-ins reviewed again on a new freeze; superseded records dropped\n"
-    "        - verify reported with the snapshot id before the CL is submitted; nothing submitted by the agent"
+    "        - verify reported with the snapshot id before the CL is submitted; nothing submitted by the agent\n"
+    "      gotchas:\n"
+    "        - This skill never submits. `p4 submit -c <CL>` stays the user's, run after `verify` exits 0, because only the user decides that the reviewed CL ships."
 )
 
 P4_STEP10 = f"""\

@@ -234,7 +234,7 @@ The criteria below flag the prohibited cases.
 
 **Test:** scan for lines matching `^@`; for each, check the imported file's size; flag imports of files > 50 lines.
 
-**Severity:** FAIL on large `@import`. **Remedy:** replace `@path/to/file` with prose: "See path/to/file when working on X."
+**Severity:** FAIL on large `@import`. **Remedy:** replace `@path/to/file` with prose: "See path/to/file when working on X." If the import stays, the cut targets 0.8 of the limit; see `../lanes/audit-lane.md`, "Size remediation target".
 
 #### A-3. Stale references
 

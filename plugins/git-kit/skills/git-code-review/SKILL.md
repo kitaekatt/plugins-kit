@@ -97,8 +97,7 @@ technique_skill:
             "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${CLAUDE_PLUGIN_ROOT}/scripts/snapshot_review.py" land <latest sha> -F <msgfile>. Report the `landed` sha with
             `tree_equal` and `patch_id_equal`. The commit equals the reviewed content, and edits made after
             the freeze stay as unstaged changes. If the user asks to commit while the runner is still
-            working, say so and land when it returns. A non-zero exit: report its stderr and stop; never
-            substitute `git commit -- <paths>`, `git stash` or a reset. A committed range has nothing to land.
+            working, say so and land when it returns. A committed range has nothing to land.
           tool: Bash
       checklist:
         - Target chosen: this session's own paths (freeze run before editing resumed) or a committed range's tip and base
@@ -106,4 +105,6 @@ technique_skill:
         - Findings and every `?` gate presented in one turn
         - Uncommitted fixes reviewed as a delta (`--snapshot <snap2> --base <snap1>`); superseded snapshots dropped
         - Landed with `snapshot_review.py land` only on the user's request or a named CLAUDE.md requirement, with the landed sha reported; otherwise reported ready
+      gotchas:
+        - A `land` that exits non-zero may still have landed a commit (its post-commit verification or snapshot cleanup failed). Report its stderr and any `landed` sha, then stop. Never substitute `git commit -- <paths>`, `git stash` or a reset: each commits or discards content the review did not see.
 ```
