@@ -761,44 +761,18 @@ claude_md:
       keywords: [full suite green, pre-existing failure, is this my regression, baseline, arm64, apple silicon, amd64, detect_arch, platform.machine, host arch, faked current_os, monkeypatch, worktree baseline, test isolation, passes on my machine]
       summary: "\"The full suite is green\" is a per-HOST claim, not a repo fact. Establish a baseline at the merge-base on YOUR machine before treating any failure as your regression -- and when mocking the platform, mock the ARCH too, not just the OS."
       detail: |
-        Five tests/bootstrap/test_manifest_normalization.py scoop tests failed on every arm64
-        machine and passed on every amd64 one, from their introduction (b14471bf) until
-        2026-09-01. The mechanism generalizes past this one case and is the reusable part:
-        _resolve_download_def keys on f"{current_os}-{detect_arch()}", and detect_arch() reads
-        the REAL host CPU via platform.machine() no matter what current_os a test fakes. The
-        fixtures use p4-kit's real "windows-amd64" key with current_os="windows" but never
-        monkeypatched detect_arch, so on arm64 the composed key is "windows-arm64", nothing
-        matches, and scoop promotion silently does not fire. The tests were not stale and the
-        engine was not broken -- production always derives current_os and detect_arch() from
-        the same real machine, which is exactly what lets a Windows-on-ARM box decline an
-        amd64-only binary. The fix was to pin detect_arch in the five tests.
-        TWO DURABLE RULES.
-        (1) AUTHORING: a test that fakes one axis of the platform must fake every axis the
-        code under test reads. Faking the OS while leaving the arch live produces a test that
-        is green on the author's machine and red on half the fleet, and the failure looks like
-        a defect in the feature rather than a gap in the mock.
-        (2) DIAGNOSIS: never accept a tracked document's claim that the suite is green as
-        evidence about YOUR machine. First undo your own edits for a moment and re-run the
-        failing tests; when that cannot answer it, run the suite at the merge-base in a
-        read-only worktree (never a branch switch -- the tree is shared; remove the worktree
-        afterwards, per "Worktrees and scratch copies") and diff the failure sets. That costs a
-        couple of minutes and is the only thing that distinguishes "I broke this" from "this
-        was already red here". A standing green claim is the most misleading kind of stale
-        documentation, because it converts someone else's pre-existing failure into your
-        apparent regression.
+        Rules: a test that fakes one platform axis fakes every axis the code reads;
+        baseline at the merge-base on your machine before calling a failure yours.
+        Worked case (arm64 detect_arch) and the diagnosis steps:
+        docs/reference/testing.md, "A green suite is a per-host claim".
       origin: "2026-09-01 -- a session investigating seven standing failures found five were an arm64 artifact and one a POSIX-vs-Windows path artifact; only one (awesome-kit missing an openai declaration) was a real gap. The root CLAUDE.md had asserted the suite was green, which is why a worktree baseline had to be built by hand to trust anything."
       added: "2026-09-01"
     - id: bootstrap_json_for_deps
       keywords: [bootstrap.json, plugin dependencies, venv, pyyaml, uv, no manual install, dependency manifest]
       summary: Plugin Python dependencies are declared in bootstrap.json + pyproject.toml and installed by the bootstrap engine using uv. Do not run pip / python -m venv manually.
       detail: |
-        Each plugin that ships Python scripts declares its venv requirements in bootstrap.json
-        ("venv": { "check_imports": [...] }) and its actual dependencies in pyproject.toml. The
-        bootstrap engine creates a venv at ~/.claude/plugins/data/<marketplace>/<plugin>/.venv/
-        using uv, installs deps from pyproject.toml, and verifies the check_imports succeed. Do
-        not pip install at the user or system level; do not python -m venv manually. If a plugin
-        needs a new dep, add it to that plugin's pyproject.toml and update check_imports in
-        bootstrap.json.
+        Venv lives at ~/.claude/plugins/data/<marketplace>/<plugin>/.venv/. Rules: the
+        pyproject.toml + check_imports and no-manual-install conventions below.
       origin: User directive 2026-04-28 during YAML contract refactor; existing pattern in unreal-kit/bootstrap.json + p4-kit/bootstrap.json.
       added: "2026-04-28"
     - id: never_run_bootstrap_hook_directly
@@ -1056,37 +1030,15 @@ claude_md:
       keywords: [workflow opinion, configurable with a default, opinionated stance, register, hardcoded assumption, branch name, durability roots, reviewer roster, cooldown constant, treat as noise, deliberate deviation, audit, OP-1, seam]
       summary: Every workflow opinion a plugin imposes must be configurable with a sensible default OR registered in CLAUDE.md as a deliberate stance. Anything else is a finding, and the remediation is a config seam -- never prose telling the reader to tolerate it.
       detail: |
-        A workflow opinion is an assumption about how the CONSUMER's team works (branch
-        names, layout, VCS, must-be-committed, review rosters, thresholds, cadences), as
-        opposed to something intrinsic to the plugin's job. Test: would a competent team
-        reasonably do this differently and still want the plugin?
-        The register exists to make branch (b) falsifiable. An opinion that is neither
-        configurable nor listed in the register is a finding BY CONSTRUCTION, so "it is a
-        deliberate stance" cannot be claimed at review time about an unregistered opinion.
-        Sharpest signal, and it is greppable: when THIS repo cannot live with one of its
-        own plugins' opinions, the seam was needed. The worked case is task-kit:task --
-        it held that dev/tasks/<stub> is durable and must be committed, this repo
-        gitignores dev/ entirely, and the remediation first chosen was root CLAUDE.md
-        telling the reader to "treat those as noise". That fixed one machine, converged
-        nobody, and left every consumer the same friction with no instructions. Grep for
+        A workflow opinion is an assumption about how the CONSUMER's team works
+        (branch names, layout, VCS, review rosters, thresholds, cadences). An opinion
+        neither configurable nor registered is a finding by construction. Grep for
         "treat .* as noise", "does not apply to this repo", "deliberate deviation".
-        RESOLVED in awesome-kit 0.26.0, and the resolution sharpens the razor: the fix was
-        NOT a config key. The plugin now DETECTS what git actually does instead of
-        assuming the consumer's answer. Prefer
-        that shape whenever the environment can be asked: a seam makes the user restate
-        something the tool could have observed, and it is a second source of truth that can
-        disagree with reality. Reach for a config key when the choice is a genuine
-        PREFERENCE, not when it is an observable FACT. Note also what the prose remedy
-        cost while it stood: the unhandled case was not merely noisy, it CRASHED archive
-        mid-write, and the "noise" framing is why that read as expected friction for weeks.
-        Full razor narrative: `plugins/CLAUDE.md`. Criteria OP-1..OP-7, detection methods,
-        examples both ways, the table of known unremediated findings, and the audit
-        procedure: `docs/reference/plugin-opinion-razor.md`. OP-1 (no maintainer-only material on the
-        published surface) is PARTLY reachable by md-domain: skill-standards.md SR-4
-        (reader fit) flags maintainer-only material inside a skill's references/*.md,
-        which those claims used to carve out. It is one judgment criterion over one
-        markdown document, not the razor -- OP-1 also covers non-markdown artifacts
-        and surfaces outside a skills tree, which no lane reads.
+        Prefer DETECTING an observable fact over a config key; a key is for a genuine
+        preference. Razor narrative: `plugins/CLAUDE.md`. Criteria OP-1..OP-7, the
+        task-kit worked case and its detection resolution, the findings table and the
+        audit procedure: `docs/reference/plugin-opinion-razor.md`. md-domain's SR-4
+        reaches only part of OP-1 (markdown inside a skill's references/).
       origin: "2026-08-08 -- user direction after the orchestrate skill was found shipping plugins-kit build machinery; generalized from that instance into a razor with a register, on the expectation that the repo will be audited against it."
       added: "2026-08-08"
     - id: no_build_machinery_in_published_plugins
@@ -1159,80 +1111,29 @@ claude_md:
         When the symptom is the right answer from the wrong source, test the wiring, not
         the behaviour. Never hand-clear a stale .pth. Fixed:
         venv_check.scan_editable_installs, pinned by tests/bootstrap/test_venv_check.py.
-      origin: "2026-08-10 -- found while verifying that a published bootstrap_lib.codex resolved from the INSTALLED copy; llm-scripting-kit's own venv was resolving its superseded 0.6.1 cache dir. (A first reading blamed a second repo clone, because the recorded path spelled ~/.claude as D:\\Dev\\claude-settings; that is the same directory through the symlink, so compare paths with realpath before concluding the root moved.) RESOLVED 2026-08-21: two live bootstrap passes (bootstrap 0.86.0 -> 0.86.1, content-pipeline-kit 0.12.0 -> 0.13.0) each named the stale .pth and re-synced, both resulting .pth files were confirmed to point at the current version, and venv_check plus its tests were read to confirm both shapes are covered rather than only the two that happened to fire."
+      origin: "2026-08-10 -- found while verifying that a published bootstrap_lib.codex resolved from the INSTALLED copy; llm-scripting-kit's own venv was resolving its superseded 0.6.1 cache dir. (A first reading blamed a second repo clone, because the recorded path spelled ~/.claude through a Windows drive path to the claude-settings checkout; that is the same directory through the symlink, so compare paths with realpath before concluding the root moved.) RESOLVED 2026-08-21: two live bootstrap passes (bootstrap 0.86.0 -> 0.86.1, content-pipeline-kit 0.12.0 -> 0.13.0) each named the stale .pth and re-synced, both resulting .pth files were confirmed to point at the current version, and venv_check plus its tests were read to confirm both shapes are covered rather than only the two that happened to fire."
       added: "2026-08-10"
       updated: "2026-08-21"
     - id: bootstrap_python_interpreter_variables
       keywords: [BOOTSTRAP_PYTHON, BOOTSTRAP_PROJECT_PYTHON, python, python3, py, interpreter, bare python, uv run python, project_python, interpreter_env, python_interpreter, requires_bootstrap, python not found, default vs forced]
       summary: Every Python call site outside plugins-kit's own maintainer commands invokes Python through `BOOTSTRAP_PYTHON` / `BOOTSTRAP_PROJECT_PYTHON`, never bare `python`/`python3`/`py` and never `uv run python` -- the engine exports both every pass, the SessionStart hook writes both into every Claude session before any skip gate, and shell integration keeps `BOOTSTRAP_PROJECT_PYTHON` current per directory in a terminal.
       detail: |
-        Two names, two call-site forms. Project code (documented human commands
-        in a consumer project, a project's own scripts) uses the nested,
-        defaulting form:
-          "${BOOTSTRAP_PROJECT_PYTHON:-${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}}"
-        Bootstrap's own code and stdlib-only glue use the forced form:
-          "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}"
-        DEFAULT VS FORCED: project calls default to the project's own venv, then
-        to the bootstrap interpreter, and are never forced past that; bootstrap's
-        own code is forced to run under the same interpreter every time.
-        Full contract, the visibility table across every surface, per-shell
-        forms, and the opt-outs: the `/bootstrap` fact `python_interpreter` and
-        plugins/bootstrap/skills/bootstrap/references/python-interpreter.md.
+        Call-site forms and default-vs-forced: "Python interpreter variables" above.
+        Contract, visibility table, per-shell forms, opt-outs and the per-session cd
+        gotcha: plugins/bootstrap/skills/bootstrap/references/python-interpreter.md.
         Guard: tests/repo-scripts/test_python_invocation_standard.py.
-      gotchas:
-        - "`uv run python` is a different mechanism (an interpreter choice made
-          by the `uv` package manager) and is not a substitute for either
-          variable in shipped code -- see the `uv run [--extra dev] python`
-          paragraph above for where it still applies to plugins-kit's own
-          maintainer commands."
-        - A Bash tool call that `cd`s to a different project inside one Claude
-          session keeps the session's starting values; they are not
-          re-resolved per directory change inside a single session.
       origin: "2026-09-16 -- BOOTSTRAP_PYTHON / BOOTSTRAP_PROJECT_PYTHON shipped for every Python call site, on every OS, superseding an engine-process-only draft that never landed on this file."
       added: "2026-09-16"
     - id: claude_plugin_root_not_in_bash
       keywords: [CLAUDE_PLUGIN_ROOT, unset in Bash, /scripts/x.py, <PLUGIN>_ROOT, plugin_root_env_var_name, CLAUDE_ENV_FILE, gate-skipped session, hooks.json command, preload, CLAUDE_PLUGIN_DATA, sync_to_data]
       summary: "`CLAUDE_PLUGIN_ROOT` is substituted by Claude Code in three surfaces (a hooks.json `command:`, a skill `!` preload, a plugin skill's markdown body and `allowed-tools` Bash rules) and is UNSET in the Bash tool's environment, so a command an agent types or copies from any other document runs it as `/scripts/x.py`. There, an agent-typed command anchors on the bootstrap-exported `<PLUGIN>_ROOT` with a `:?` guard instead."
       detail: |
-        The mechanism is owned one scope down by `plugins/CLAUDE.md`, under "Three
-        surfaces expand `${CLAUDE_PLUGIN_ROOT}`": the three surfaces the harness
-        expands (a `hooks/hooks.json` `command:` field; a skill `!` preload,
-        where Claude Code substitutes only its own names such as
-        `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_SESSION_ID}` and refuses a preload
-        carrying any other expansion; and a plugin skill's markdown body plus
-        Bash rules in its `allowed-tools` frontmatter, per the Claude Code skills
-        documentation), the variable's absence everywhere else
-        including the Bash tool's environment, the `/scripts/x.py` that a command
-        carrying it resolves to, the `"${<PLUGIN>_ROOT:?<msg>}"` replacement
-        form, `plugin_root_env_var_name` in
-        plugins/bootstrap/bootstrap_lib/env_var_check.py, the `export_env_var`
-        call that exports it, and -- from bootstrap 0.141.0 -- the pre-gate
-        record that re-emits the name into a gate-skipped session while its
-        recorded directory still exists, so `:?` still fails loudly on purpose
-        but in a narrower set of cases. The preload rule is established in
-        plugins/bootstrap/skills/bootstrap/references/python-interpreter.md,
-        "Skill preload commands", and restated in that skill's SKILL.md.
-        Per-site survey, its WORKING / DOC / BROKEN classes and the per-plugin
-        counts: docs/reference/plugin-root-variable-sites.md. Guard:
-        tests/repo-scripts/test_claude_plugin_root_expansion.py, which enforces
-        the surface-aware rule: the harness variable in a skill body, the
-        `<PLUGIN>_ROOT` form in every non-substituted document. A skill body
-        needs no bootstrap pass. Only the two gotchas below are recorded here.
-      gotchas:
-        - "Do not substitute `CLAUDE_PLUGIN_DATA`. It is set, but when measured
-          it held the data directory of a DIFFERENT plugin (codex-openai-codex),
-          so anchoring on it silently points one plugin's lookup at another's.
-          As a `${CLAUDE_PLUGIN_DATA}` substitution in a plugin skill it is
-          that plugin's data directory; the hazard is the Bash-side variable."
-        - "The data directory is not a general anchor for a shipped script
-          either. `sync_to_data` is null for git-kit, skills-kit, awesome-kit,
-          hue-kit and cache-kit, and unreal-kit syncs only `lib`; claude-ui-kit
-          is the one plugin that syncs `scripts`, declaring a `sync_to_data`
-          entry with src `scripts` and dst `scripts` in its bootstrap.json. So
-          ~/.claude/plugins/data/plugins-kit/claude-ui-kit/scripts/ does hold
-          that plugin's shipped scripts, while the same path under a plugin that
-          declares no such entry does not exist. What the data directory anchors
-          for every plugin is a venv INTERPRETER, not a script."
+        Mechanism: `plugins/CLAUDE.md`, "Three surfaces expand `${CLAUDE_PLUGIN_ROOT}`";
+        the preload rule: plugins/bootstrap/skills/bootstrap/references/python-interpreter.md,
+        "Skill preload commands". Site survey, classes, and the rejected anchors
+        (never `CLAUDE_PLUGIN_DATA`; the data dir anchors a venv interpreter, not a
+        script): docs/reference/plugin-root-variable-sites.md. Guard:
+        tests/repo-scripts/test_claude_plugin_root_expansion.py.
       origin: "2026-10-01 -- measured while finding that agent-typed commands in skills and references used ${CLAUDE_PLUGIN_ROOT}; the complementary correction to the Plugin System 'Variable expansion' bullet."
       added: "2026-10-01"
     - id: windows_spawn_no_detached_process
@@ -1244,7 +1145,7 @@ claude_md:
         independent of the parent's, so detachment intent is kept. Rationale and
         measurement: plugins/bootstrap/bootstrap_lib/harvest.py (the comment above its
         creationflags). Guard for llm_kit.jobs.supervisor._spawn_options:
-        tests/llm-kit/test_job_supervisor.py::test_spawned_console_programs_get_no_visible_window,
+        katsoft-libs tests/llm-kit/test_job_supervisor.py::test_spawned_console_programs_get_no_visible_window,
         which asserts a grandchild has no visible console window.
       origin: "2026-10-24 -- llm_kit.jobs.supervisor spawned with DETACHED_PROCESS and a test run opened dozens of terminal windows (the venv python.exe launcher of each grandchild); bootstrap's harvest had hit the same trap earlier. Fixed in katsoft-llm-kit 1.7.1."
       added: "2026-10-24"
