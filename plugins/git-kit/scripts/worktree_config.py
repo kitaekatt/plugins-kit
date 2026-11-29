@@ -67,6 +67,7 @@ class Pool(BaseModel):
     rerun_files: dict[str, list[str]] = Field(default_factory=dict)
     rebuildable: list[str] = Field(default_factory=list)
     idle_claim_hours: StrictInt = Field(default=2, ge=0)  # 0 keeps every live session's claim.
+    copy_on_write: StrictBool = True  # Clone unchanged setup outputs from the source clone.
 
     @field_validator("upstream")
     @classmethod

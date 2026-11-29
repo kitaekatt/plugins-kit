@@ -24,6 +24,7 @@ from worktree_paths import registration_matches
 import worktree_safety as safety
 import worktree_extensions as extensions
 import worktree_discard as discard_work
+import worktree_cow as cow
 
 ERRORS = (OSError, ValueError, subprocess.SubprocessError)
 TEXT_LIMIT = 500  # Characters of one stored text that status output keeps.
@@ -455,18 +456,37 @@ class Lifecycle:
         log = self.state / "logs" / f"{record['id']}.log"
         log.parent.mkdir(parents=True, exist_ok=True)
         record["setup"]["selected"] = [s.id for s in selected]
+        config = self.settings.config.pool
+        source = Path(record["repo"]["source_clone"])
+        probe: list[str | None] = []  # One probe clone per call, made only when a step qualifies.
         for step in selected:
             self.transition(record, record["operation"]["name"], f"setup:{step.id}")
             safety.remove_outputs(path, step.recreate)
+            started = time.perf_counter()
+            inputs = [name for name, ids in config.rerun_files.items() if step.id in ids]
+            reason = "pool.copy_on_write is false" if not config.copy_on_write else cow.source_reason(source, path, step, inputs)
+            if reason is None:
+                if not probe:
+                    probe.append(cow.unavailable(source / inputs[0], path))
+                reason = probe[0]
             with log.open("a", encoding="utf-8") as stream:
-                stream.write(f"cwd={path}\n$ {' '.join(step.argv)}\n")
-                stream.flush()
-                executable = shutil.which(step.argv[0])
-                if executable is None:
-                    raise ValueError(f"setup {step.id}: executable missing: {step.argv[0]}; log: {log}")
-                subprocess.run([executable, *step.argv[1:]], cwd=path, stdin=subprocess.DEVNULL,
-                               stdout=stream, stderr=subprocess.STDOUT, check=True)
-        config = self.settings.config.pool
+                if reason is None:
+                    stream.write(f"copy-on-write {step.id}: clone {', '.join(step.recreate)} from {source}\n")
+                    stream.flush()
+                    for output in step.recreate:
+                        cow.clone_tree(source / output, path / output)
+                else:
+                    stream.write(f"copy-on-write {step.id}: not used: {reason}\ncwd={path}\n$ {' '.join(step.argv)}\n")
+                    stream.flush()
+                    executable = shutil.which(step.argv[0])
+                    if executable is None:
+                        raise ValueError(f"setup {step.id}: executable missing: {step.argv[0]}; log: {log}")
+                    subprocess.run([executable, *step.argv[1:]], cwd=path, stdin=subprocess.DEVNULL,
+                                   stdout=stream, stderr=subprocess.STDOUT, check=True)
+                seconds = round(time.perf_counter() - started, 3)
+                stream.write(f"setup {step.id}: {'cloned' if reason is None else 'ran'} in {seconds}s\n")
+            record["setup"].setdefault("steps", {})[step.id] = {
+                "method": "clone" if reason is None else "run", "reason": reason, "seconds": seconds}
         record["setup"].update(built_oid=wt.git(path, "rev-parse", "HEAD"),
             definition_hash=hashlib.sha256(config.model_dump_json().encode()).hexdigest(),
             inputs={p: wt.git(path, "rev-parse", f"HEAD:{p}") for p in config.rerun_files},
