@@ -69,6 +69,14 @@ SITES = {
         "exempt", "def wrap_identity",
         "the `age -p` passphrase flag; the executable is age, not claude",
     ),
+    ("plugins/git-kit/scripts/worktree_migration.py", "claude_file_evidence", "LIST"): (
+        "exempt", "def claude_file_evidence",
+        "the `lsof -p <pids>` pid flag; the executable is lsof, not claude",
+    ),
+    ("plugins/git-kit/scripts/worktree_safety.py", "process_cwd", "LIST"): (
+        "exempt", 'shutil.which("lsof")',
+        "the `lsof -p <pid>` pid flag; the executable is lsof, not claude",
+    ),
 }
 
 

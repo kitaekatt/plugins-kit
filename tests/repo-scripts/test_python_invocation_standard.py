@@ -855,11 +855,11 @@ _CLEAN_CODE_KIT_PYTHON_ALLOWLIST: dict[str, AllowlistEntry] = {
         "under that resolved absolute path -- not a bare spawn (pdf-kit's "
         "custom_bootstrap.py pattern)"),
     "plugins/clean-code-kit/scripts/clean_code_kit/parsers.py": AllowlistEntry(
-        'GRAMMARS = ("python", "typescript")',
+        'GRAMMARS = ("python", "typescript",',
         "tree-sitter grammar names passed to tree_sitter_language_pack.download, "
         "not an interpreter"),
     "plugins/clean-code-kit/scripts/clean_code_kit/languages.py": AllowlistEntry(
-        'duplication=("python", "typescript"),',
+        'python=_PY, typescript=_TS, javascript=_JS,',
         "\"python\" is a language name in the LANE_LANGUAGES table and \"py\" is "
         "a file extension in SOURCE_EXTENSIONS, not interpreter invocations"),
 }

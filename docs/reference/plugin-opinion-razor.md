@@ -256,6 +256,15 @@ uncommitted-folder rule, both defaulting to today's behaviour. Note also that th
 prefixes are baked into argparse as `choices=["tmp", "dev/tasks"]`, so the durability
 semantics ride entirely on which of exactly two literal strings prefixes a path.
 
+**Resolution (awesome-kit 0.26.0).** The fix was not a config key: the plugin
+detects what git does with the task root instead of assuming the consumer's answer (see
+the task-kit row under BORDERLINE). Prefer that shape whenever the environment can be
+asked. A seam makes the user restate something the tool could observe, and it is a
+second source of truth that can disagree with reality. Reach for a config key when the
+choice is a genuine PREFERENCE, not an observable FACT. While the prose remedy stood, the
+unhandled case CRASHED archive mid-write, and the "noise" framing is why that read as
+expected friction for weeks.
+
 ### OP-7 -- VCS, branch-name, and path assumptions are declared
 
 The most common shape of undeclared opinion, and the easiest to detect.

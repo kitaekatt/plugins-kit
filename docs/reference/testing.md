@@ -288,3 +288,31 @@ Only an explicit prefix opts out. `PYTHONDONTWRITEBYTECODE` is not an opt-out: i
 stops Python from writing `.pyc` files but still reads existing ones, so a stale
 `__pycache__` from an earlier run would be reused. With it set, the fresh prefix
 stays empty and nothing stale is read.
+
+## A green suite is a per-host claim
+
+Five tests/bootstrap/test_manifest_normalization.py scoop tests failed on every arm64
+machine and passed on every amd64 one, from their introduction (b14471bf) until
+2026-09-01. The mechanism generalizes past this one case and is the reusable part:
+_resolve_download_def keys on f"{current_os}-{detect_arch()}", and detect_arch() reads
+the REAL host CPU via platform.machine() no matter what current_os a test fakes. The
+fixtures use p4-kit's real "windows-amd64" key with current_os="windows" but never
+monkeypatched detect_arch, so on arm64 the composed key is "windows-arm64", nothing
+matches, and scoop promotion silently does not fire. The tests were not stale and the
+engine was not broken -- production always derives current_os and detect_arch() from
+the same real machine, which is exactly what lets a Windows-on-ARM box decline an
+amd64-only binary. The fix was to pin detect_arch in the five tests.
+TWO DURABLE RULES.
+(1) AUTHORING: a test that fakes one axis of the platform must fake every axis the
+code under test reads. Faking the OS while leaving the arch live produces a test that
+is green on the author's machine and red on half the fleet, and the failure looks like
+a defect in the feature rather than a gap in the mock.
+(2) DIAGNOSIS: never accept a tracked document's claim that the suite is green as
+evidence about YOUR machine. First undo your own edits for a moment and re-run the
+failing tests; when that cannot answer it, run the suite at the merge-base in a
+read-only worktree (never a branch switch -- the tree is shared; remove the worktree
+afterwards, per "Worktrees and scratch copies") and diff the failure sets. That costs a
+couple of minutes and is the only thing that distinguishes "I broke this" from "this
+was already red here". A standing green claim is the most misleading kind of stale
+documentation, because it converts someone else's pre-existing failure into your
+apparent regression.

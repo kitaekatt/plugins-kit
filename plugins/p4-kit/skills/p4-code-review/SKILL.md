@@ -100,7 +100,7 @@ technique_skill:
           action: |
             Before the CL is submitted, run `verify <latest record>` and report the result with the
             snapshot id: exit 0 means the CL equals the reviewed snapshot and is ready for the user's own
-            `p4 submit -c <CL>`; exit 1 names the files to review again first. This skill never submits.
+            `p4 submit -c <CL>`; exit 1 names the files to review again first.
             If the user asks to submit while the runner is still working, say the review is running.
           tool: Bash
       checklist:
@@ -110,4 +110,6 @@ technique_skill:
         - verify run on hand-back; findings, every `?` gate, fold-in candidates and changed files presented in one turn
         - Fixes and fold-ins reviewed again on a new freeze; superseded records dropped
         - verify reported with the snapshot id before the CL is submitted; nothing submitted by the agent
+      gotchas:
+        - This skill never submits. `p4 submit -c <CL>` stays the user's, run after `verify` exits 0, because only the user decides that the reviewed CL ships.
 ```
