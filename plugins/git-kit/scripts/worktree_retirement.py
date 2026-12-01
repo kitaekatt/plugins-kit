@@ -76,12 +76,18 @@ def evidence(obj: Lifecycle, record: dict[str, Any], *, recover_removed: bool = 
         return {"safe": False, "at": time.time(), "blockers": [problem]}
     path = Path(record["path"])
     op = record["operation"]
-    if (recover_removed and op.get("name") == "parked-recheck" and op.get("phase") == "reserved"
-            and not path.exists() and not path.is_symlink()):
+    if recover_removed and not path.exists() and not path.is_symlink():
         obj.record_path(record)
-        if not any(registration_matches(row, path) for row in wt.records(Path(record["repo"]["source_clone"]))):
-            return {"safe": True, "at": time.time(), "blockers": [], "absent": True,
-                    "reason": "reserved removal completed; directory and registration absent"}
+        source = Path(record["repo"]["source_clone"])
+        if not any(registration_matches(row, path) for row in wt.records(source)):
+            # Nothing remains at the path for a removal to lose; retiring the record deletes nothing.
+            ours = op.get("name") == "parked-recheck" and op.get("phase") == "reserved"
+            reason = ("reserved removal completed; directory and registration absent" if ours else
+                      "directory and Git registration already removed outside the lifecycle")
+            return {"safe": True, "at": time.time(), "blockers": [], "absent": True, "reason": reason}
+        return {"safe": False, "at": time.time(), "blockers": [
+            f"worktree directory is missing but Git still registers it: {path}; restore the directory, or run "
+            f"git -C {source} worktree prune to drop the stale registration and let maintenance retire the record"]}
     problem = migration.legacy_problem(obj, record)
     if problem:
         return {"safe": False, "at": time.time(), "blockers": [problem]}

@@ -961,3 +961,100 @@ def test_lifecycle_user_install_scenarios(lifecycle, scope):
     else:
         with pytest.raises(ValueError, match="install git-kit at user level"):
             require_install(lifecycle.repo)
+
+
+def test_a_build_that_failed_in_ready_is_recycled_in_place(lifecycle, monkeypatch):
+    """Trigger: path-bound setup failed after the build moved to ready/ (A-CharacterAdapter, 2026-12-01).
+
+    Revert relocate's same-path return -> the next maintenance raises "Claim destination already exists" (red).
+    """
+    import worktree_lifecycle as lc
+
+    obj = lifecycle
+    real_setup = lc.Lifecycle.setup
+    calls = []
+
+    def failing_second_setup(self, record, selected):
+        calls.append(record["id"])
+        if len(calls) == 2:  # the path-bound pass, after the move to ready/
+            raise ValueError("bootstrap: Operation not permitted")
+        return real_setup(self, record, selected)
+
+    monkeypatch.setattr(lc.Lifecycle, "setup", failing_second_setup)
+    first = obj.maintain()
+    [record] = obj.read_records()
+    assert record["state"] == "failed" and Path(record["path"]).parent.name == "ready"
+    assert first["failures"] and first["built"] == []
+    monkeypatch.setattr(lc.Lifecycle, "setup", real_setup)
+
+    second = obj.maintain()
+
+    assert obj.get(record["id"])["state"] == "ready"
+    assert second["recycled"] == [record["id"]] and not second.get("failures")
+
+
+def test_a_failing_build_environment_never_stops_maintenance_or_grows_the_pool(lifecycle, monkeypatch):
+    """Revert the per-record catch in maintain -> maintain raises and nothing else runs (red)."""
+    import worktree_lifecycle as lc
+
+    obj = lifecycle
+
+    def always_fails(self, record, selected):
+        raise ValueError("bootstrap: Operation not permitted")
+
+    monkeypatch.setattr(lc.Lifecycle, "setup", always_fails)
+    for _ in range(3):
+        result = obj.maintain()
+        assert result["outcome"] == "failed" and result["failures"]
+    assert len(obj.read_records()) <= obj.settings.config.pool.size
+
+
+def parked_with_dead_holder(obj, monkeypatch, agent: str) -> dict:
+    """A claimed worktree with work, whose holder session ended: it is parked, files preserved (the reported route)."""
+    import worktree_safety as safety
+
+    obj.maintain()
+    taken = obj.take(agent, "s", process=holder())
+    path = Path(taken["path"])
+    (path / "work").write_text("committed, never on the upstream")  # keeps it parked, as the reported ones were
+    git(path, "add", "work")
+    git(path, "commit", "-qm", "work")
+    with monkeypatch.context() as patch:
+        patch.setattr(safety, "holder_state", lambda identity: "dead")
+        obj.maintain()
+    assert obj.get(taken["id"])["state"] == "parked"
+    return taken
+
+
+def test_a_parked_worktree_removed_outside_the_lifecycle_is_retired_and_deletes_nothing(lifecycle, monkeypatch):
+    """Trigger: a raw git worktree remove of a parked worktree (A-CharacterAdapter, 2026-12-01).
+
+    Revert the generalized absent check in worktree_retirement.evidence -> the record stays parked with
+    "removal failed: ... cannot change to" (red).
+    """
+    obj = lifecycle
+    taken = parked_with_dead_holder(obj, monkeypatch, "raw-removed")
+    git(obj.repo, "worktree", "remove", taken["path"])
+
+    obj.maintain()
+
+    record = obj.get(taken["id"])
+    assert record["state"] == "removed", record
+    assert record["safety"]["reason"] == "directory and Git registration already removed outside the lifecycle"
+
+
+def test_a_missing_directory_git_still_registers_names_the_prune(lifecycle, monkeypatch):
+    import shutil
+
+    obj = lifecycle
+    taken = parked_with_dead_holder(obj, monkeypatch, "rm-rf")
+    shutil.rmtree(taken["path"])
+
+    obj.maintain()
+
+    record = obj.get(taken["id"])
+    assert record["state"] == "parked"
+    assert any("Git still registers it" in b and "worktree prune" in b for b in record["safety"]["blockers"]), record
+    git(obj.repo, "worktree", "prune")
+    obj.maintain()
+    assert obj.get(taken["id"])["state"] == "removed"

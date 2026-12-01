@@ -20,7 +20,7 @@ from bootstrap_guard import data_dir
 from worktree_config import (SETTINGS_FILE, Step, home_config, inventory_api, load, read_object, require_enabled,
                              require_install, upstream_of, validate_config)
 from worktree_pool import _file_lock, remote_url, repo_identity
-from worktree_paths import registration_matches
+from worktree_paths import path_identity, registration_matches
 import worktree_safety as safety
 import worktree_extensions as extensions
 import worktree_discard as discard_work
@@ -521,6 +521,9 @@ class Lifecycle:
     def relocate(self, record: dict[str, Any], destination: Path, name: str) -> None:
         previous = self.record_path(record)
         self.validate_path(destination)
+        if previous.exists() and path_identity(previous) == path_identity(destination):
+            # Already there: a build that failed after its move to ready/ is recycled in place.
+            return
         if destination.exists() or destination.is_symlink():
             raise ValueError(f"Claim destination already exists: {destination}")
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -1047,6 +1050,7 @@ class Lifecycle:
             with _file_lock(self.state / "launch.lock", blocking=True):
                 atomic_json(self.state / "maintenance.json", worker)
             result: dict[str, Any] = {"outcome": "complete", "built": [], "recycled": [], "removed": []}
+            failed_now = 0
             previous_upstreams = self._operation_upstreams
             if previous_upstreams is None:
                 self._operation_upstreams = {}
@@ -1110,9 +1114,17 @@ class Lifecycle:
                             result["removed"].append(record["id"])
                             recycle = False
                     if recycle:
-                        self.prepare(record, recycle=True)
+                        try:
+                            self.prepare(record, recycle=True)
+                        except ERRORS as exc:
+                            # prepare recorded the failure on this record; the rest of the pool still runs.
+                            failed_now += 1
+                            result.setdefault("failures", []).append({"id": record["id"], "reason": str(exc)})
+                            continue
                         result["recycled"].append(record["id"])
-                while sum(r["state"] in {"ready", "building", "recycled"} for r in self.read_records()) < self.settings.config.pool.size:
+                # A record that failed in this run holds its slot until the next run, so a build environment
+                # that fails every build makes at most pool.size failed records, never one per pass.
+                while sum(r["state"] in {"ready", "building", "recycled"} for r in self.read_records()) + failed_now < self.settings.config.pool.size:
                     disk = self.disk()
                     disk["blocked"] = disk["free_percent"] <= disk["floor_percent"]
                     result["disk"] = disk
@@ -1120,8 +1132,16 @@ class Lifecycle:
                         break
                     record = self.new_record()
                     self.save(record)
-                    self.prepare(record, recycle=False)
+                    try:
+                        self.prepare(record, recycle=False)
+                    except ERRORS as exc:
+                        failed_now += 1
+                        result.setdefault("failures", []).append({"id": record["id"], "reason": str(exc)})
+                        continue
                     result["built"].append(record["id"])
+                if failed_now:
+                    # The rest of the pool ran; the run still fails loudly (CLI exit 2) and names each record.
+                    result["outcome"] = "failed"
                 atomic_json(self.state / "maintenance.json", {**worker, **result, "finished": time.time()})
                 return result
             except ERRORS as exc:

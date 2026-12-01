@@ -139,8 +139,9 @@ def test_failed_clone_on_a_supported_filesystem_fails_loudly(lifecycle, tmp_path
     unreadable = source / "nested" / "file"
     unreadable.chmod(0)
     try:
-        with pytest.raises(ValueError, match="prepare"):
-            obj.maintain()
+        result = obj.maintain()
+        assert result["outcome"] == "failed"
+        assert any("prepare" in failure["reason"] for failure in result["failures"])
     finally:
         unreadable.chmod(0o644)
     failed = next(r for r in obj.read_records() if r["state"] == "failed")
