@@ -32,6 +32,7 @@ import tempfile
 from typing import List, Optional, Tuple
 
 from .result import Result
+from .subprocess_run import kill_process_tree as _kill_process_tree
 
 # npm's own registry fetch timeout is 300s with two retries, so a shorter
 # ceiling would cut a legitimately slow but healthy install in half. This
@@ -241,46 +242,6 @@ def check_node_modules(project_dir: str) -> Result:
         message="node_modules up to date",
         node_modules=node_modules,
     )
-
-
-def _kill_process_tree(proc: "subprocess.Popen") -> None:
-    """Best-effort termination of the npm process AND its descendants.
-
-    ``Popen.kill`` ends only the direct child -- on Windows that is the
-    ``npm.cmd`` shim, whose ``node`` and lifecycle-script grandchildren survive
-    it. They are not merely leaked: a survivor that inherited the output handle
-    keeps it open, which is what makes an unbounded drain hang. Killing the
-    tree is therefore part of honouring the timeout, not tidiness.
-
-    Every failure here is swallowed: this runs on the timeout path, where the
-    caller already has a real error to report and a secondary one would only
-    mask it.
-    """
-    if sys.platform == "win32":
-        try:
-            subprocess.run(
-                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=30,
-            )
-        except (subprocess.SubprocessError, OSError):
-            pass
-    else:
-        try:
-            os.killpg(os.getpgid(proc.pid), 9)
-        except (OSError, PermissionError):
-            pass
-
-    try:
-        proc.kill()
-    except OSError:
-        pass
-    try:
-        proc.wait(timeout=30)
-    except (subprocess.SubprocessError, OSError):
-        pass
 
 
 def _npm_warnings(output: str) -> List[str]:

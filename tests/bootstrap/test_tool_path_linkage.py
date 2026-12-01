@@ -282,6 +282,23 @@ class TestProcessToolEntry:
         assert failure is not None
         assert failure["install_state"] == "installed_but_path_stale"
 
+    def test_out_of_range_installer_timeout_prevents_spawn(self, tmp_path, monkeypatch):
+        self._stub(monkeypatch)
+
+        def unexpected_install(*args, **kwargs):
+            raise AssertionError("invalid timeout must prevent installer spawn")
+
+        monkeypatch.setattr(tool_check, "run_install", unexpected_install)
+        action_entries, ok_entries, tools_installed = [], [], []
+        failure = engine._process_tool_entry(
+            {"name": "ghost", "installPath": str(tmp_path),
+             "install": {"linux": {"command": "pkg install ghost", "timeout": 10**400}}},
+            "linux", "/data", "", action_entries, ok_entries,
+            tools_installed, plugin_name="bootstrap",
+        )
+        assert "install.linux.timeout" in failure["message"]
+        assert failure["install_cmd"] is None
+
     def test_manual_sentinel_not_executed(
             self, tmp_path, monkeypatch, empty_executable_path):
         """A missing tool whose install is the "manual" sentinel must NOT run

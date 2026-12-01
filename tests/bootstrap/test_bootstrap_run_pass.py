@@ -20,6 +20,8 @@ import os
 import subprocess
 import sys
 
+import pytest
+
 from bootstrap.link_compat import link_tree
 from bootstrap.test_engine_personal import BOOTSTRAP_ROOT, ENGINE_SCRIPT, make_minimal_root
 
@@ -136,7 +138,31 @@ def test_a_stand_down_exits_2_only_with_exit_status(tmp_path):
 def _shim_run_project_only(world):
     return subprocess.run(["bash", SHIM, "run", "--project-only"], capture_output=True,
                           text=True, cwd=world.project, env=world.env,
-                          stdin=subprocess.DEVNULL)
+                          stdin=subprocess.DEVNULL, timeout=20)
+
+
+@pytest.mark.parametrize(("command", "expected"), [
+    ("printf 'cannot write browser cache\\n' >&2; exit 3", "install command failed"),
+    ("printf 'cannot write browser cache\\n' >&2; sleep 10", "install timed out after 1s"),
+])
+def test_project_only_reports_installer_error_and_releases_lock(tmp_path, command, expected):
+    from bootstrap_lib.proc_lock import engine_lock
+
+    world = _world(tmp_path)
+    (world.project / ".claude" / "bootstrap.json").write_text(json.dumps({"tools": [{
+        "name": "bootstrap_run_browser_fixture",
+        "check": "exit 1",
+        "install": {host: {"command": command, "timeout": 1}
+                    for host in ("macos", "ubuntu", "windows", "linux")},
+    }]}))
+    completed = _shim_run_project_only(world)
+
+    assert completed.returncode == 1, completed.stdout + completed.stderr
+    summary = completed.stdout.split("failure(s):", 1)[1].splitlines()
+    assert any(expected in line for line in summary if line.startswith("      "))
+    assert "      cannot write browser cache" in summary
+    with engine_lock(str(world.data_dir)) as acquired:
+        assert acquired
 
 
 def _git_project(world, ignored):

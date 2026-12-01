@@ -1,12 +1,15 @@
 """Tests for bootstrap lib/tool_check.py."""
 
 import os
+import shlex
 import stat
 import sys
+import time
 from unittest.mock import patch
 
 import pytest
 
+import bootstrap_lib.subprocess_run as subprocess_run
 import bootstrap_lib.tool_check as tool_check
 from bootstrap_lib.tool_check import check_tool, run_install
 
@@ -219,6 +222,59 @@ class TestOnPath:
 
 
 class TestRunInstall:
+    def test_interrupted_install_cleans_up_and_propagates_interrupt(self):
+        with (
+            patch.object(subprocess_run.subprocess, "Popen") as popen,
+            patch.object(subprocess_run, "kill_process_tree") as cleanup,
+        ):
+            proc = popen.return_value
+            proc.wait.side_effect = KeyboardInterrupt
+            with pytest.raises(KeyboardInterrupt):
+                run_install("echo installer")
+        cleanup.assert_called_once_with(proc)
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="requires POSIX process groups")
+    def test_timeout_stops_the_installer_child(self, tmp_path):
+        import fcntl
+
+        marker = tmp_path / "child-pid"
+        lock_path = tmp_path / "child-lock"
+        script = """\
+import fcntl
+import os
+import sys
+import time
+from pathlib import Path
+
+with open(sys.argv[1], "w") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    Path(sys.argv[2]).write_text(str(os.getpid()))
+    time.sleep(20)
+"""
+        argv = [sys.executable, "-c", script, str(lock_path), str(marker)]
+        command = f"{shlex.join(argv)} & wait"
+
+        ok, output = run_install(command, timeout=1)
+        pid = int(marker.read_text())
+        try:
+            assert not ok
+            assert "timed out after 1s" in output
+            deadline = time.monotonic() + 1
+            with lock_path.open("r+") as lock:
+                while True:
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        if time.monotonic() >= deadline:
+                            pytest.fail("installer child still holds its file lock")
+                        time.sleep(0.01)
+        finally:
+            try:
+                os.kill(pid, 9)
+            except ProcessLookupError:
+                pass
+
     def test_run_install_closes_stdin_and_bounds_timeout(self, monkeypatch):
         seen = {}
 
