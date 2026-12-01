@@ -11,7 +11,8 @@ Output is always a valid active task. On any validation failure, init removes
 the folder and exits non-zero; it never leaves a partial or invalid folder.
 It prints the absolute folder path on success.
 
-The default destination is tmp (ephemeral). An existing target path errors --
+The default destination is dev/tasks (durable, version-controlled); pass
+`--dest tmp` only for scratch work that should not outlive this machine. An existing target path errors --
 use update, not init. A freeform description derives the stub; a path-shaped
 argument is sanitized, never treated as a path. Scope the stub to the work
 unit (phase or project), never the session: `atoms-17-phase2`, not `atoms-22`.

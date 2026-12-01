@@ -113,14 +113,14 @@ class TestDerivation:
 
 class TestInitTmp:
     def test_creates_all_scaffolding_files(self, tmp_path):
-        folder = init_task("spike-ipv6-diag", tmp_path)
+        folder = init_task("spike-ipv6-diag", tmp_path, dest="tmp")
         assert folder == (tmp_path / "tmp" / "spike-ipv6-diag").absolute()
         assert folder.is_dir()
         for fname in SCAFFOLD_FILES:
             assert (folder / fname).is_file(), fname
 
     def test_task_yaml_seeded_per_spec(self, tmp_path):
-        folder = init_task("spike-ipv6-diag", tmp_path)
+        folder = init_task("spike-ipv6-diag", tmp_path, dest="tmp")
         data = yaml.safe_load((folder / "task.yaml").read_text(encoding="utf-8"))
         assert data == {
             "task": {
@@ -133,13 +133,13 @@ class TestInitTmp:
         }
 
     def test_result_validates_active_with_zero_findings(self, tmp_path):
-        init_task("spike-ipv6-diag", tmp_path)
+        init_task("spike-ipv6-diag", tmp_path, dest="tmp")
         result = validate_ref("tmp/spike-ipv6-diag", tmp_path)
         assert result.classification == "active"
         assert result.clean
 
     def test_claude_md_carries_the_eight_section_template(self, tmp_path):
-        folder = init_task("spike-ipv6-diag", tmp_path)
+        folder = init_task("spike-ipv6-diag", tmp_path, dest="tmp")
         text = (folder / "CLAUDE.md").read_text(encoding="utf-8")
         assert text.startswith("# Project Overview")
         for section in (
@@ -157,7 +157,7 @@ class TestInitTmp:
 
     def test_freeform_description_title_carries_description(self, tmp_path):
         desc = "Re-terminate the My Office closet cat6a run!"
-        folder = init_task(desc, tmp_path)
+        folder = init_task(desc, tmp_path, dest="tmp")
         assert folder.name == "re-terminate-the-my-office-closet-cat6a-run"
         data = yaml.safe_load((folder / "task.yaml").read_text(encoding="utf-8"))
         assert data["task"]["title"] == desc
@@ -189,6 +189,15 @@ class TestExpectedWarningIsProducersConstant:
 
 
 class TestInitDevTasks:
+    def test_default_destination_is_dev_tasks(self, git_root):
+        # A task is durable unless asked otherwise (user, 2026-12-01: "by
+        # default you should have created it in dev/tasks").
+        folder = init_task("durable-default", git_root)
+        assert folder == (git_root / "dev" / "tasks" / "durable-default").absolute()
+        proc = run_cli(["init", "cli-default", "--root", str(git_root)], git_root)
+        assert proc.returncode == 0, proc.stderr
+        assert Path(proc.stdout.strip()) == (git_root / "dev" / "tasks" / "cli-default").resolve()
+
     def test_succeeds_with_only_the_uncommitted_warning(self, git_root):
         folder = init_task("durable-work", git_root, dest="dev/tasks")
         assert folder == (git_root / "dev" / "tasks" / "durable-work").absolute()
@@ -205,11 +214,11 @@ class TestInitDevTasks:
 
 class TestRefuseExisting:
     def test_existing_folder_errors_and_is_untouched(self, tmp_path):
-        folder = init_task("taken", tmp_path)
+        folder = init_task("taken", tmp_path, dest="tmp")
         marker = folder / "marker.txt"
         marker.write_text("precious\n", encoding="utf-8")
         with pytest.raises(InitError, match="already exists .* use update"):
-            init_task("taken", tmp_path)
+            init_task("taken", tmp_path, dest="tmp")
         assert marker.read_text(encoding="utf-8") == "precious\n"
         for fname in SCAFFOLD_FILES:
             assert (folder / fname).is_file(), fname
@@ -218,7 +227,7 @@ class TestRefuseExisting:
         (tmp_path / "tmp").mkdir()
         (tmp_path / "tmp" / "taken").write_text("a file\n", encoding="utf-8")
         with pytest.raises(InitError, match="already exists"):
-            init_task("taken", tmp_path)
+            init_task("taken", tmp_path, dest="tmp")
 
 
 class TestFailureCleanup:
@@ -230,7 +239,7 @@ class TestFailureCleanup:
 
         monkeypatch.setattr(init_mod, "validate_ref", fake_validate)
         with pytest.raises(InitError, match="does not validate clean"):
-            init_task("doomed", tmp_path)
+            init_task("doomed", tmp_path, dest="tmp")
         assert not (tmp_path / "tmp" / "doomed").exists()
 
     def test_unexpected_warning_fails_and_removes_folder(self, tmp_path, monkeypatch):
@@ -245,7 +254,7 @@ class TestFailureCleanup:
 
         monkeypatch.setattr(init_mod, "validate_ref", fake_validate)
         with pytest.raises(InitError, match="dangling depends_on"):
-            init_task("doomed", tmp_path)
+            init_task("doomed", tmp_path, dest="tmp")
         assert not (tmp_path / "tmp" / "doomed").exists()
 
     def test_scaffold_exception_propagates_and_removes_folder(
@@ -256,14 +265,14 @@ class TestFailureCleanup:
 
         monkeypatch.setattr(init_mod, "validate_ref", exploding_validate)
         with pytest.raises(RuntimeError, match="disk on fire"):
-            init_task("doomed", tmp_path)
+            init_task("doomed", tmp_path, dest="tmp")
         assert not (tmp_path / "tmp" / "doomed").exists()
 
 
 class TestBadArguments:
     def test_unknown_type_errors_before_creating_anything(self, tmp_path):
         with pytest.raises(InitError, match="unknown type"):
-            init_task("foo", tmp_path, task_type="sprint")
+            init_task("foo", tmp_path, dest="tmp", task_type="sprint")
         assert not (tmp_path / "tmp" / "foo").exists()
 
     def test_unknown_dest_errors(self, tmp_path):
@@ -282,7 +291,7 @@ class TestBadArguments:
 
 class TestCLI:
     def test_init_into_tmp_exits_zero_prints_path(self, tmp_path):
-        proc = run_cli(["init", "spike-x", "--root", str(tmp_path)], tmp_path)
+        proc = run_cli(["init", "spike-x", "--dest", "tmp", "--root", str(tmp_path)], tmp_path)
         assert proc.returncode == 0, proc.stderr
         printed = Path(proc.stdout.strip())
         assert printed == (tmp_path / "tmp" / "spike-x").resolve()
@@ -305,11 +314,11 @@ class TestCLI:
         assert printed.is_dir()
 
     def test_existing_folder_exits_nonzero_folder_untouched(self, tmp_path):
-        first = run_cli(["init", "taken", "--root", str(tmp_path)], tmp_path)
+        first = run_cli(["init", "taken", "--dest", "tmp", "--root", str(tmp_path)], tmp_path)
         assert first.returncode == 0, first.stderr
         folder = tmp_path / "tmp" / "taken"
         before = (folder / "task.yaml").read_text(encoding="utf-8")
-        second = run_cli(["init", "taken", "--root", str(tmp_path)], tmp_path)
+        second = run_cli(["init", "taken", "--dest", "tmp", "--root", str(tmp_path)], tmp_path)
         assert second.returncode != 0
         assert second.stdout.strip() == ""
         assert "already exists" in second.stderr
@@ -318,7 +327,7 @@ class TestCLI:
 
     def test_unknown_type_exits_nonzero(self, tmp_path):
         proc = run_cli(
-            ["init", "foo", "--type", "sprint", "--root", str(tmp_path)],
+            ["init", "foo", "--dest", "tmp", "--type", "sprint", "--root", str(tmp_path)],
             tmp_path,
         )
         assert proc.returncode != 0
