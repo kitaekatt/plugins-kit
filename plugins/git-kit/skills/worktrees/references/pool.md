@@ -514,6 +514,19 @@ It also requires no `+` in `git cherry <fresh-upstream> HEAD`,
 no unique ignored data, and no locked Git registration.
 The main checkout never enters retirement. A remote task branch cannot prove delivery.
 
+A recycle or build that fails is recorded on its own record (state `failed`, with the step,
+reason and log), and maintenance goes on with the rest of the pool. The run then reports
+`outcome: failed` with a `failures` entry per record, and `maintenance` exits 2. A record that
+failed in a run holds its pool slot until the next run, so a build environment that fails every
+build leaves at most `pool.size` failed records. A failed record already at its ready path is
+recycled in place.
+
+A parked record whose directory and Git registration are both gone (removed outside the
+lifecycle, for example by a raw `git worktree remove`) is retired as `removed`; nothing is
+deleted, and a branch ref stays. When the directory is gone but Git still registers it, the
+record stays parked and its blocker names `git worktree prune`, which drops the stale
+registration so the next maintenance retires the record.
+
 Only ignored outputs declared by `setup[].recreate` or matched by
 `pool.rebuildable` qualify for removal. Git-kit checks each output before removal.
 Unique ignored data remains in place. Removal uses no blanket `--force`.
