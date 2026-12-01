@@ -412,9 +412,27 @@ def declared_process_blockers(record: dict[str, Any]) -> list[str]:
     return [*blockers, *pending_blockers(record)]
 
 
+def delivered_refs(path: Path, patterns: Sequence[str]) -> list[str]:
+    """The remote-tracking refs that ``remote/branch-pattern`` entries name, as last fetched."""
+    import fnmatch
+
+    found: list[str] = []
+    for pattern in patterns:
+        remote, _, branch = pattern.partition("/")
+        prefix = f"refs/remotes/{remote}/"
+        for ref in wt.git(path, "for-each-ref", "--format=%(refname)", prefix).splitlines():
+            name = ref[len(prefix):]
+            if name != "HEAD" and fnmatch.fnmatchcase(name, branch) and ref not in found:
+                found.append(ref)
+    return found
+
+
 def inspect(record: dict[str, Any], upstream: str, declared: list[str], rebuildable: Sequence[str] = (),
-            callers: Sequence[dict[str, Any]] = ()) -> dict[str, Any]:
-    """``callers`` (from ``release_callers``) do not block; a caller that changed does."""
+            callers: Sequence[dict[str, Any]] = (), delivery: Sequence[str] = ()) -> dict[str, Any]:
+    """``callers`` (from ``release_callers``) do not block; a caller that changed does.
+
+    A commit outside upstream still counts as delivered when a ref that ``delivery`` names reaches it.
+    """
     path = Path(record["path"])
     blockers = []
     if path.is_symlink():
@@ -431,7 +449,12 @@ def inspect(record: dict[str, Any], upstream: str, declared: list[str], rebuilda
     if dirty:
         blockers.append("uncommitted files (including untracked)")
     cherry = wt.git(path, "cherry", upstream, "HEAD")
-    if any(line.startswith("+") for line in cherry.splitlines()):
+    outside = [line[2:].strip() for line in cherry.splitlines() if line.startswith("+")]
+    refs = delivered_refs(path, delivery) if outside and delivery else []
+    if refs:
+        undelivered = set(wt.git(path, "rev-list", "HEAD", "--not", *refs).splitlines())
+        outside = [commit for commit in outside if commit in undelivered]
+    if outside:
         blockers.append("commits outside fresh upstream")
     if dirty or "commits outside fresh upstream" in blockers:
         # Local work already blocks removal. The ignored-file and process scans

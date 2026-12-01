@@ -34,6 +34,32 @@ def read_object(path: Path) -> dict[str, Any]:
     return data
 
 
+def check_delivery_ref(value: Any) -> str:
+    """``remote/branch`` where the branch part may be an fnmatch pattern (``origin/*``)."""
+    if not isinstance(value, str):
+        raise ValueError("delivery_refs entries must be strings of the form remote/branch")
+    remote, separator, branch = value.partition("/")
+    if (not remote or not separator or not branch or ".." in value or any(c in remote for c in "*?[")
+            or any(c in value for c in " \0\r\n\\")):
+        raise ValueError(f"delivery_refs entry {value!r} must have the form remote/branch (the branch may be a pattern)")
+    return value
+
+
+def user_delivery_refs(identity: str) -> list[str]:
+    """``git_kit.worktrees.delivery_refs.<repository>`` from the user's bootstrap layers (this machine only)."""
+    refs: list[str] = []
+    for name in ("bootstrap.json", "bootstrap.local.json"):
+        path = home_config() / name
+        section = read_object(path).get("git_kit", {}).get("worktrees", {}).get("delivery_refs", {})
+        if not isinstance(section, dict):
+            raise ValueError(f"{path}: git_kit.worktrees.delivery_refs must map a repository name to a list of refs")
+        listed = section.get(identity, [])
+        if not isinstance(listed, list):
+            raise ValueError(f"{path}: git_kit.worktrees.delivery_refs.{identity} must be a list")
+        refs.extend(check_delivery_ref(value) for value in listed if value not in refs)
+    return refs
+
+
 def relative_path(value: str) -> str:
     path = Path(value)
     if not value or path.is_absolute() or ".." in path.parts or value.startswith("-") or "\\" in value or ":" in value or value == ".":
@@ -63,6 +89,8 @@ class Pool(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     size: StrictInt = Field(default=2, ge=1)
     upstream: str | None = None
+    # Remote refs (branch part may be a pattern) whose commits also count as delivered, beside upstream.
+    delivery_refs: list[str] = Field(default_factory=list)
     setup: list[Step] = Field(min_length=1)
     rerun_files: dict[str, list[str]] = Field(default_factory=dict)
     rebuildable: list[str] = Field(default_factory=list)
@@ -77,6 +105,11 @@ class Pool(BaseModel):
             if not remote or not separator or not branch or ".." in value:
                 raise ValueError("pool.upstream must have the form remote/branch without '..'")
         return value
+
+    @field_validator("delivery_refs")
+    @classmethod
+    def check_delivery_refs(cls, values: list[str]) -> list[str]:
+        return [check_delivery_ref(value) for value in values]
 
     @field_validator("rebuildable")
     @classmethod
