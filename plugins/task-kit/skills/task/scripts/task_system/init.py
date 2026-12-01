@@ -2,7 +2,7 @@
 
 ``init <stub|desc> [--dest tmp|dev/tasks] [--type hand-off]``
 
-Pre: the target path ``<dest>/<stub>`` (default dest ``tmp``) does not already
+Pre: the target path ``<dest>/<stub>`` (default dest ``dev/tasks``) does not already
 exist -- else error telling the user to use ``update``. Steps: scaffold the
 type's files (CLAUDE.md + plan.md + log.md + task.yaml for hand-off), seed
 ``task.yaml`` (``_schema_version: "1"``, ``type``, ``title``,
@@ -285,7 +285,7 @@ def init_task(
     stub_or_desc: str,
     project_root: Path,
     *,
-    dest: str = "tmp",
+    dest: str = resolve.DEFAULT_INIT_DEST,
     task_type: str = "hand-off",
 ) -> Path:
     """Create the folder + scaffolding for a new task; return its path.

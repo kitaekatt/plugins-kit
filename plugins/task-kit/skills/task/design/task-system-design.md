@@ -339,7 +339,7 @@ inference exception.
 #### Per-verb contracts
 
 - **`init <stub|desc> [--dest tmp|dev/tasks] [--type hand-off]`** -- *create.*
-  Pre: target path `<dest>/<stub>` (default dest `tmp`) does not already exist (else error -- use `update`).
+  Pre: target path `<dest>/<stub>` (default dest `dev/tasks`) does not already exist (else error -- use `update`).
   Steps: scaffold the type's files (section 2.5); seed `task.yaml` (`type`, `title`/`description` from context,
   `status: active`); seed `CLAUDE.md`/`plan.md`/`log.md` from the hand-off template; run `validate`.
   Invariant: **output is always a valid `active` task** -- if scaffolding can't validate, `init` fails
@@ -444,8 +444,8 @@ Durability is a **per-task location choice**, not a system-wide mode:
 
 | Location | Tracking | Use |
 |---|---|---|
-| `tmp/<stub>` | none (ephemeral) | default; session-local work |
-| `dev/tasks/<stub>` | version-controlled (git automated; other VCS agent-driven) | durable, auditable work |
+| `tmp/<stub>` | none (ephemeral) | session-local scratch work (`--dest tmp`) |
+| `dev/tasks/<stub>` | version-controlled (git automated; other VCS agent-driven) | default; durable, auditable work |
 
 `move` promotes/demotes between them and rewrites references. Git-tracked documents may reference tmp
 tasks via the optional `host` parameter (section 7.3).

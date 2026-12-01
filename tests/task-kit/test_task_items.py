@@ -322,7 +322,7 @@ class TestValidateIntegration:
 
 class TestInitScaffold:
     def test_scaffold_has_empty_block_and_validates_clean(self, tmp_path):
-        folder = init_task("fresh-spike", tmp_path)
+        folder = init_task("fresh-spike", tmp_path, dest="tmp")
         plan = (folder / "plan.md").read_text(encoding="utf-8")
         assert "task_items:" in plan
         result = read_task_items(folder, HAND_OFF)

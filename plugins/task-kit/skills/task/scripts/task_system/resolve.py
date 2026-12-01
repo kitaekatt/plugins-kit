@@ -29,6 +29,9 @@ from pathlib import Path
 LOCATION_TMP = "tmp"
 LOCATION_DEV_TASKS = "dev/tasks"
 KNOWN_ROOTS = (LOCATION_TMP, LOCATION_DEV_TASKS)
+# Where init puts a new task unless told otherwise: durable, version-controlled
+# (user, 2026-12-01: "by default you should have created it in dev/tasks").
+DEFAULT_INIT_DEST = LOCATION_DEV_TASKS
 
 # Where ``archive`` parks a folder version control will not carry (spec 2.5):
 # the folder moves out of the live root so the root stays a working set, and

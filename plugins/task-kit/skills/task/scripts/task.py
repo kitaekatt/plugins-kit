@@ -852,8 +852,8 @@ def main(argv: list[str] | None = None) -> int:
     p_init.add_argument(
         "--dest",
         choices=["tmp", "dev/tasks"],
-        default="tmp",
-        help="Location for the task folder (default: tmp).",
+        default=resolve.DEFAULT_INIT_DEST,
+        help=f"Location for the task folder (default: {resolve.DEFAULT_INIT_DEST}).",
     )
     p_init.add_argument(
         "--type",

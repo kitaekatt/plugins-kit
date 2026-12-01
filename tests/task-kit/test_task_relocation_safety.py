@@ -304,7 +304,7 @@ class TestInitCleanup:
         self._fail_validation(monkeypatch)
         guard.locked.add("task.yaml")
         with pytest.raises(RuntimeError, match="exploded"):
-            init_task("spike-ipv6-diag", tmp_path)
+            init_task("spike-ipv6-diag", tmp_path, dest="tmp")
         assert not any(tmp_path.rglob("task.yaml"))
 
     def test_stuck_cleanup_is_reported_not_silent(
@@ -313,7 +313,7 @@ class TestInitCleanup:
         self._fail_validation(monkeypatch)
         guard.stuck_under.append(str(tmp_path))
         with pytest.raises(RuntimeError, match="exploded"):
-            init_task("spike-ipv6-diag", tmp_path)
+            init_task("spike-ipv6-diag", tmp_path, dest="tmp")
         assert "could not remove" in capsys.readouterr().err
 
 

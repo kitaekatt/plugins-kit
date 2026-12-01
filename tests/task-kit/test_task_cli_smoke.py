@@ -107,7 +107,7 @@ class TestCliLifecycle:
         rootflag = ["--root", str(root)]
 
         # --- init (tmp): prints the absolute folder path; scaffolds ------
-        res = run_cli(["init", STUB, *rootflag], cwd=root)
+        res = run_cli(["init", STUB, "--dest", "tmp", *rootflag], cwd=root)
         assert res.returncode == 0, res.stderr
         folder = Path(res.stdout.strip())
         assert folder == (root / "tmp" / STUB).absolute()
@@ -234,7 +234,7 @@ class TestCliLifecycle:
         root = tmp_path
         rootflag = ["--root", str(root)]
 
-        res = run_cli(["init", "scratch-spike", *rootflag], cwd=root)
+        res = run_cli(["init", "scratch-spike", "--dest", "tmp", *rootflag], cwd=root)
         assert res.returncode == 0, res.stderr
         folder = Path(res.stdout.strip())
         assert folder.is_dir()
