@@ -190,8 +190,9 @@ do not treat `-C` as containment for secrets.
 Read-only work that needs temporary files still needs `-s workspace-write`.
 SQLite writes temporary files for large sorts and JSON filters, so under
 `-s read-only` a read-only query on a large database fails with "disk I/O
-error". Run such a unit with `-s workspace-write`, `--add-dir <scratch>`, and
-`SQLITE_TMPDIR` and `TMPDIR` set to that scratch directory.
+error". Run such a unit with `-s workspace-write`. That mode already makes
+`/tmp` (which holds the Claude session scratchpad on macOS and Linux) and
+`$TMPDIR` writable, so no extra flag or variable is needed for them.
 
 Never brief a unit to read anything under `~/.claude/projects`. Reads are
 unrestricted and outside the `-C` root by design, so a unit told (or left) to
