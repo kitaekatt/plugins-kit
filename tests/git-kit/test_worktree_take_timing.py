@@ -161,3 +161,27 @@ def test_take_reports_a_bootstrap_lock_wait(lifecycle: Lifecycle) -> None:
     steps = result["setup"]["steps"]
     assert steps["paths"]["lock_wait"] == [line]
     assert "lock_wait" not in steps["other"]
+
+
+def test_failed_take_reports_its_setup_steps_and_lock_wait(lifecycle: Lifecycle) -> None:
+    """A setup step that waited for bootstrap's lock and then failed keeps its lock_wait in the error and record."""
+    import json
+    from worktree_lifecycle import LOCK_WAIT_PREFIX
+
+    obj = lifecycle
+    obj.maintain()
+    line = f"{LOCK_WAIT_PREFIX}(pid 4242) is running."
+    config = obj.settings.raw
+    config["pool"]["setup"][1]["argv"][-1] += f"; import sys; print({line!r}, file=sys.stderr); sys.exit(2)"
+    obj.configure(config)
+    git(obj.repo, "commit", "-qam", "path-bound step waits for bootstrap, then fails")
+    git(obj.repo, "push", "origin", "main")
+    with pytest.raises(ValueError, match="take kept claim") as caught:
+        obj.take("waited", "session", process=holder())
+    message = str(caught.value)
+    assert json.dumps(line) in message and '"lock_wait"' in message
+    record = next(r for r in obj.read_records() if (r.get("holder") or {}).get("agent") == "waited")
+    step = record["setup"]["steps"]["paths"]
+    assert step["lock_wait"] == [line]
+    assert step["exit"] == 2
+    assert record["error"]["exit"] == 2 and record["error"]["step"] == "setup:paths"

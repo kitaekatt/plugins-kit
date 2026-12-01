@@ -482,6 +482,7 @@ class Lifecycle:
                     probe.append(cow.unavailable(source / inputs[0], path))
                 reason = probe[0]
             waits: list[str] = []
+            exit_code = 0
             with log.open("a", encoding="utf-8") as stream:
                 if reason is None:
                     stream.write(f"copy-on-write {step.id}: clone {', '.join(step.recreate)} from {source}\n")
@@ -495,15 +496,22 @@ class Lifecycle:
                     if executable is None:
                         raise ValueError(f"setup {step.id}: executable missing: {step.argv[0]}; log: {log}")
                     offset = log.stat().st_size
-                    subprocess.run([executable, *step.argv[1:]], cwd=path, stdin=subprocess.DEVNULL,
-                                   stdout=stream, stderr=subprocess.STDOUT, check=True)
+                    exit_code = subprocess.run([executable, *step.argv[1:]], cwd=path, stdin=subprocess.DEVNULL,
+                                               stdout=stream, stderr=subprocess.STDOUT).returncode
                     waits = lock_waits(log, offset)
                 seconds = round(time.perf_counter() - started, 3)
-                stream.write(f"setup {step.id}: {'cloned' if reason is None else 'ran'} in {seconds}s\n")
+                outcome = f"failed with exit {exit_code}" if exit_code else "cloned" if reason is None else "ran"
+                stream.write(f"setup {step.id}: {outcome} in {seconds}s\n")
             result = {"method": "clone" if reason is None else "run", "reason": reason, "seconds": seconds}
             if waits:
                 result["lock_wait"] = waits
+            if exit_code:
+                result["exit"] = exit_code
+            # A failed step is recorded too: its lock wait may explain the failure.
             record["setup"].setdefault("steps", {})[step.id] = result
+            if exit_code:
+                raise subprocess.CalledProcessError(exit_code, step.argv,
+                                                    stderr=f"setup {step.id} exited {exit_code}; log: {log}")
         record["setup"].update(built_oid=wt.git(path, "rev-parse", "HEAD"),
             definition_hash=hashlib.sha256(config.model_dump_json().encode()).hexdigest(),
             inputs={p: wt.git(path, "rev-parse", f"HEAD:{p}") for p in config.rerun_files},
@@ -784,7 +792,8 @@ class Lifecycle:
         except ERRORS as exc:
             record["worker"] = None
             self.fail(record, exc)
-            raise ValueError(f"take kept claim {record['holder']['claim']} at {record['path']}: {record['error']['step']}: {exc}; log: {record['error']['log']}") from exc
+            raise ValueError(f"take kept claim {record['holder']['claim']} at {record['path']}: {record['error']['step']}: {exc}; "
+                             f"log: {record['error']['log']}; setup steps: {json.dumps(record['setup'].get('steps', {}))}") from exc
 
     @operation
     def release(self, claim: str) -> dict[str, Any]:
@@ -833,24 +842,38 @@ class Lifecycle:
         return {"id": record["id"], "state": "released"}
 
     def snapshot(self) -> dict[str, Any]:
-        from worktree_migration import legacy_problem
         rows = self.read_records()
+        failures = []
         for record in rows:
-            if record["state"] in {"removed", "retired-duplicate"}:
-                continue
-            problem = source_missing(record) or legacy_problem(self, record)
-            if problem:
-                record["observed"] = {"git_blockers": [problem], "at": time.time()}
-                continue
-            path = self.record_path(record)
-            if path.exists():
-                record["observed"] = {"head": wt.git(path, "rev-parse", "HEAD"),
-                    "branch": wt.git(path, "branch", "--show-current"),
-                    "dirty": bool(wt.git(path, "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none")),
-                    "holder_process": safety.holder_state(record["holder"]) if record["holder"] else None,
-                    "process_blockers": [*safety.path_processes(path), *safety.declared_process_blockers(record)], "at": time.time()}
-                record["safety_is_historical"] = record.get("safety") is not None
-        return self.inventory(rows)
+            try:
+                self.observe(record)
+            except ERRORS as exc:
+                # One broken record must not hide the others: report it in failures.
+                detail = f"{exc}; {exc.stderr}" if isinstance(exc, subprocess.CalledProcessError) else str(exc)
+                record["observed"] = {"git_blockers": [detail], "at": time.time()}
+                failures.append({"id": record["id"], "path": record["path"], "step": "status",
+                                 "reason": detail, "exit": getattr(exc, "returncode", None)})
+        summary = self.inventory(rows)
+        summary["failures"].extend(failures)
+        return summary
+
+    def observe(self, record: dict[str, Any]) -> None:
+        """Add what status sees on disk now to one record, in memory."""
+        from worktree_migration import legacy_problem
+        if record["state"] in {"removed", "retired-duplicate"}:
+            return
+        problem = source_missing(record) or legacy_problem(self, record)
+        if problem:
+            record["observed"] = {"git_blockers": [problem], "at": time.time()}
+            return
+        path = self.record_path(record)
+        if path.exists():
+            record["observed"] = {"head": wt.git(path, "rev-parse", "HEAD"),
+                "branch": wt.git(path, "branch", "--show-current"),
+                "dirty": bool(wt.git(path, "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none")),
+                "holder_process": safety.holder_state(record["holder"]) if record["holder"] else None,
+                "process_blockers": [*safety.path_processes(path), *safety.declared_process_blockers(record)], "at": time.time()}
+            record["safety_is_historical"] = record.get("safety") is not None
 
     def inventory(self, rows: list[dict[str, Any]]) -> dict[str, Any]:
         """Summarize stored metadata without inspecting any worktree."""
