@@ -562,10 +562,15 @@ backends:
       --add-dir <ABSOLUTE session scratchpad> --skip-git-repo-check
       --color never -o <ABSOLUTE result file> -
     dispatch: |
+      Launch only through `scripts/dispatch.py`, never a hand-written
+      `codex exec` (rule: references/codex-dispatch.md, "One way to
+      launch"). It builds the command above and runs a sandbox preflight
+      first. The notes below explain that command: every element is there
+      because a probe showed its absence fails silently.
+
       `codex exec`, NEVER bare `codex` -- the TUI needs a TTY and dies
       backgrounded. Brief via stdin (`-`) from a file, never a shell
-      argument. Send the command above as written: every element is there
-      because a probe showed its absence fails silently.
+      argument.
 
       Every path in it must be ABSOLUTE. A relative `-C` combined with
       `--add-dir` voids the ENTIRE writable set -- writes inside the root
@@ -575,7 +580,7 @@ backends:
       before replacing the command's placeholders. Use Python's
       `Path(value).expanduser().resolve(strict=True)` for existing directories.
       Absolute paths alone do not correct casing. `scripts/dispatch.py`
-      already resolves these paths; raw launch callers must do the same.
+      already resolves these paths.
 
       Launch backgrounded THROUGH THE HARNESS's own background mechanism
       (Claude Code: the Bash tool's `run_in_background`), and add NO shell

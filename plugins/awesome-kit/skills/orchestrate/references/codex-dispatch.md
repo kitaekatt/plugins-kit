@@ -9,6 +9,22 @@ one-line command: `defaults/orchestration.yaml`, `backends[id: codex]`.
 Command source: `llm_kit.adapters.harness_adapters.CodexAdapter`. The
 adapter builds argv only. The launch adds the stream redirects shown below.
 
+## One way to launch
+
+Rule: launch every Codex unit through `scripts/dispatch.py` ("Dispatch
+cache" below). Never write a `codex exec` command by hand. The command
+shapes in this file explain what dispatch.py runs; they are not a recipe.
+
+Hand-written commands caused two failures on 2026-12-01. A unit run with
+`-s read-only` could not write SQLite temporary files. A unit launched
+before the main checkout's `.git` was a writable root could not commit.
+
+Permissions come from the bootstrap-managed Codex config
+(`sandbox_workspace_write.writable_roots`), never from a per-call flag.
+Before each launch, dispatch.py runs a sandbox preflight ("Sandbox
+preflight" below). It refuses the launch when a root the unit needs is not
+writable.
+
 ## When a harness is warranted at all
 
 A harness is not a transport wrapper. A raw endpoint returns text; codex
@@ -66,7 +82,7 @@ from an environment variable whose spelling can differ from disk.
 
 `scripts/dispatch.py` already resolves `--cwd` and every `--add-dir` this way
 (without `strict=True`, with a separate cwd directory check). Its cache keys
-also use the resolved paths. Prefer that entry point when possible.
+also use the resolved paths. It is the only launch path ("One way to launch").
 
 The rendered command contains placeholders, so its caller must resolve actual
 paths before substitution. `CodexAdapter` and the shared command builder check
@@ -84,7 +100,8 @@ The backend record's one-line command is:
 
 That argv is the whole of what the adapter builds -- the YAML `command:`
 slot is an ARGV TEMPLATE, and a `-c`/flag list has no way to express a shell
-redirect. Complete it at launch with stdin and stream capture:
+redirect. dispatch.py completes it with stdin and stream capture, the
+equivalent of:
 
   codex exec -s workspace-write \
     -c 'windows.sandbox="unelevated"' \
@@ -350,6 +367,25 @@ so the -o file, not the exit code, decides whether a cached run counts as a
 hit -- but the recorded exit code IS replayed as the cache hit's return
 value, so a failed dispatch cannot come back as a successful-looking replay.
 Entries are swept after the configured TTL, which defaults to seven days.
+
+### Sandbox preflight
+
+Before a launch (not on a cache hit or `--print-only`), dispatch.py runs
+`codex sandbox` with the launch's codex binary, its `-c` pairs and
+`-c sandbox_mode="<--sandbox>"`. The probe creates and deletes a temporary
+file in each root the unit needs: the `-C` root, each `--add-dir`, and, when
+the `-C` root is in a git work tree, the git dir and the git common dir that
+a commit writes. If one write fails, dispatch.py exits 4, names each blocked
+path, and launches nothing. The fix is a writable root in the
+bootstrap-managed config (for Afterplay, the `.claude/bootstrap.json` tools
+entry `codex-sandbox-roots`, `tools/worktrees/codex-sandbox.mjs`).
+
+Measured on codex-cli 0.172.0, macOS: the probe and a real `codex exec` unit
+gave the same result for each path. Codex keeps a linked worktree's own git
+dir (`<main>/.git/worktrees/<id>`) read-only, even when the main `.git` is a
+writable root. Only that exact directory as a root opens it.
+`--sandbox read-only` makes every root read-only, so the preflight refuses
+it.
 `--list` accepts `--cwd` to resolve the same cache dir a dispatch from that
 directory used (its own cwd otherwise). After a restart, `--list` prints one
 line per entry containing its timestamp, label, model, exit code, result

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 import importlib
@@ -253,6 +254,173 @@ def _argv(
     )
 
 
+# --- Sandbox preflight --------------------------------------------------------
+#
+# A unit whose sandbox cannot write where it must still runs to the end, exits
+# 0 and narrates the denial, so the whole run is wasted. The preflight finds
+# that out first, in seconds: it runs a probe in the same sandbox the unit
+# would get and refuses the launch when a root the unit needs is not writable.
+#
+# `codex sandbox` is the probe host. Measured on codex-cli 0.172.0 (macOS):
+# with `-c sandbox_mode="<mode>"` it applies the same policy as `codex exec -s
+# <mode>` -- the process cwd is the workspace root, /tmp and $TMPDIR are
+# writable, the config's sandbox_workspace_write.writable_roots apply, and a
+# git worktree's gitdir stays read-only unless that exact directory is a
+# writable root (a writable parent, such as the main checkout's .git, does not
+# open it). A real `codex exec` unit reported the same result, path for path.
+# It has no -s, no --add-dir, and its -C needs a permission profile, so: the
+# mode is passed as `-c sandbox_mode`, the -C root is the probe's cwd, and each
+# --add-dir is probed as the workspace root of its own run (`-c
+# sandbox_workspace_write.writable_roots=[...]` would REPLACE the config's
+# list, not extend it). Every -c pair of the launch argv is passed unchanged.
+EXIT_PREFLIGHT = 4
+PREFLIGHT_PREFIX = ".codex-preflight-"
+_EXEC_VALUE_FLAGS = frozenset(("-s", "-c", "-C", "--add-dir", "-m", "-o", "--output-schema", "-i", "--color"))
+_EXEC_BARE_FLAGS = frozenset(("--skip-git-repo-check", "--json", "--ignore-user-config", "-"))
+_PROBE_SOURCE = r"""
+import json, os, sys, tempfile
+result = {}
+for path in sys.argv[1:]:
+    try:
+        handle, name = tempfile.mkstemp(prefix=%r, dir=path)
+        os.close(handle)
+        os.unlink(name)
+    except OSError as exc:
+        result[path] = "%%s: %%s" %% (type(exc).__name__, exc.strerror or exc)
+    else:
+        result[path] = None
+print(json.dumps(result))
+""" % PREFLIGHT_PREFIX
+
+
+class PreflightError(RuntimeError):
+    """The preflight probe itself could not run or be read."""
+
+
+@dataclass(frozen=True)
+class Blocked:
+    """A root the unit needs that its sandbox cannot write."""
+
+    path: Path
+    role: str
+    reason: str
+
+
+def _parse_exec_argv(run_argv: Sequence[str]) -> tuple[list[str], str, Path, list[Path], list[str]]:
+    """Split a launch argv into (codex prefix, sandbox mode, -C root, add-dirs, -c pairs)."""
+    exec_at = list(run_argv).index("exec")
+    prefix = list(run_argv[:exec_at])
+    sandbox: str | None = None
+    root: Path | None = None
+    add_dirs: list[Path] = []
+    configs: list[str] = []
+    rest = list(run_argv[exec_at + 1 :])
+    index = 0
+    while index < len(rest):
+        flag = rest[index]
+        if flag in _EXEC_BARE_FLAGS:
+            index += 1
+            continue
+        if flag not in _EXEC_VALUE_FLAGS:
+            raise PreflightError(f"preflight does not know the codex exec argument {flag!r}")
+        value = rest[index + 1]
+        if flag == "-s":
+            sandbox = value
+        elif flag == "-c":
+            configs.append(value)
+        elif flag == "-C":
+            root = Path(value)
+        elif flag == "--add-dir":
+            add_dirs.append(Path(value))
+        index += 2
+    if sandbox is None or root is None:
+        raise PreflightError("the codex exec argv has no -s or no -C, so there is no sandbox to probe")
+    return prefix, sandbox, root, add_dirs, configs
+
+
+def _git_dirs(root: Path, env: dict[str, str]) -> list[tuple[Path, str]]:
+    """The git dir and common dir a commit in `root` writes, or [] outside a work tree."""
+    proc = subprocess.run(
+        ["git", "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
+        cwd=str(root),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        if "not a git repository" in proc.stderr:
+            return []
+        raise PreflightError(f"git rev-parse failed in {root}: {proc.stderr.strip()}")
+    lines = [line for line in proc.stdout.splitlines() if line]
+    if len(lines) != 2:
+        raise PreflightError(f"git rev-parse printed {lines!r} in {root}, not two directories")
+    git_dir, common_dir = (_absolute(Path(line)) for line in lines)
+    found = [(git_dir, "git dir (a commit writes here)")]
+    if common_dir != git_dir:
+        found.append((common_dir, "git common dir (a commit writes here)"))
+    return found
+
+
+def _probe(
+    prefix: Sequence[str], sandbox: str, configs: Sequence[str], cwd: Path,
+    targets: Sequence[tuple[Path, str]], env: dict[str, str],
+) -> list[Blocked]:
+    """Run one `codex sandbox` probe with `cwd` as its workspace root."""
+    argv = [*prefix, "sandbox"]
+    for pair in configs:
+        argv += ["-c", pair]
+    argv += ["-c", f'sandbox_mode="{sandbox}"', "--", sys.executable, "-I", "-c", _PROBE_SOURCE]
+    argv += [str(path) for path, _ in targets]
+    proc = subprocess.run(argv, cwd=str(cwd), env=env, capture_output=True, text=True, check=False)
+    lines = proc.stdout.strip().splitlines()
+    try:
+        results = json.loads(lines[-1]) if lines else None
+    except ValueError:
+        results = None
+    if not isinstance(results, dict) or set(results) != {str(path) for path, _ in targets}:
+        raise PreflightError(
+            f"the sandbox probe did not report (exit {proc.returncode}): {shlex.join(argv[:-len(targets)])}\n"
+            f"stdout: {proc.stdout.strip()}\nstderr: {proc.stderr.strip()}"
+        )
+    return [Blocked(path, role, results[str(path)]) for path, role in targets if results[str(path)]]
+
+
+def _preflight(run_argv: Sequence[str], env: dict[str, str]) -> list[Blocked]:
+    """Probe every root the unit needs in the sandbox `run_argv` would launch.
+
+    The roots: the -C root, each --add-dir, and, when the -C root is in a git
+    work tree, the git dir and common dir (a linked worktree keeps both in the
+    main checkout's .git, which codex keeps read-only unless it is a writable
+    root). Returns the roots the probe could not write; [] means launch.
+    """
+    prefix, sandbox, root, add_dirs, configs = _parse_exec_argv(run_argv)
+    blocked = _probe(prefix, sandbox, configs, root, [(root, "-C root"), *_git_dirs(root, env)], env)
+    for directory in add_dirs:
+        blocked += _probe(prefix, sandbox, configs, directory, [(directory, "--add-dir")], env)
+    return blocked
+
+
+def _preflight_message(sandbox: str, blocked: Sequence[Blocked]) -> str:
+    lines = [f"codex preflight: under -s {sandbox} the unit cannot write these roots it needs:"]
+    lines += [f"  {item.path} ({item.role}): {item.reason}" for item in blocked]
+    lines.append("No codex unit was launched.")
+    if sandbox == "read-only":
+        lines.append(
+            "-s read-only makes every root read-only, so the unit cannot write even "
+            "temporary files (SQLite, a commit). Dispatch with --sandbox workspace-write."
+        )
+    else:
+        lines.append(
+            "Fix: make each path itself a writable root in the bootstrap-managed Codex config "
+            "(sandbox_workspace_write.writable_roots; for Afterplay, the .claude/bootstrap.json "
+            "tools entry codex-sandbox-roots, tools/worktrees/codex-sandbox.mjs), then dispatch "
+            "again. A writable parent does not open a worktree's own git dir. The fix is "
+            "never a per-call flag (--add-dir, -c)."
+        )
+    return "\n".join(lines)
+
+
 class RefusedError(RuntimeError):
     """The model registry this dispatch needs is not importable."""
 
@@ -392,6 +560,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"SWEPT {swept} entries; skipped {skipped} (not an entry)", file=sys.stderr)
         return 0
 
+    # A dispatched session starts in a scratch directory; BOOTSTRAP_NO_PASS stops
+    # its bootstrap hook from provisioning that directory as a project
+    # (bootstrap's BOOTSTRAP_NO_PASS gate, session-bootstrap.sh).
+    env = {**os.environ, "BOOTSTRAP_NO_PASS": "1"}
+    try:
+        blocked = _preflight(run_argv, env)
+    except PreflightError as exc:
+        print(f"codex preflight could not run, so no codex unit was launched:\n{exc}", file=sys.stderr)
+        return EXIT_PREFLIGHT
+    if blocked:
+        print(_preflight_message(args.sandbox, blocked), file=sys.stderr)
+        return EXIT_PREFLIGHT
+
     entry.mkdir()
     (entry / "brief.md").write_bytes(brief)
     result.touch()
@@ -426,10 +607,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 cwd=str(cwd),
-                # A dispatched session starts in a scratch directory; this stops
-                # its bootstrap hook from provisioning that directory as a project
-                # (bootstrap's BOOTSTRAP_NO_PASS gate, session-bootstrap.sh).
-                env={**os.environ, "BOOTSTRAP_NO_PASS": "1"},
+                env=env,
                 check=False,
             )
         exit_code = completed.returncode
