@@ -1,11 +1,13 @@
 """Run: uv run --extra dev pytest tests/git-kit/test_worktree_take_timing.py -q.
 
-Trigger: taking a ready spare alongside many parked records. Count foreground
-work through real functions; elapsed time depends on the machine.
+Trigger: taking a ready spare alongside many parked records, or a setup step
+that waits for another bootstrap pass. Count foreground work through real
+functions; elapsed time depends on the machine.
 """
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
@@ -138,3 +140,22 @@ def test_take_reports_project_commands_and_maintenance_time_separately(lifecycle
         "branch": 0.0, "path_bound": 2.0, "rerun": 3.0, "after_take": 5.0, "finalize": 0.0,
         "maintenance": 7.0, "total": 17.0,
     }
+
+
+def test_take_reports_a_bootstrap_lock_wait(lifecycle: Lifecycle) -> None:
+    """The take caller sees a setup step's wait for bootstrap's engine lock, not only the setup log."""
+    obj = lifecycle
+    bootstrap_cli = Path(__file__).parents[2] / "plugins/bootstrap/scripts/bootstrap_cli.py"
+    # The line bootstrap_cli._wait_for_lock writes when another pass holds the lock.
+    assert "bootstrap run: another pass (pid %s) is running; waiting up to %ds " in bootstrap_cli.read_text(encoding="utf-8")
+    line = "bootstrap run: another pass (pid 4242) is running; waiting up to 600s for it to finish."
+    config = obj.settings.raw
+    config["pool"]["setup"][1]["argv"][-1] += f"; import sys; print('setup output'); print({line!r}, file=sys.stderr)"
+    obj.configure(config)
+    git(obj.repo, "commit", "-qam", "path-bound step waits for bootstrap")
+    git(obj.repo, "push", "origin", "main")
+    obj.maintain()
+    result = obj.take("waited", "session", process=holder())
+    steps = result["setup"]["steps"]
+    assert steps["paths"]["lock_wait"] == [line]
+    assert "lock_wait" not in steps["other"]

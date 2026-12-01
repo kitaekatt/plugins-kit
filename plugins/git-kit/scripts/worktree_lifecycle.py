@@ -257,6 +257,18 @@ def configure_repository(repo: Path, approved: dict[str, Any] | None = None) -> 
                             "this change takes effect when the commit that holds it reaches that branch"}
 
 
+# bootstrap_cli._wait_for_lock writes this when another bootstrap pass holds the engine lock.
+LOCK_WAIT_PREFIX = "bootstrap run: another pass "
+
+
+def lock_waits(log: Path, offset: int) -> list[str]:
+    """A setup step's bootstrap lock-wait lines: its output in ``log`` after ``offset``."""
+    with log.open("rb") as stream:
+        stream.seek(offset)
+        output = stream.read().decode("utf-8", errors="replace")
+    return [line for line in output.splitlines() if line.startswith(LOCK_WAIT_PREFIX)]
+
+
 class Lifecycle:
     def __init__(self, repo: Path) -> None:
         self.repo = wt.project_root(repo)
@@ -469,6 +481,7 @@ class Lifecycle:
                 if not probe:
                     probe.append(cow.unavailable(source / inputs[0], path))
                 reason = probe[0]
+            waits: list[str] = []
             with log.open("a", encoding="utf-8") as stream:
                 if reason is None:
                     stream.write(f"copy-on-write {step.id}: clone {', '.join(step.recreate)} from {source}\n")
@@ -481,12 +494,16 @@ class Lifecycle:
                     executable = shutil.which(step.argv[0])
                     if executable is None:
                         raise ValueError(f"setup {step.id}: executable missing: {step.argv[0]}; log: {log}")
+                    offset = log.stat().st_size
                     subprocess.run([executable, *step.argv[1:]], cwd=path, stdin=subprocess.DEVNULL,
                                    stdout=stream, stderr=subprocess.STDOUT, check=True)
+                    waits = lock_waits(log, offset)
                 seconds = round(time.perf_counter() - started, 3)
                 stream.write(f"setup {step.id}: {'cloned' if reason is None else 'ran'} in {seconds}s\n")
-            record["setup"].setdefault("steps", {})[step.id] = {
-                "method": "clone" if reason is None else "run", "reason": reason, "seconds": seconds}
+            result = {"method": "clone" if reason is None else "run", "reason": reason, "seconds": seconds}
+            if waits:
+                result["lock_wait"] = waits
+            record["setup"].setdefault("steps", {})[step.id] = result
         record["setup"].update(built_oid=wt.git(path, "rev-parse", "HEAD"),
             definition_hash=hashlib.sha256(config.model_dump_json().encode()).hexdigest(),
             inputs={p: wt.git(path, "rev-parse", f"HEAD:{p}") for p in config.rerun_files},

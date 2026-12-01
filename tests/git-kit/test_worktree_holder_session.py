@@ -338,12 +338,12 @@ def test_session_file_resolves_claude_without_session_argv(tmp_path: Path, monke
 
 def test_incomplete_claude_census_keeps_claim(monkeypatch) -> None:
     """A visible Claude executable with unavailable argv is uncertain evidence."""
+    import worktree_processes as procs
+
     if os.name == "nt":
         pytest.skip("POSIX process census")
-    def census(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess:
-        assert argv[:2] == ["ps", "-axo"]
-        output = "4242 /home/test/.local/bin/claude\n" if argv[-1] == "pid=,comm=" else ""
-        return subprocess.CompletedProcess(argv, 0, stdout=output, stderr="")
-    monkeypatch.setattr(subprocess, "run", census)
+    # Another user's process on macOS: the kernel gives its name but not its argv.
+    monkeypatch.setattr(procs, "table", lambda: [{"pid": 4242, "ppid": 1, "executable": "/home/test/.local/bin/claude",
+                                                  "command": ""}])
     assert safety.holder_state({"pid": 99999999, "start": "gone", "executable": "claude",
                                 "session": "still-working"}) != "dead"

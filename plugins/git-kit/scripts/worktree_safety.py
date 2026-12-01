@@ -12,6 +12,7 @@ from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import Any
 
+import worktree_processes as procs
 import worktrees as wt
 from worktree_extensions import pending_blockers
 from worktree_config import rebuildable_matches, relative_path
@@ -25,14 +26,15 @@ def process_identity(pid: int) -> dict[str, Any]:
         result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
                                  f"$p=Get-Process -Id {pid} -ErrorAction SilentlyContinue; if ($null -eq $p) {{exit 3}}; $p.StartTime.ToUniversalTime().Ticks"],
                                 capture_output=True, text=True, check=False, timeout=15)
-    else:
-        result = subprocess.run(["ps", "-p", str(pid), "-o", "lstart="],
-                                capture_output=True, text=True, check=False, timeout=15)
-    if os.name == "nt" and result.returncode == 3:
-        raise ProcessLookupError(f"Process {pid} has exited")
-    if result.returncode != 0 or not result.stdout.strip():
-        raise ValueError(f"Cannot establish process start identity for pid {pid}: {result.stderr.strip()}")
-    return {"pid": pid, "start": result.stdout.strip()}
+        if result.returncode == 3:
+            raise ProcessLookupError(f"Process {pid} has exited")
+        if result.returncode != 0 or not result.stdout.strip():
+            raise ValueError(f"Cannot establish process start identity for pid {pid}: {result.stderr.strip()}")
+        return {"pid": pid, "start": result.stdout.strip()}
+    try:
+        return {"pid": pid, "start": procs.start(pid)}
+    except OSError as exc:
+        raise ValueError(f"Cannot establish process start identity for pid {pid}: {exc}") from exc
 
 
 def process_state(identity: dict[str, Any]) -> str:
@@ -66,12 +68,7 @@ def process_info(pid: int) -> dict[str, Any]:
             raise ValueError(f"Cannot inspect process {pid}")
         return {"ppid": int(row["ParentProcessId"]), "executable": row["Name"],
                 "command": row.get("CommandLine") or ""}
-    names = subprocess.run(["ps", "-p", str(pid), "-o", "ppid=,comm="],
-                           capture_output=True, text=True, check=True, timeout=15)
-    command = subprocess.run(["ps", "-p", str(pid), "-o", "args="],
-                             capture_output=True, text=True, check=True, timeout=15)
-    parent, executable = names.stdout.strip().split(None, 1)
-    return {"ppid": int(parent), "executable": executable, "command": command.stdout.strip()}
+    return procs.info(pid)
 
 
 def holder_identity(explicit: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -127,11 +124,9 @@ def descendant_processes(roots: Collection[int]) -> list[dict[str, Any]]:
     if os.name == "nt":
         # Windows directory-use inspection is uncertain and blocks release anyway.
         return []
-    listing = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True, check=True, timeout=15)
     children: dict[int, list[int]] = {}
-    for line in listing.stdout.splitlines():
-        pid, ppid = (int(value) for value in line.split())
-        children.setdefault(ppid, []).append(pid)
+    for row in procs.table():
+        children.setdefault(row["ppid"], []).append(row["pid"])
     found, queue = [], list(roots)
     while queue:
         for pid in children.get(queue.pop(), []):
@@ -204,9 +199,7 @@ def session_file_id(pid: int) -> str | None:
     if not isinstance(found, str) or not found:
         return None
     # Claude Code writes procStart as ps lstart in UTC.
-    result = subprocess.run(["ps", "-p", str(pid), "-o", "lstart="], capture_output=True, text=True,
-                            check=False, timeout=15, env={**os.environ, "TZ": "UTC"})
-    return found if record.get("procStart") == result.stdout.strip() else None
+    return found if record.get("procStart") == procs.start(pid, utc=True) else None
 
 
 def last_activity(path: Path) -> float:
@@ -304,11 +297,13 @@ def path_processes(path: Path, *, pids: set[int] | None = None, exclude: Collect
         if pids is not None:
             return blockers
         skipped = {str(pid) for pid in exclude}
-        processes = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, check=True, timeout=15)
-        for line in processes.stdout.splitlines():
-            parts = line.strip().split(None, 1)
-            if len(parts) == 2 and parts[0] not in skipped and str(path) in parts[1]:
-                blockers.append(f"live process runtime {parts[0]}: {parts[1]}")
+        for row in procs.table():
+            if str(row["pid"]) in skipped:
+                continue
+            if row["command"] is None:
+                blockers.append(f"uncertain process {row['pid']}: its command line is hidden from this process")
+            elif str(path) in row["command"]:
+                blockers.append(f"live process runtime {row['pid']}: {row['command']}")
         return blockers
     return ["uncertain process/runtime evidence: directory-use inspection is unavailable on this platform"]
 
