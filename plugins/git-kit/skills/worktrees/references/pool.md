@@ -168,6 +168,7 @@ Remove inputs that the repository does not use.
 | `pool.size` | Positive integer, default 2. Ready spares and active builds count toward capacity. |
 | `pool.upstream` | Optional remote-tracking branch, such as `origin/dev` or `upstream/develop`. The remote must exist, the name must have the form `<remote>/<branch>`, and `..` is invalid. Default: the remote default branch resolved below. |
 | `pool.rebuildable` | Optional list of relative gitignore-style globs for reproducible ignored outputs. Default: empty list. No glob can match tracked files. |
+| `pool.delivery_refs` | List of `remote/branch` entries, default empty; the branch part may be an fnmatch pattern (`origin/*`). A commit outside `pool.upstream` still counts as delivered when one of these refs, as last fetched, reaches it: the project branch a session pushes to before upstream. |
 | `pool.idle_claim_hours` | Integer, default 12. Maintenance parks a live session's claim after this many hours without change or process use. 0 keeps every live claim. |
 | `pool.copy_on_write` | Boolean, default true. Clone a step's `recreate` outputs from the source clone instead of running the step. See [Copy-on-write setup](#copy-on-write-setup). false always runs the steps. |
 | `setup[].id` | Unique stable ID: letters, digits, underscore, or hyphen, starting with a letter. |
@@ -512,7 +513,14 @@ Retirement requires clean tracked files, no untracked files, no holder,
 and no live or uncertain process found by the platform inspection described below.
 It also requires no `+` in `git cherry <fresh-upstream> HEAD`,
 no unique ignored data, and no locked Git registration.
-The main checkout never enters retirement. A remote task branch cannot prove delivery.
+The main checkout never enters retirement. A remote task branch cannot prove delivery
+unless a delivery ref names it: a commit reachable from a `pool.delivery_refs` entry, or from a
+user entry, counts as delivered. A user names refs for one repository, on one machine, in
+`~/.claude/bootstrap.json` or `bootstrap.local.json`:
+`{"git_kit": {"worktrees": {"delivery_refs": {"<repository>": ["origin/<branch>"]}}}}`, where
+`<repository>` is the pool folder name (the remote URL's last path part). The repository setting
+serves a team whose sessions all push to project branches; the user entry serves one person's
+workflow before a team adopts it.
 
 A recycle or build that fails is recorded on its own record (state `failed`, with the step,
 reason and log), and maintenance goes on with the rest of the pool. The run then reports

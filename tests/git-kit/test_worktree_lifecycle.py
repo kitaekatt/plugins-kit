@@ -1058,3 +1058,49 @@ def test_a_missing_directory_git_still_registers_names_the_prune(lifecycle, monk
     git(obj.repo, "worktree", "prune")
     obj.maintain()
     assert obj.get(taken["id"])["state"] == "removed"
+
+
+def test_a_push_branch_named_in_delivery_refs_proves_delivery(lifecycle):
+    """Trigger: a session pushes to its project branch (Afterplay: origin/christina) before upstream.
+
+    Revert the delivery_refs filter in worktree_safety.inspect -> release refuses the pushed work (red).
+    Revert delivery_refs from worktrees.resolve_settings' known keys -> the fresh Lifecycle raises (red).
+    """
+    import worktree_lifecycle as lc
+
+    obj = lifecycle
+    obj.maintain()
+    taken = obj.take("push-branch", "s", process=holder())
+    path = Path(taken["path"])
+    (path / "work").write_text("pushed to the project branch")
+    git(path, "add", "work")
+    git(path, "commit", "-qm", "work")
+    git(path, "push", "origin", "HEAD:refs/heads/christina")
+    (path / "more").write_text("never pushed")
+    git(path, "add", "more")
+    git(path, "commit", "-qm", "more")
+    write_json(Path.home() / ".claude/bootstrap.local.json",
+               {"git_kit": {"worktrees": {"delivery_refs": {obj.namespace.name: ["origin/christina"]}}}})
+    obj = lc.Lifecycle(obj.repo)  # as each CLI call does: settings are read with the user entry present
+
+    with pytest.raises(ValueError, match="commits outside fresh upstream"):
+        obj.release(taken["claim"])  # the last commit is on no named ref
+
+    git(path, "push", "origin", "HEAD:refs/heads/christina")
+    assert obj.release(taken["claim"])["state"] == "released"
+
+
+def test_delivery_refs_are_off_by_default_and_validated(lifecycle):
+    from worktree_config import check_delivery_ref
+
+    obj = lifecycle
+    assert obj.delivery_refs() == []
+    assert check_delivery_ref("origin/*") == "origin/*"
+    for bad in ("origin", "/main", "or*gin/x", "origin/../main", "origin/a b"):
+        with pytest.raises(ValueError, match="remote/branch"):
+            check_delivery_ref(bad)
+    config = obj.settings.raw
+    config["pool"]["delivery_refs"] = ["origin/*"]
+    deliver(obj, config)
+    import worktree_lifecycle as lc
+    assert lc.Lifecycle(obj.repo).delivery_refs() == ["origin/*"]

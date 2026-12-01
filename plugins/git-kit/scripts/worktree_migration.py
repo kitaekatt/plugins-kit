@@ -362,7 +362,8 @@ def evidence(obj: Lifecycle, record: dict[str, Any]) -> dict[str, Any]:
         ref, oid = obj.record_upstream(record)
     except ValueError:
         return record["safety"]
-    result = safety.inspect(record, oid, obj.declared_outputs(), obj.settings.config.pool.rebuildable)
+    result = safety.inspect(record, oid, obj.declared_outputs(), obj.settings.config.pool.rebuildable,
+                            delivery=obj.delivery_refs())
     result["upstream_ref"] = ref
     return result
 

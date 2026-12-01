@@ -364,6 +364,12 @@ class Lifecycle:
     def fresh(self) -> tuple[str, str]:
         return self.clone_upstream(self.source())
 
+    def delivery_refs(self) -> list[str]:
+        """Repository ``pool.delivery_refs`` plus this user's entries for the repository."""
+        from worktree_config import user_delivery_refs
+        tracked = list(self.settings.config.pool.delivery_refs) if self.settings.config else []
+        return tracked + [ref for ref in user_delivery_refs(repo_identity(self.url)) if ref not in tracked]
+
     def declared_outputs(self) -> list[str]:
         return [p for step in self.settings.config.pool.setup for p in step.recreate]
 
@@ -413,7 +419,8 @@ class Lifecycle:
                callers: Sequence[dict[str, Any]] = ()) -> dict[str, Any]:
         self.record_path(record)
         ref, oid = self.record_upstream(record)
-        evidence = safety.inspect(record, oid, self.declared_outputs(), self.settings.config.pool.rebuildable, callers)
+        evidence = safety.inspect(record, oid, self.declared_outputs(), self.settings.config.pool.rebuildable, callers,
+                                  self.delivery_refs())
         evidence["upstream_ref"] = ref
         record["safety"] = evidence
         if persist:
