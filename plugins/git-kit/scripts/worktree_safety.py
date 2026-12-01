@@ -33,6 +33,8 @@ def process_identity(pid: int) -> dict[str, Any]:
         return {"pid": pid, "start": result.stdout.strip()}
     try:
         return {"pid": pid, "start": procs.start(pid)}
+    except ProcessLookupError:
+        raise
     except OSError as exc:
         raise ValueError(f"Cannot establish process start identity for pid {pid}: {exc}") from exc
 
@@ -41,7 +43,9 @@ def process_state(identity: dict[str, Any]) -> str:
     pid, start = identity.get("pid"), identity.get("start")
     if not isinstance(pid, int) or isinstance(pid, bool) or pid < 1 or not isinstance(start, str) or not start:
         return "uncertain"
-    if os.name != "nt":
+    # macOS reads the start identity natively (sysctl), which a sandbox allows; it
+    # returns EPERM for kill(pid, 0) on a live process, so the probe would hide it.
+    if os.name != "nt" and sys.platform != "darwin":
         try:
             os.kill(pid, 0)
         except ProcessLookupError:

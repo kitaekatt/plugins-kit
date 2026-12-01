@@ -159,3 +159,24 @@ def test_sandboxed_zombie_is_no_evidence(monkeypatch: pytest.MonkeyPatch) -> Non
         assert procs.info(os.getpid())["command"] is None
     finally:
         exited.wait()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the sandbox EPERM case is macOS Seatbelt")
+def test_process_state_ignores_kill_eperm_and_still_sees_exit(monkeypatch):
+    """A sandbox returns EPERM for kill(pid, 0) on a live caller; the native start identity decides."""
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdin=subprocess.DEVNULL)
+    identity = safety.process_identity(child.pid)
+
+    def eperm(pid, sig):
+        raise PermissionError(1, "Operation not permitted")
+
+    try:
+        with monkeypatch.context() as patched:
+            patched.setattr(os, "kill", eperm)
+            assert safety.process_state(identity) == "live"
+    finally:
+        child.kill()
+        child.wait()
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "kill", eperm)
+        assert safety.process_state(identity) == "dead"
