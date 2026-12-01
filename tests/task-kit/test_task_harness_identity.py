@@ -74,11 +74,38 @@ def test_claude_pid_unset_with_a_session_id_set_is_refused():
         harness.resolve_identity({"CLAUDE_CODE_SESSION_ID": "s"})
 
 
-def test_no_session_id_is_not_a_claude_subprocess():
+def test_no_session_id_is_not_a_harness_subprocess():
     assert harness.session_id({}) is None
     assert harness.session_id({"CLAUDE_CODE_SESSION_ID": "  "}) is None
-    with pytest.raises(harness.IdentityError, match="CLAUDE_CODE_SESSION_ID is not set"):
+    assert harness.codex_thread_id({"CODEX_THREAD_ID": " "}) is None
+    assert not harness.in_harness({"CLAUDE_PID": "1"})
+    assert harness.in_harness({"CODEX_THREAD_ID": "t"})
+    with pytest.raises(harness.IdentityError, match="neither CLAUDE_CODE_SESSION_ID nor CODEX_THREAD_ID is set"):
         harness.resolve_identity({"CLAUDE_PID": str(os.getppid())})
+
+
+@needs_bash
+def test_a_codex_thread_resolves_to_the_nearest_ancestor_named_codex(tmp_path):
+    """Revert: resolve_identity reading only CLAUDE_CODE_SESSION_ID -> IdentityError, no identity (red)."""
+    from sessions_cli_support import codex_binary, codex_wrap
+
+    probe = ("import json, os; from task_system import harness;"
+             "i = harness.resolve_identity();"
+             "print(json.dumps({'sid': i.session_id, 'pid': i.pid, 'harness': i.harness, 'shell': os.getppid()}))")
+    command = codex_wrap(codex_binary(tmp_path), f"'{Path(sys.executable).as_posix()}' -c \"{probe}\"")
+    env = dict(probe_env(), CODEX_THREAD_ID="thread-1")
+    env.pop("CLAUDE_PID", None)
+    env.pop("CLAUDE_CODE_SESSION_ID", None)
+    done = subprocess.run(["bash", "-c", f"{command}; exit $?"], capture_output=True, text=True, env=env)
+    assert done.returncode == 0, done.stderr
+    seen = json.loads(done.stdout)
+    assert seen["sid"] == "thread-1" and seen["harness"] == "codex"
+    assert seen["pid"] == seen["shell"], "the bash copy named codex is the probe's parent and the harness"
+
+
+def test_a_codex_thread_without_a_codex_ancestor_is_refused():
+    with pytest.raises(harness.IdentityError, match="no ancestor process is named codex"):
+        harness.resolve_identity({"CODEX_THREAD_ID": "t"})
 
 
 @pytest.mark.parametrize("value", ["abc", "-4", "0", "12 34"])
@@ -144,6 +171,24 @@ def test_claude_config_dir_moves_the_search_and_outside_home_is_not_recorded(tmp
     make_transcript(home, "abc-123", "p1", config="cfgdir")
     assert harness.find_transcript("abc-123", {"CLAUDE_CONFIG_DIR": str(inside)}, home).path \
         == "~/cfgdir/projects/p1/abc-123.jsonl"
+
+
+def make_rollout(home: Path, thread: str, codex_home: str = ".codex") -> Path:
+    path = home / codex_home / "sessions" / "2026" / "12" / "01" / f"rollout-2026-12-01T13-03-37-{thread}.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text("{}\n", encoding="utf-8")
+    return path
+
+
+def test_a_codex_transcript_is_the_rollout_named_by_the_thread(tmp_path):
+    make_rollout(tmp_path, "01a2-thread")
+    found = harness.find_transcript("01a2-thread", {}, tmp_path, harness=harness.CODEX_HARNESS)
+    assert found.path == "~/.codex/sessions/2026/12/01/rollout-2026-12-01T13-03-37-01a2-thread.jsonl"
+    assert harness.find_transcript("01a2-thread", {}, tmp_path).path is None, "Claude's directory is not searched"
+    make_rollout(tmp_path, "other", codex_home="codexhome")
+    moved = harness.find_transcript("other", {"CODEX_HOME": str(tmp_path / "codexhome")}, tmp_path,
+                                    harness=harness.CODEX_HARNESS)
+    assert moved.path == "~/codexhome/sessions/2026/12/01/rollout-2026-12-01T13-03-37-other.jsonl"
 
 
 @pytest.mark.parametrize("session", ["../x", "a/b", "*", "", "a b"])

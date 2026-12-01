@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import sysconfig
@@ -43,16 +44,39 @@ class Result:
     stderr: str
 
 
-class Harness:
-    """One stand-in Claude Code process that runs commands in order, in its own session id."""
+def codex_binary(directory: Path) -> Path:
+    """A process image named ``codex``: a copy of bash, which is how a stand-in Codex gets Codex's process name."""
+    target = directory / "codex"
+    if not target.exists():
+        directory.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(shutil.which("bash"), target)
+    return target
 
-    def __init__(self, session_id: str, env: dict, cwd: Path) -> None:
+
+def codex_wrap(codex: Path, command: str) -> str:
+    """Run ``command`` beneath the stand-in Codex process (the trailing exit keeps bash from exec-ing it away)."""
+    return f"{shlex.quote(str(codex))} -c {shlex.quote(command + '; exit $?')}"
+
+
+class Harness:
+    """One stand-in harness process that runs commands in order, in its own session id.
+
+    Claude Code: the Python loop is the harness (``CLAUDE_PID``). Codex (``codex`` given): a bash copy named
+    ``codex`` runs the loop, exports ``CODEX_THREAD_ID`` and no process id, and is the harness process.
+    """
+
+    def __init__(self, session_id: str, env: dict, cwd: Path, codex: Path | None = None) -> None:
         environment = dict(env)
-        for name in ("CLAUDE_PID", "CLAUDE_CODE_SESSION_ID"):
+        for name in ("CLAUDE_PID", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"):
             environment.pop(name, None)
-        self.process = subprocess.Popen(
-            [sys.executable, str(Path(__file__).resolve()), session_id], stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE, text=True, env=environment, cwd=cwd)
+        loop = [sys.executable, str(Path(__file__).resolve()), session_id]
+        if codex is None:
+            argv = loop
+        else:
+            environment["CODEX_THREAD_ID"] = session_id
+            argv = [str(codex), "-c", shlex.join([*loop, "--codex"]) + "; exit $?"]
+        self.process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                        env=environment, cwd=cwd)
         self.pid = int(self.process.stdout.readline())
         self.session_id = session_id
 
@@ -86,14 +110,17 @@ class Harness:
                 self.process.wait()
 
 
-def _harness_main(session_id: str) -> int:
-    os.environ["CLAUDE_PID"] = str(os.getpid())
-    os.environ["CLAUDE_CODE_SESSION_ID"] = session_id
-    print(os.getpid(), flush=True)
+def _harness_main(session_id: str, codex: bool = False) -> int:
+    if codex:
+        print(os.getppid(), flush=True)  # the bash copy named codex is the harness process
+    else:
+        os.environ["CLAUDE_PID"] = str(os.getpid())
+        os.environ["CLAUDE_CODE_SESSION_ID"] = session_id
+        print(os.getpid(), flush=True)
     for raw in sys.stdin:
         message = json.loads(raw)
         if "session" in message:
-            os.environ["CLAUDE_CODE_SESSION_ID"] = message["session"]
+            os.environ["CODEX_THREAD_ID" if codex else "CLAUDE_CODE_SESSION_ID"] = message["session"]
             print("{}", flush=True)
             continue
         done = subprocess.run(["bash", "-c", tool_shell_script(message["command"])], capture_output=True, text=True)
@@ -143,8 +170,8 @@ class Rig:
 
     def env(self, extra: dict | None = None) -> dict:
         environment = dict(os.environ)
-        for name in ("CLAUDE_PID", "CLAUDE_CODE_SESSION_ID", "TASK_KIT_AGENT_DEPTH", "TASK_KIT_RUN_TOKEN",
-                     "DEVROOT"):
+        for name in ("CLAUDE_PID", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "TASK_KIT_AGENT_DEPTH",
+                     "TASK_KIT_RUN_TOKEN", "DEVROOT"):
             environment.pop(name, None)
         environment.update({
             "HOME": str(self.home),
@@ -177,6 +204,24 @@ class Rig:
         started = Harness(session_id, self.env(extra_env), self.project)
         self.harnesses.append(started)
         return started
+
+    @property
+    def codex(self) -> Path:
+        return codex_binary(self.base / "codex-bin")
+
+    def codex_harness(self, thread_id: str, *, extra_env: dict | None = None) -> Harness:
+        self.codex_transcript(thread_id)
+        started = Harness(thread_id, self.env(extra_env), self.project, codex=self.codex)
+        self.harnesses.append(started)
+        return started
+
+    def codex_transcript(self, thread_id: str) -> Path:
+        """A rollout file for ``thread_id`` under the rig's HOME, as Codex would write it."""
+        day = self.home / ".codex" / "sessions" / "2026" / "12" / "01"
+        path = day / f"rollout-2026-12-01T13-03-37-{thread_id}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}\n", encoding="utf-8")
+        return path
 
     def cli(self, harness: Harness, args: list[str]) -> Result:
         return harness.run(self.command(args))
@@ -256,4 +301,4 @@ def tree_digest(*roots: Path) -> dict[str, bytes]:
 
 
 if __name__ == "__main__":
-    raise SystemExit(_harness_main(sys.argv[1]))
+    raise SystemExit(_harness_main(sys.argv[1], codex="--codex" in sys.argv[2:]))

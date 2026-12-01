@@ -197,7 +197,7 @@ def _line(text: str) -> str:
 
 
 def _not_registered(reason: str) -> list[str]:
-    return [_line(f"not registered: {reason}")]
+    return [_line(f"not registered: {reason}; this session has NOT claimed the task")]
 
 
 def _publish_fragment(root: Path, machine, data_dir: Path, location: str, record: bool,
@@ -215,13 +215,13 @@ def _publish_fragment(root: Path, machine, data_dir: Path, location: str, record
 def register_for_work(project_root: Path, canonical: str, *, env: Mapping[str, str] | None = None,
                       config_path: Path | None = None, data_dir: Path | None = None,
                       now: datetime.datetime | None = None) -> list[str]:
-    """Register the calling Claude Code session as working ``canonical``, publish, and return the stderr lines.
+    """Register the calling Claude Code or Codex session as working ``canonical``, publish, and return the stderr lines.
 
-    Called by ``task.py work`` AFTER its validation gate passed. Returns no lines outside a Claude Code subprocess.
-    Every refusal is a ``session: not registered: <reason>`` line with nothing written.
+    Called by ``task.py work`` AFTER its validation gate passed. Returns no lines outside a Claude Code or Codex
+    subprocess. Every refusal is a ``session: not registered: <reason>`` line with nothing written.
     """
     environ = os.environ if env is None else env
-    if harness.session_id(environ) is None:
+    if not harness.in_harness(environ):
         return []
     if harness.in_dashboard_run(environ):
         return _not_registered("this is a dashboard run (the dashboard shows its runs; a run must not commit)")
@@ -251,7 +251,8 @@ def register_for_work(project_root: Path, canonical: str, *, env: Mapping[str, s
         statusline_pointer.write(base, record.session_id, result.root / record.task)
     except OSError as exc:
         pointer_error = f"the statusline pointer was not written: {exc}"
-    lines = [_line(f"{result.action} {machine.host} on {canonical} (session {short_id(record.session_id)}); {fragment}")]
+    label = harness.harness_label(record.harness)
+    lines = [_line(f"{result.action} {machine.host} on {canonical} ({label} {short_id(record.session_id)}); {fragment}")]
     for taken in result.taken_over:
         lines.append(_line(f"took over {canonical} from session {short_id(taken.session_id)} (not running)"))
     for kept in result.kept_not_running:

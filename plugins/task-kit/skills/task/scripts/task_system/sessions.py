@@ -1,4 +1,4 @@
-"""Working-session records: which Claude Code harness session is registered as working a task.
+"""Working-session records: which harness session (Claude Code or Codex) is registered as working a task.
 
 A registration lasts from ``/task work`` until ``/task hand-off``. Harness exit, crash and resume do not
 end it; nothing removes a record because its process died. Design and rulings:
@@ -762,7 +762,7 @@ def register(identity: harness.Identity, machine: Machine, project_root: Path, r
     is refreshed in place. Another session's RUNNING record is kept and reported (both show). Another session's
     NOT-RUNNING record follows :func:`not_running_takeover_policy` (currently: kept, with the release hint).
     Another machine's records are reported and never edited. ``transcript_path`` is the home-relative path a
-    hook supplied; None looks it up under the Claude config directory.
+    hook supplied; None looks it up where the caller's harness keeps transcripts.
     """
     root, stub = _resolve_task(project_root, ref)
     if not (root / stub).is_dir():
@@ -771,7 +771,7 @@ def register(identity: harness.Identity, machine: Machine, project_root: Path, r
     local = _sessions_dir(data_dir)
     notes: list[str] = []
     if transcript_path is None:
-        lookup = harness.find_transcript(session_id, env)
+        lookup = harness.find_transcript(session_id, env, harness=identity.harness)
         transcript_path = lookup.path
         if lookup.note:
             notes.append(lookup.note)
@@ -797,7 +797,8 @@ def register(identity: harness.Identity, machine: Machine, project_root: Path, r
             base = (same_session or same_process or [None])[0]
             action = ACTION_REFRESHED if base else ACTION_REGISTERED
             record = Record(
-                session_id=session_id, task=stub, checkout=checkout, stamp=identity.stamp, recorded_at=now,
+                session_id=session_id, harness=identity.harness, task=stub, checkout=checkout,
+                stamp=identity.stamp, recorded_at=now,
                 registered_at=min([r.registered_at for _p, r in same_session + same_process], default=now),
                 transcript_path=transcript_path or (base[1].transcript_path if base else None))
             placed = base[0] if base else edit.target

@@ -306,7 +306,7 @@ unconfigurable opinion whose test passes is a finding.
   dashboard when ruled; databench now provides it).
 
 - **task-kit's working-session registration lasts until hand-off or /clear; exiting the
-  harness does not release it.** `/task work` registers the Claude Code session as working a
+  harness does not release it.** `/task work` registers the Claude Code or Codex session as working a
   task; `/task hand-off` or a `/clear` releases it. Exit, crash, resume and compaction leave the record in place, so a user who
   ends sessions without a hand-off accumulates registrations that show as `not running` on
   this machine and `unverified` on others. A user will reasonably want a record to end with

@@ -594,12 +594,13 @@ def _cmd_work(args: argparse.Namespace) -> int:
     except StateOpError as exc:
         _print_state_op_error(exc)
         return 1
-    _emit_work(result)
-    sys.stdout.flush()
-    # Registration comes AFTER the gate and the initialization block: stdout and the exit code are exactly what
-    # they were without it, and every outcome (including a refusal) is a `session:` line on stderr.
+    # Registration comes AFTER the gate and BEFORE the initialization block, so an agent reads whether it holds
+    # the task before it is told to start. stdout and the exit code are exactly what they were without it, and
+    # every outcome (including a refusal) is a `session:` line on stderr.
     for line in sessions_cli.register_for_work(root, result.canonical):
         print(line, file=sys.stderr)
+    sys.stderr.flush()
+    _emit_work(result)
     return 0
 
 
