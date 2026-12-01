@@ -183,7 +183,8 @@ def check_tool(
     if install_cmds and current_os:
         install_cmd = install_cmds.get(current_os)
 
-    return _tool_result(name, False, "not found in PATH", install_cmd=install_cmd)
+    message = "check command failed" if check_cmd else "not found in PATH"
+    return _tool_result(name, False, message, install_cmd=install_cmd)
 
 
 # Installers legitimately take minutes: the Claude Code native installer alone
@@ -222,11 +223,15 @@ def run_install(install_cmd: str, timeout: int = INSTALL_TIMEOUT_SECONDS) -> tup
         else:
             command = install_cmd
         returncode, stdout, stderr = run_captured(
-            command, timeout=timeout, stdin_devnull=True,
+            command, timeout=timeout, stdin_devnull=True, kill_tree_on_timeout=True,
         )
         output = (stdout + stderr).strip()
+        if returncode != 0:
+            output = "\n".join(part.strip() for part in (stderr, stdout) if part.strip())
+            output = output or f"installer exited with status {returncode}"
         return returncode == 0, output
-    except subprocess.TimeoutExpired:
-        return False, f"install timed out after {timeout}s"
-    except Exception as e:
+    except subprocess.TimeoutExpired as exc:
+        output = (f"install timed out after {timeout}s", exc.stderr, exc.stdout)
+        return False, "\n".join(part.strip() for part in output if part and part.strip())
+    except (OSError, ValueError) as e:
         return False, str(e)

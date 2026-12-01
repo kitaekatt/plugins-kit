@@ -2017,6 +2017,15 @@ def _pass_console_report(st, display_lines):
             detail = f.get("message") or f.get("user_msg") or ""
             for line in detail.splitlines():
                 print(f"      {line}")
+            if output := f.get("install_output"):
+                from .records import redact
+                limit = 2000
+                diagnostic = redact(output)
+                for line in diagnostic[:limit].splitlines():
+                    printable = "".join(c for c in line if c.isprintable() or c == "\t")
+                    print(f"      {printable}")
+                if len(diagnostic) > limit:
+                    print("      [more installer output in bootstrap_events.jsonl]")
     # Console writes no log and no stamps -- that is its contract, and it is
     # why a console pass used to leave no trace of what it changed. An
     # append-only record breaks neither rule, and a console pass against a
@@ -4753,9 +4762,22 @@ def _strategy_install_command(ctx):
             "persist_across_sessions": True,
         })
     elif result.install_cmd:
-        from .tool_check import run_install
+        from .tool_check import INSTALL_TIMEOUT_SECONDS, run_install
         from .path_repair import repair_path
-        ok, install_output = run_install(result.install_cmd)
+        install_spec = ctx.install[ctx.current_os]
+        if "timeout" in install_spec:
+            timeout = install_spec["timeout"]
+            if type(timeout) is not int or not 1 <= timeout <= INSTALL_TIMEOUT_SECONDS:
+                message = (f"install.{ctx.current_os}.timeout must be a whole number of seconds "
+                           f"from 1 to {INSTALL_TIMEOUT_SECONDS}")
+                ctx.action_entries.append(f"{ctx.prefix}{result.subject}: FAILED - {message}")
+                return _StrategyOutcome(True, {
+                    "type": "tool", "name": result.subject, "message": message,
+                    "install_cmd": None, "plugin": ctx.plugin_name,
+                })
+            ok, install_output = run_install(result.install_cmd, timeout=timeout)
+        else:
+            ok, install_output = run_install(result.install_cmd)
         # Re-check regardless of the installer's exit code: a non-zero exit can
         # mean "already installed / no upgrade available" (winget 43), which is
         # success from our standpoint. repair_path() first so a registry PATH
@@ -4769,11 +4791,8 @@ def _strategy_install_command(ctx):
         # from "installer itself errored".
         install_state = "installed_but_path_stale" if ok else "install_failed"
 
-    # The installer's own output explains BOTH of the next two states, and it
-    # was captured and thrown away -- while the fix-all directive we emit tells
-    # Claude to "re-run and capture output", i.e. to regenerate the diagnosis we
-    # already had. Attach it to the record instead; the displayed line is
-    # unchanged.
+    # Keep the full diagnostic in the event record and let the terminal
+    # summary show an excerpt. Hook display lines stay short.
     install_detail = ({"install_cmd": result.install_cmd,
                        "install_output": install_output}
                       if install_output else None)
@@ -4781,6 +4800,7 @@ def _strategy_install_command(ctx):
     # and in the failure message (python_hint_for_output; empty otherwise).
     failure_message = _with_python_hint(result.message, install_output)
     if install_state == "installed_but_path_stale":
+        failure_message = _with_python_hint(f"install succeeded, but {recheck.message}", install_output)
         _append_detail(
             ctx.action_entries,
             _with_python_hint(
@@ -4790,6 +4810,7 @@ def _strategy_install_command(ctx):
             detail=install_detail,
         )
     elif install_state == "install_failed":
+        failure_message = _with_python_hint("install command failed", install_output)
         _append_detail(
             ctx.action_entries,
             _with_python_hint(
@@ -4823,6 +4844,7 @@ def _strategy_install_command(ctx):
         # classified manual-attention (not fix-all eligible) downstream.
         "install_cmd": None if install_state == "manual_install" else result.install_cmd,
         "plugin": ctx.plugin_name,
+        **({"install_output": install_output} if install_output else {}),
     })
 
 
@@ -10651,7 +10673,7 @@ def emit_failure_response(failures, current_os, log_content, label="bootstrap", 
             elif state == "install_failed":
                 agent_lines.append(
                     f"{i}. Install of {f['name']} failed{plugin_tag}. "
-                    f"Re-run and capture output: `{f['install_cmd']}`"
+                    f"Read the captured installer output in bootstrap_events.jsonl before retrying."
                 )
             elif state == "manual_install":
                 agent_lines.append(

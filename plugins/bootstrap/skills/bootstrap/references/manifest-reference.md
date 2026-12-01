@@ -856,6 +856,12 @@ may mix strings and objects freely and every legacy spelling keeps parsing.
 | `"manual"` (sentinel) | any | No unattended installer: bootstrap **verifies** the tool resolves on PATH but never tries to install it. Not a fix-all item. |
 | `"skip"` (sentinel) | any | Not applicable on this OS: the entry is skipped entirely (no check, no install, verbose-only log line). Use for tools wanted only on some OSes. Omitting the OS key instead means "must already resolve on this OS" and surfaces a FAILED item when it does not. Canonical object form: `{"skip": true}`. Do not declare both `"skip"` and a same-OS `download` block. |
 
+Set `"timeout"` in a command object to shorten the 600-second default deadline.
+Use a whole number of seconds from 1 to 600. For example,
+`{"command": "npm ci", "timeout": 120}` gives the installer two minutes.
+Bootstrap stops the installer on timeout and checks whether the tool is
+available. The deadline applies to commands Bootstrap runs directly.
+
 **Legacy `download.<os-arch>.scoop` is deprecated but still read.** The
 normalizer promotes the host-resolved `download.…​.scoop` entry to
 `install.<os>.scoop` in memory (and strips it from the `download` block), so old
