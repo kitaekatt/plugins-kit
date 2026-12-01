@@ -164,7 +164,7 @@ Remove inputs that the repository does not use.
 | `pool.size` | Positive integer, default 2. Ready spares and active builds count toward capacity. |
 | `pool.upstream` | Optional remote-tracking branch, such as `origin/dev` or `upstream/develop`. The remote must exist, the name must have the form `<remote>/<branch>`, and `..` is invalid. Default: the remote default branch resolved below. |
 | `pool.rebuildable` | Optional list of relative gitignore-style globs for reproducible ignored outputs. Default: empty list. No glob can match tracked files. |
-| `pool.idle_claim_hours` | Integer, default 2. Maintenance parks a live session's claim after this many hours without change or process use. 0 keeps every live claim. |
+| `pool.idle_claim_hours` | Integer, default 12. Maintenance parks a live session's claim after this many hours without change or process use. 0 keeps every live claim. |
 | `pool.copy_on_write` | Boolean, default true. Clone a step's `recreate` outputs from the source clone instead of running the step. See [Copy-on-write setup](#copy-on-write-setup). false always runs the steps. |
 | `setup[].id` | Unique stable ID: letters, digits, underscore, or hyphen, starting with a letter. |
 | `setup[].argv` | Nonempty argument array. Commands run in declaration order without a shell. |

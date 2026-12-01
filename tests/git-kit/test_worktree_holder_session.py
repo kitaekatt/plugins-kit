@@ -257,7 +257,7 @@ def test_live_session_claim_parks_when_nothing_uses_the_worktree(lifecycle, tmp_
     result = obj.take("long-done", "orchestrator", process=holder())
     path = Path(obj.get(result["id"])["path"])
     hours = obj.settings.config.pool.idle_claim_hours
-    assert hours == 2  # The default.
+    assert hours == 12  # The default.
     if case == "disabled":
         obj.settings.config.pool.idle_claim_hours = 0
     old = time.time() - hours * 3600 - 60
