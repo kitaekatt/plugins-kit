@@ -47,6 +47,10 @@ holder's session, worktree path, and claim. Choose a different, unique ID.
 | `maintenance` | Run the internal maintenance pass in the foreground. |
 
 Status always emits JSON. `config` and `list` are status aliases.
+When status cannot observe one record (for example, its Git admin directory
+is gone), it still lists every record. The broken record gets one `failures`
+entry with its `id`, `path`, `step: "status"`, `reason` and `exit`, and status
+exits 0.
 `pool status` and `pool refill` delegate to status and maintenance.
 `pool refill --background` requests a detached pass.
 Raw `new`, positional `take <task-name>`, and raw `remove` refuse mutation.
@@ -256,8 +260,10 @@ Each setup run adds `setup.steps.<id>` to the record:
 `{"method": "clone" | "run", "reason": <why not cloned, or null>, "seconds": <duration>}`.
 When a run step waited for another bootstrap pass's engine lock, the entry also
 has `"lock_wait"`: the `bootstrap run: another pass ...` lines from its output.
+A failed run step also gets its entry, with `"exit"` and any `"lock_wait"`.
 Take's result includes `setup`, so its caller sees the wait inside `seconds`.
-The setup log has one `copy-on-write <id>:` line and one `setup <id>: cloned|ran in <seconds>s` line for each step.
+A failed take's error message ends with `setup steps: <JSON>`, and the record keeps them.
+The setup log has one `copy-on-write <id>:` line and one `setup <id>: cloned|ran|failed with exit <n> in <seconds>s` line for each step.
 
 ## Claims
 

@@ -460,6 +460,30 @@ def test_status_observes_plain_commits_and_dirty_files(lifecycle):
     assert obj.status()["records"][0]["observed"]["dirty"]
 
 
+def test_status_reports_a_broken_registration_and_lists_the_rest(lifecycle, capsys):
+    """Trigger: a worktree whose Git admin directory is gone (git: "not a git repository: (null)")."""
+    import shutil
+    from worktree_cli import main
+
+    obj = lifecycle
+    obj.maintain()
+    broken = obj.take("broken", "s", process=holder())
+    obj.maintain()
+    healthy = obj.take("healthy", "s", process=holder())
+    admin = Path(git(Path(broken["path"]), "rev-parse", "--path-format=absolute", "--git-dir"))
+    shutil.rmtree(admin)
+
+    assert main(["--repo", str(obj.repo), "status", "--json"]) == 0
+    status = json.loads(capsys.readouterr().out)
+    rows = {r["id"]: r for r in status["records"]}
+    assert rows[healthy["id"]]["observed"]["head"] == healthy["head"]
+    assert broken["id"] in rows
+    failures = [f for f in status["failures"] if f.get("id") == broken["id"]]
+    assert len(failures) == 1
+    assert failures[0]["path"] == broken["path"]
+    assert "not a git repository" in failures[0]["reason"]
+
+
 @pytest.mark.parametrize("cheap_blocker", ["commit", "dirty"])
 def test_cheap_git_blocker_skips_the_output_and_process_scans(lifecycle, monkeypatch, cheap_blocker):
     """Trigger: many parked worktrees with local work. Their recheck stays cheap and its evidence small."""
