@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
+import subprocess
 import sys
 import time
 from types import ModuleType, SimpleNamespace
@@ -63,6 +65,24 @@ def _install_registry(monkeypatch, entries=None, *, omit_discover=False, omit_re
 def model_registry(monkeypatch):
     """Every dispatch resolves --model through this registry unless a test swaps it."""
     _install_registry(monkeypatch)
+
+
+# The real preflight launches `codex sandbox`; saved before the autouse stub
+# below replaces it, so the preflight tests can still call it.
+_REAL_PREFLIGHT = getattr(dispatch, "_preflight", None)
+
+
+@pytest.fixture(autouse=True)
+def preflight_calls(monkeypatch):
+    """Stub the sandbox preflight: it finds no blocked root and records the argv it checked."""
+    calls: list[list[str]] = []
+
+    def fake(run_argv, env):
+        calls.append(list(run_argv))
+        return []
+
+    monkeypatch.setattr(dispatch, "_preflight", fake, raising=False)
+    return calls
 
 
 def _brief(tmp_path: Path, text: bytes = b"do the unit\n", name: str = "brief.md") -> Path:
@@ -598,3 +618,101 @@ def test_list_reads_the_resolved_global_fallback(tmp_path, monkeypatch):
     cwd = tmp_path / "no-tmp-here"
     cwd.mkdir()
     assert dispatch._cache_location(cwd, None) == (real.resolve() / "agent-cache", "global fallback")
+
+
+# --- Sandbox preflight -------------------------------------------------------
+
+
+def _launch_recorder(monkeypatch):
+    calls: list[list[str]] = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(list(argv))
+        Path(argv[argv.index("-o") + 1]).write_text("result\n", encoding="utf-8")
+        return dispatch.subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(dispatch.subprocess, "run", fake_run)
+    return calls
+
+
+def test_preflight_checks_the_exact_argv_it_then_launches(tmp_path, monkeypatch, preflight_calls):
+    launches = _launch_recorder(monkeypatch)
+    assert dispatch.main(_run_args(tmp_path, _brief(tmp_path), tmp_path / "cache")) == 0
+    assert preflight_calls == launches
+    assert len(launches) == 1
+
+
+def test_a_blocked_root_stops_the_dispatch_before_codex_launches(tmp_path, monkeypatch, capsys):
+    launches = _launch_recorder(monkeypatch)
+    git_dir = tmp_path / "repo" / ".git" / "worktrees" / "wt"
+    monkeypatch.setattr(
+        dispatch,
+        "_preflight",
+        lambda run_argv, env: [dispatch.Blocked(git_dir, "git dir", "PermissionError: Operation not permitted")],
+    )
+    cache = tmp_path / "cache"
+    code = dispatch.main(_run_args(tmp_path, _brief(tmp_path), cache))
+    captured = capsys.readouterr()
+    assert code == dispatch.EXIT_PREFLIGHT
+    assert launches == []
+    assert str(git_dir) in captured.err
+    assert "codex-sandbox-roots" in captured.err
+    assert "never a per-call flag" in captured.err
+    assert not any(path.is_dir() for path in cache.iterdir())
+
+
+_REAL_CODEX = shutil.which("codex") is not None and sys.platform in ("darwin", "linux")
+
+
+def _git(*args: str, cwd: Path) -> str:
+    return subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+        cwd=cwd, check=True, capture_output=True, text=True,
+    ).stdout.strip()
+
+
+def _exec_argv(root: Path, sandbox: str, add_dirs=(), extra_config=()) -> list[str]:
+    return dispatch.codex_lib.build_codex_exec_argv(
+        root=root, model="m", effort="high", output_file=root / "result.md",
+        add_dirs=list(add_dirs), sandbox=sandbox, extra_config=list(extra_config),
+    )
+
+
+@pytest.mark.skipif(not _REAL_CODEX, reason="needs the Codex CLI and its Seatbelt or Landlock sandbox")
+def test_real_preflight_reports_a_worktree_git_dir_that_is_not_a_writable_root(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git("init", "-q", cwd=repo)
+    _git("commit", "-q", "--allow-empty", "-m", "init", cwd=repo)
+    worktree = tmp_path / "wt"
+    _git("worktree", "add", "-q", "--detach", str(worktree), cwd=repo)
+    worktree = worktree.resolve()
+    git_dir = Path(_git("rev-parse", "--path-format=absolute", "--git-dir", cwd=worktree)).resolve()
+
+    blocked = _REAL_PREFLIGHT(_exec_argv(worktree, "workspace-write"), dict(os.environ))
+
+    paths = {item.path for item in blocked}
+    assert git_dir in paths
+    assert worktree not in paths
+
+    # The same worktree passes once its git dir is a configured writable root.
+    # Codex keeps a worktree's own git dir read-only even under a writable
+    # parent .git; only that exact directory as a root opens it.
+    as_root = f"sandbox_workspace_write.writable_roots=[{json.dumps(str(git_dir))}]"
+    assert _REAL_PREFLIGHT(_exec_argv(worktree, "workspace-write", extra_config=[as_root]), dict(os.environ)) == []
+
+
+@pytest.mark.skipif(not _REAL_CODEX, reason="needs the Codex CLI and its Seatbelt or Landlock sandbox")
+@pytest.mark.parametrize("sandbox, expect_blocked", [("workspace-write", False), ("read-only", True)])
+def test_real_preflight_probes_the_root_and_each_add_dir_in_the_launch_mode(tmp_path, sandbox, expect_blocked):
+    root = (tmp_path / "root")
+    extra = (tmp_path / "extra")
+    root.mkdir()
+    extra.mkdir()
+    root, extra = root.resolve(), extra.resolve()
+
+    blocked = _REAL_PREFLIGHT(_exec_argv(root, sandbox, [extra]), dict(os.environ))
+
+    paths = {item.path for item in blocked}
+    assert paths == ({root, extra} if expect_blocked else set())
+    assert list(root.iterdir()) == [] and list(extra.iterdir()) == []
