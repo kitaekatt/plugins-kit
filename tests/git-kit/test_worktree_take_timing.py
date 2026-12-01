@@ -144,11 +144,13 @@ def test_take_reports_project_commands_and_maintenance_time_separately(lifecycle
 
 def test_take_reports_a_bootstrap_lock_wait(lifecycle: Lifecycle) -> None:
     """The take caller sees a setup step's wait for bootstrap's engine lock, not only the setup log."""
+    from worktree_lifecycle import LOCK_WAIT_PREFIX
+
     obj = lifecycle
     bootstrap_cli = Path(__file__).parents[2] / "plugins/bootstrap/scripts/bootstrap_cli.py"
-    # The line bootstrap_cli._wait_for_lock writes when another pass holds the lock.
-    assert "bootstrap run: another pass (pid %s) is running; waiting up to %ds " in bootstrap_cli.read_text(encoding="utf-8")
-    line = "bootstrap run: another pass (pid 4242) is running; waiting up to 600s for it to finish."
+    # bootstrap_cli._wait_for_lock writes a line that starts with the prefix git-kit matches.
+    assert f'"{LOCK_WAIT_PREFIX}' in bootstrap_cli.read_text(encoding="utf-8")
+    line = f"{LOCK_WAIT_PREFIX}(pid 4242) is running."
     config = obj.settings.raw
     config["pool"]["setup"][1]["argv"][-1] += f"; import sys; print('setup output'); print({line!r}, file=sys.stderr)"
     obj.configure(config)
