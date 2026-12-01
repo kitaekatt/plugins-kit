@@ -12,6 +12,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import worktree_processes as procs
 import worktrees as wt
 import worktree_safety as safety
 from worktree_config import read_object
@@ -22,15 +23,16 @@ if TYPE_CHECKING:
     from worktree_lifecycle import Lifecycle
 
 
-def claude_command(executable: str, command: str) -> bool:
+def claude_command(executable: str, command: str | None) -> bool:
     """Identify the native Claude executable or its Node/Bun CLI entry point."""
+    command = command or ""  # None: a sandbox hid the argv; the executable alone decides.
     names = {"claude", "claude.exe", "claude-code", "claude-code.exe"}
     if re.search(r"/Claude\.app/Contents/", executable):
         return False  # The desktop app shell and its helpers; its Code sessions run a separate CLI.
     name = re.split(r"[/\\]", executable.strip())[-1].lower()
     if name in names:
         return True
-    # ps joins argv without shell escaping. Literal quotes in an unrelated
+    # The census joins argv without shell escaping. Literal quotes in an unrelated
     # process argument are valid and must not turn the census into a parse error.
     first_match = re.match(r'^\s*(?:"([^"]+)"|(\S+))', command)
     first = re.split(r"[/\\]", next((s for s in first_match.groups() if s), ""))[-1].lower() if first_match else ""
@@ -55,23 +57,13 @@ def claude_processes() -> list[dict[str, Any]]:
             raise ValueError("Claude process check returned an invalid process census")
         return [{"pid": row["ProcessId"], "executable": row["Name"], "command": row.get("CommandLine") or ""}
                 for row in rows if claude_command(row["Name"], row.get("CommandLine") or "")]
-    names = subprocess.run(["ps", "-axo", "pid=,comm="], capture_output=True, text=True, check=True, timeout=15)
-    commands = subprocess.run(["ps", "-axo", "pid=,args="], capture_output=True, text=True, check=True, timeout=15)
-    by_pid = {}
-    for line in commands.stdout.splitlines():
-        fields = line.strip().split(None, 1)
-        if len(fields) == 2:
-            by_pid[int(fields[0])] = fields[1]
-    found = []
-    for line in names.stdout.splitlines():
-        fields = line.strip().split(None, 1)
-        if len(fields) != 2:
-            raise ValueError(f"Claude process check returned an invalid process row: {line!r}")
-        pid, executable = int(fields[0]), fields[1]
-        command = by_pid.get(pid, "")
-        if claude_command(executable, command):
-            found.append({"pid": pid, "executable": executable, "command": command})
-    return found
+    rows = procs.table()
+    hidden = [row["pid"] for row in rows if row["command"] is None]
+    if hidden:
+        raise ValueError(f"Claude process check cannot read the command lines of pids {hidden[:5]} "
+                         f"({len(hidden)} hidden, for example by a sandbox)")
+    return [{"pid": row["pid"], "executable": row["executable"], "command": row["command"]}
+            for row in rows if claude_command(row["executable"], row["command"])]
 
 
 def claude_file_evidence(pids: set[int]) -> tuple[dict[int, list[Path]], dict[int, str | None], list[str]]:

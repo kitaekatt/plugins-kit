@@ -254,6 +254,9 @@ and the log, the same as a failed command.
 
 Each setup run adds `setup.steps.<id>` to the record:
 `{"method": "clone" | "run", "reason": <why not cloned, or null>, "seconds": <duration>}`.
+When a run step waited for another bootstrap pass's engine lock, the entry also
+has `"lock_wait"`: the `bootstrap run: another pass ...` lines from its output.
+Take's result includes `setup`, so its caller sees the wait inside `seconds`.
 The setup log has one `copy-on-write <id>:` line and one `setup <id>: cloned|ran in <seconds>s` line for each step.
 
 ## Claims
@@ -543,7 +546,11 @@ never leaves `sources`. Maintenance deletes nothing on disk for a missing clone.
 To retire a record whose files are also gone, use
 [User-directed discard](#user-directed-discard).
 
-On macOS, process inspection requires `ps` and `lsof` with sufficient visibility.
+On macOS, process inspection reads the kernel in-process (sysctl and libproc)
+and needs `lsof`; it never runs `ps`, which is setuid root and which a sandbox
+such as Codex's refuses to run. Other users' command lines are skipped. A
+same-user command line that a sandbox hides is uncertain evidence: it blocks
+retirement and keeps a dead holder's claim.
 On Linux it reads `/proc` for processes owned by the current UID.
 Other users' processes are skipped. Unreadable same-user evidence blocks retirement.
 On Windows, directory-use inspection reports uncertain evidence and blocks
