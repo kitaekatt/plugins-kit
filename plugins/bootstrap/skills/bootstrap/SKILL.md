@@ -128,7 +128,7 @@ reference_skill:
         reset clears the next-session throttle through bootstrap-reset-cooldown.
         bootstrap run --project-only applies only the working directory's
         project layers and project venv, for preparing a fresh checkout.
-      keywords: [bootstrap CLI, bootstrap run, force a pass, apply published update, marketplace refresh, plugin update, user manifests, project manifests, working directory, manifest scope, bootstrap reset, running pass, BOOTSTRAP_MARKETPLACE, BOOTSTRAP_PLUGIN_ROOT, project-only, --project-only, prepare a worktree, fresh checkout, run kind project]
+      keywords: [bootstrap CLI, bootstrap run, force a pass, apply published update, marketplace refresh, plugin update, user manifests, project manifests, working directory, manifest scope, bootstrap reset, running pass, BOOTSTRAP_MARKETPLACE, BOOTSTRAP_PLUGIN_ROOT, project-only, --project-only, prepare a worktree, fresh checkout, run kind project, project run, project-only run, custom project script, machine setting for every developer]
       detail: |
         Execution: scripts/bootstrap.sh -> scripts/bootstrap_cli.py ->
         engine/bootstrap_engine.py --console --project-key _global_
@@ -185,6 +185,14 @@ reference_skill:
           example a links target under $DEVROOT) resolves only when the
           caller's environment already carries it; otherwise that entry fails.
           A profile selected in ~/.claude/bootstrap.local.json is not seen.
+        - "A project run is how a project gives every developer a machine
+          setting (for example another agent's config file): declare a
+          project bootstrap.json tools entry whose check and install run a
+          repository script, then run bootstrap run --project-only from the
+          repository root. Both commands run with the project directory as
+          the working directory. A layered `script` section does not work
+          for this: its path resolves against bootstrap's own root
+          (references/manifest-reference.md, Script Section)."
     - id: cooldown_reset_request
       summary: >-
         A request about the cooldown ITSELF asks only for the skip stamps to be deleted -- it
