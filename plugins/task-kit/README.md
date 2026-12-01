@@ -88,15 +88,16 @@ without it. The command contract is in
 
 ## Working sessions
 
-Inside a Claude Code session, `/task work <ref>` also registers that session as working the task. The registration is a
+Inside a Claude Code or Codex session, `/task work <ref>` also registers that session as working the task (a Codex
+session is its `CODEX_THREAD_ID` and its `codex` process; Codex has no `/clear` hook, so its record lasts until hand-off). The registration is a
 record in `<task root>/.sessions/<host>.yaml`, one file per machine, committed and pushed with the task folder's own
 repository (a `tmp/` task stays local). Publishing commits the file on the checked-out branch, then fetches the upstream and
 fast-forwards or merges it into the checked-out HEAD and working tree, as a pull would (a merge that stops on conflicts is
 aborted), and pushes only when the net change from the upstream is session files. It never force-pushes, rebases, stashes or
 switches branches. `sessions: {record: false}` turns it off. `/task hand-off` releases it (`task sessions release <ref>`) after committing and pushing the task folder, because publishing pushes only session-file changes. A registration lasts
 from work until hand-off: exiting Claude Code, a crash or a resume does not end it, and nothing removes a record because its
-process died. An interrupted session is cleaned up by a person with `task sessions release <ref> --all-local`. Registration adds `session:` lines on stderr and changes neither the output nor the exit
-code of `work`; a refusal (an unattended dashboard run, `sessions.record: false`, a folder git ignores or cannot publish) is a
+process died. An interrupted session is cleaned up by a person with `task sessions release <ref> --all-local`. Registration adds `session:` lines on stderr, printed before the initialization block, and changes neither the output nor
+the exit code of `work`; a refusal (an unattended dashboard run, `sessions.record: false`, a folder git ignores or cannot publish) is a
 `session: not registered: <reason>` line with nothing written.
 
 A record is `running` or `not running` on the machine that wrote it (decided by the exact process id plus start stamp) and

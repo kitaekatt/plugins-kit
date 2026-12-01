@@ -61,7 +61,7 @@ capability_skill:
       details: references/work-and-hand-off.md#work
       steps:
         - n: 1
-          action: "Run the work verb. Any validation error or warning blocks. On success it registers this session when enabled; relay each `session:` line in one sentence."
+          action: "Run the work verb. Any validation error or warning blocks. On success it registers this session (Claude Code or Codex) when enabled and prints the `session:` lines before the init block; relay each in one sentence. A `session: not registered:` line means this session has not claimed the task: tell the user before starting."
         - n: 2
           action: "Immediately invoke EVERY emitted Skill(...) line via the Skill tool in printed order, before other tools. Obey the closing directive and START through orchestrate in this turn, honoring eligible agent_hint."
         - n: 3

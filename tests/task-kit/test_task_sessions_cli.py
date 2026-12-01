@@ -14,7 +14,7 @@ import subprocess
 import pytest
 import yaml
 from git_remote_support import git
-from sessions_cli_support import HOST, TASK_CLI, Rig, tree_digest
+from sessions_cli_support import HOST, TASK_CLI, Rig, codex_wrap, tree_digest
 
 from task_system import session_publish, sessions_cli
 from task_system.sessions_config import SessionsConfigError, load_sessions_config
@@ -254,7 +254,8 @@ def test_sessions_record_false_registers_nothing(alpha):
     result = work(rig, rig.harness(SID_A))
 
     assert result.returncode == 0
-    assert session_lines(result) == ["session: not registered: sessions.record is false"]
+    assert session_lines(result) == [
+        "session: not registered: sessions.record is false; this session has NOT claimed the task"]
     assert not (rig.tasks / ".sessions").exists()
 
 
@@ -278,7 +279,79 @@ def test_an_unidentifiable_harness_process_is_reported(alpha):
     assert result.returncode == 0
     [line] = session_lines(result)
     assert line.startswith("session: not registered: CLAUDE_PID is not set")
+    assert line.endswith("; this session has NOT claimed the task")
     assert not (rig.tasks / ".sessions").exists()
+
+
+# -- work: a Codex session -----------------------------------------------------------------------------------
+
+
+def test_work_in_codex_registers_the_codex_thread_and_says_so(alpha):
+    """Revert: register_for_work's early return on a missing CLAUDE_CODE_SESSION_ID -> no line, no record (red)."""
+    rig = alpha
+    codex = rig.codex_harness(SID_C)
+
+    result = work(rig, codex)
+
+    assert result.returncode == 0, result.stderr
+    assert session_lines(result) == [
+        f"session: registered {HOST} on dev/tasks/alpha (Codex thread cccccccc); published"]
+    [record] = rig.records()
+    assert record["session_id"] == SID_C and record["harness"] == "codex"
+    assert record["process"]["pid"] == codex.pid
+    assert record["transcript_path"] == f"~/.codex/sessions/2026/12/01/rollout-2026-12-01T13-03-37-{SID_C}.jsonl"
+    assert rig.remote_text(f".sessions/{HOST}.yaml") == rig.session_file().read_text(encoding="utf-8")
+
+
+def test_a_codex_registration_is_released_by_its_own_thread(alpha):
+    rig = alpha
+    codex = rig.codex_harness(SID_C)
+    work(rig, codex)
+
+    released = rig.cli(codex, ["sessions", "release", "dev/tasks/alpha"])
+
+    assert released.returncode == 0, released.stderr
+    assert rig.records() == []
+
+
+def test_codex_without_a_codex_process_is_reported_not_silent(alpha):
+    """The reported bug's shape when no harness process can be found: a line, never silence."""
+    rig = alpha
+
+    result = rig.plain(["work", "dev/tasks/alpha"], extra_env={"CODEX_THREAD_ID": SID_C})
+
+    assert result.returncode == 0
+    [line] = session_lines(result)
+    assert line.startswith("session: not registered: CODEX_THREAD_ID is set but no ancestor process is named codex")
+    assert line.endswith("; this session has NOT claimed the task")
+    assert not (rig.tasks / ".sessions").exists()
+
+
+def test_codex_started_from_a_claude_tool_command_registers_codex_the_nearer_harness(alpha):
+    """Both harnesses' variables are set; the nearer harness process is the caller."""
+    rig = alpha
+    claude = rig.harness(SID_A)
+    rig.codex_transcript(SID_C)
+
+    result = claude.run(f"CODEX_THREAD_ID={SID_C} " + codex_wrap(rig.codex, rig.command(["work", "dev/tasks/alpha"])))
+
+    assert result.returncode == 0, result.stderr
+    [record] = rig.records()
+    assert record["session_id"] == SID_C and record["harness"] == "codex"
+    assert record["process"]["pid"] != claude.pid
+
+
+def test_the_session_line_comes_before_the_instruction_to_start(alpha):
+    """Revert: register after _emit_work -> the start directive precedes the session line (red)."""
+    rig = alpha
+    codex = rig.codex_harness(SID_C)
+
+    result = codex.run(rig.command(["work", "dev/tasks/alpha"]) + " 2>&1")
+
+    lines = result.stdout.splitlines()
+    session_at = next(i for i, line in enumerate(lines) if line.startswith("session: "))
+    start_at = next(i for i, line in enumerate(lines) if line.startswith("== task init"))
+    assert session_at < start_at
 
 
 # -- work: several registrations -----------------------------------------------------------------------------

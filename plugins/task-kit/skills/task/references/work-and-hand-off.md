@@ -16,8 +16,13 @@ remote ref cannot be worked locally. A missing folder is a mistyped path: run
 list rather than creating it. `--init` explicitly scaffolds and works a ref
 the user meant to promote.
 
-After the gate passes inside a Claude Code session, work registers this
-session and publishes the record. It commits this machine's file under the
+After the gate passes inside a Claude Code or Codex session, work registers
+this session and publishes the record. A Claude Code session is named by
+`CLAUDE_CODE_SESSION_ID` and its process by `CLAUDE_PID`; a Codex session by
+`CODEX_THREAD_ID` and its nearest ancestor process named `codex`. The
+`session:` lines print before the initialization block. A
+`session: not registered: <reason>` line means the task is not claimed by this
+session; tell the user before starting work. It commits this machine's file under the
 task root's `.sessions/`, fetches upstream, and fast-forwards or merges it into
 the checked-out HEAD and working tree. A merge stopped by conflicts is aborted.
 It pushes only when the net upstream change is session files. It never

@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 INNER_FLAG = "TASK_KIT_ENV_GUARD_INNER"
-SESSION_VARIABLES = ("CLAUDE_PID", "CLAUDE_CODE_SESSION_ID")
+SESSION_VARIABLES = ("CLAUDE_PID", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID")
 
 
 @pytest.mark.skipif(INNER_FLAG not in os.environ, reason="runs only inside the child pytest the guard starts")
@@ -28,7 +28,8 @@ def test_inner_the_session_variables_are_gone_inside_the_suite():
 
 
 def test_the_suite_removes_the_session_identity_a_parent_session_exports():
-    env = dict(os.environ, CLAUDE_PID=str(os.getpid()), CLAUDE_CODE_SESSION_ID="a-real-looking-session-id")
+    env = dict(os.environ, CLAUDE_PID=str(os.getpid()), CLAUDE_CODE_SESSION_ID="a-real-looking-session-id",
+               CODEX_THREAD_ID="a-real-looking-thread-id")
     env[INNER_FLAG] = "1"
     node = Path(__file__).name + "::test_inner_the_session_variables_are_gone_inside_the_suite"
     done = subprocess.run(
