@@ -566,11 +566,9 @@ def _emit_work(result) -> None:
     skills and then implementing inline anyway). It also says to START:
     the second observed miss was orienting correctly and then ending the
     turn on an unblocked task, which costs the user a round trip to say
-    "go". It says the work ends at closure: the third observed miss was
-    an agent reporting done with the task still open because nobody had
-    asked it to close the task. It names the two cases that still stop the turn -- a blocker, and
-    a decision the task folder's CLAUDE.md claims for the user -- so it
-    removes a dead checkpoint without removing a real one."""
+    "go". The final-reply check keeps the same round trip from recurring
+    at each phase boundary. The directive keeps task closure and the
+    allowed stopping conditions explicit."""
     print("== task init -- invoke each of these now, one Skill call each ==")
     for skill in result.skills_to_invoke:
         print(f'Skill(skill: "{skill}")')
@@ -578,12 +576,11 @@ def _emit_work(result) -> None:
         print(f"agent_hint: {result.agent_hint}")
     print(
         "== then: start the work now, dispatched per orchestrate -- "
-        "do not implement inline in the main context; the work is done "
-        "only when every open item is finished and the task is closed "
-        "(task.py close), per references/work-and-hand-off.md Step 3; end "
-        "the turn for the "
-        "user when the task is blocked or its CLAUDE.md claims the "
-        "decision =="
+        "do not implement inline in the main context. Before sending a final reply, "
+        "check the task's open items. If authorized work can proceed, report the completed phase "
+        "in commentary and start the next action. End the turn when the task is closed "
+        "(task.py close), the user asks you to pause or redirect, or all remaining "
+        "in-scope work is blocked. See references/work-and-hand-off.md Step 3. =="
     )
 
 
