@@ -442,12 +442,13 @@ class TestWorkCLI:
             'Skill(skill: "md-read")',
             "agent_hint: backend-developer",
             "== then: start the work now, dispatched per orchestrate -- "
-            "do not implement inline in the main context; the work is done "
-            "only when every open item is finished and the task is closed "
-            "(task.py close), per references/work-and-hand-off.md Step 3; end "
-            "the turn for the user when the task is blocked or its CLAUDE.md claims the "
-            "decision ==",
+            "do not implement inline in the main context. Before sending a final reply, "
+            "check the task's open items. If authorized work can proceed, report the completed phase "
+            "in commentary and start the next action. End the turn when the task is closed "
+            "(task.py close), the user asks you to pause or redirect, or all remaining "
+            "in-scope work is blocked. See references/work-and-hand-off.md Step 3. ==",
         ]
+
     def test_error_finding_exits_nonzero_findings_on_stderr(self, tmp_path):
         make_task(tmp_path, "tmp/a", status="bogus")
         proc = run_cli(

@@ -75,14 +75,21 @@ by themselves work-product implementation.
 
 Work is a START, not a checkpoint. Say the folder's orientation line and begin
 the first concrete action in the SAME turn. Do not wait for "go" on an
-unblocked task. Only a real blocker or a decision claimed for the user stops
-the turn.
+unblocked task.
 
 The failure pattern is treating the initialization block as informational:
 invoking only task-declared skills, skipping orchestrate, and implementing
 inline. Invoke every line, then follow the dispatch directive.
 
 ### Step 3: finish and close
+
+Before sending a final reply, check the open items in plan.md. If you finished
+a phase, report it in commentary and start the next authorized action. Keep
+working on any item that can proceed when another item is blocked. A decision
+the task's CLAUDE.md reserves for the user blocks the items that depend on it.
+End the turn when the task is closed, the user asks you to pause or redirect,
+or all remaining in-scope work is blocked. If blocked, name what must change
+or who needs to decide.
 
 The `work` capability's job is to carry a named task to its end, and in this
 skill a task ends at `close` (`lifecycle-operations.md#close`). So the work is
@@ -94,9 +101,7 @@ and the task is closed. Close it without a separate ask: close only sets
 
 When the last item is removed, run `bring_current` (rotate and update,
 self-verify), then `task.py close <ref>`, then commit and push the task folder
-per `bring_current`. Report the task as closed. Only a real blocker or a
-decision the task's CLAUDE.md claims for the user leaves it open; name that
-dependency instead of reporting done.
+per `bring_current`. Report the task as closed.
 
 ## bring_current
 
