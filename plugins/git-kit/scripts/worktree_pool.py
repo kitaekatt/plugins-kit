@@ -28,7 +28,7 @@ EXIT_EMPTY = 4
 KEEP_FAILED = 5
 
 
-class PoolEmpty(Exception):
+class PoolEmpty(ValueError):
     """The hard block: no ready worktree. The message names the reasons."""
 
 

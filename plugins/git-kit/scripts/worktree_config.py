@@ -88,6 +88,8 @@ class Step(BaseModel):
 class Pool(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     size: StrictInt = Field(default=2, ge=1)
+    stable_paths: StrictBool = False
+    build_workers: StrictInt = Field(default=1, ge=1)
     upstream: str | None = None
     # Remote refs (branch part may be a pattern) whose commits also count as delivered, beside upstream.
     delivery_refs: list[str] = Field(default_factory=list)

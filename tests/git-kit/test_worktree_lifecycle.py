@@ -974,11 +974,11 @@ def test_a_build_that_failed_in_ready_is_recycled_in_place(lifecycle, monkeypatc
     real_setup = lc.Lifecycle.setup
     calls = []
 
-    def failing_second_setup(self, record, selected):
+    def failing_second_setup(self, record, selected, config):
         calls.append(record["id"])
         if len(calls) == 2:  # the path-bound pass, after the move to ready/
             raise ValueError("bootstrap: Operation not permitted")
-        return real_setup(self, record, selected)
+        return real_setup(self, record, selected, config)
 
     monkeypatch.setattr(lc.Lifecycle, "setup", failing_second_setup)
     first = obj.maintain()
@@ -999,7 +999,7 @@ def test_a_failing_build_environment_never_stops_maintenance_or_grows_the_pool(l
 
     obj = lifecycle
 
-    def always_fails(self, record, selected):
+    def always_fails(self, record, selected, config):
         raise ValueError("bootstrap: Operation not permitted")
 
     monkeypatch.setattr(lc.Lifecycle, "setup", always_fails)

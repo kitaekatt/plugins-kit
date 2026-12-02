@@ -12,23 +12,30 @@ import sys
 import time
 import uuid
 from collections.abc import Sequence
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any, Callable
 
 import worktrees as wt
 from bootstrap_guard import data_dir
-from worktree_config import (SETTINGS_FILE, Step, home_config, inventory_api, load, read_object, require_enabled,
+from worktree_config import (SETTINGS_FILE, Pool, Settings, Step, home_config, inventory_api, load, read_object, require_enabled,
                              require_install, upstream_of, validate_config)
-from worktree_pool import _file_lock, remote_url, repo_identity
+from worktree_pool import PoolEmpty, _file_lock, remote_url, repo_identity
 from worktree_paths import path_identity, registration_matches
 import worktree_safety as safety
 import worktree_extensions as extensions
 import worktree_discard as discard_work
 import worktree_cow as cow
+import worktree_preparation as preparation
 
 ERRORS = (OSError, ValueError, subprocess.SubprocessError)
 TEXT_LIMIT = 500  # Characters of one stored text that status output keeps.
 SUMMARIZED = ("safety", "discard", "error")  # Record fields that hold unbounded evidence.
+STABLE_POOL_WAIT_SECONDS = 120
+
+
+class SparePreparationFailed(ValueError):
+    """The worktree failed before a claim was ready to hand over."""
 
 
 def summarize_evidence(value: Any) -> Any:
@@ -277,7 +284,7 @@ class Lifecycle:
         self.settings = load(self.repo)
         self.namespace = wt.resolve_settings(self.repo).root / repo_identity(self.url)
         self.state = data_dir("git-kit") / "worktrees" / repo_identity(self.url)
-        self._operation_upstreams: dict[Path, tuple[str, str] | str] | None = None
+        self._operation_upstreams: dict[Path, Settings | str] | None = None
 
     def gate(self, *, namespace: bool = True) -> None:
         require_install(self.repo)
@@ -362,19 +369,23 @@ class Lifecycle:
         return {"free_percent": usage.free * 100 / usage.total, "floor_percent": self.settings.disk_floor_percent}
 
     def fresh(self) -> tuple[str, str]:
-        return self.clone_upstream(self.source())
+        settings = self.clone_upstream(self.source())
+        return settings.upstream_ref, settings.commit
 
-    def delivery_refs(self) -> list[str]:
+    def delivery_refs(self, config: Pool | None = None) -> list[str]:
         """Repository ``pool.delivery_refs`` plus this user's entries for the repository."""
         from worktree_config import user_delivery_refs
-        tracked = list(self.settings.config.pool.delivery_refs) if self.settings.config else []
+        if config is None and self.settings.config:
+            config = self.settings.config.pool
+        tracked = config.delivery_refs if config else []
         return tracked + [ref for ref in user_delivery_refs(repo_identity(self.url)) if ref not in tracked]
 
-    def declared_outputs(self) -> list[str]:
-        return [p for step in self.settings.config.pool.setup for p in step.recreate]
+    @staticmethod
+    def declared_outputs(config: Pool) -> list[str]:
+        return [p for step in config.setup for p in step.recreate]
 
-    def record_upstream(self, record: dict[str, Any]) -> tuple[str, str]:
-        """Resolve the approved upstream in the record's own object database."""
+    def record_upstream(self, record: dict[str, Any]) -> Settings:
+        """Resolve the upstream and its settings in the record's own object database."""
         try:
             return self.clone_upstream(Path(record["repo"]["source_clone"]))
         except ValueError as exc:
@@ -387,7 +398,7 @@ class Lifecycle:
                 self.save(stored)
             raise
 
-    def clone_upstream(self, source: Path) -> tuple[str, str]:
+    def clone_upstream(self, source: Path) -> Settings:
         """Fetch and resolve under the lock in the database that will use the OID.
 
         Each fresh fetch reloads the repository settings from the fetched upstream
@@ -402,10 +413,8 @@ class Lifecycle:
                     if (self.state / "namespace.json").exists():
                         self.source()  # The configured clone must still exist with its identity.
                     wt.refresh(source)
-                    settings = load(source)
-                    require_enabled(settings)
-                    self.settings = settings
-                    result = (settings.upstream_ref, settings.commit)
+                    result = load(source)
+                    require_enabled(result)
                 except ERRORS as exc:
                     detail = exc.stderr if isinstance(exc, subprocess.CalledProcessError) else str(exc)
                     result = f"Source clone upstream fetch/resolve failed for {source}: {exc}; {detail}"
@@ -418,10 +427,11 @@ class Lifecycle:
     def safety(self, record: dict[str, Any], *, persist: bool = True,
                callers: Sequence[dict[str, Any]] = ()) -> dict[str, Any]:
         self.record_path(record)
-        ref, oid = self.record_upstream(record)
-        evidence = safety.inspect(record, oid, self.declared_outputs(), self.settings.config.pool.rebuildable, callers,
-                                  self.delivery_refs())
-        evidence["upstream_ref"] = ref
+        settings = self.record_upstream(record)
+        config = settings.config.pool
+        evidence = safety.inspect(record, settings.commit, self.declared_outputs(config), config.rebuildable, callers,
+                                  self.delivery_refs(config))
+        evidence["upstream_ref"] = settings.upstream_ref
         record["safety"] = evidence
         if persist:
             self.save(record)
@@ -470,12 +480,11 @@ class Lifecycle:
         record["operation"]["phase"] = "failed"
         self.fail(record, exc)
 
-    def setup(self, record: dict[str, Any], selected: list[Step]) -> None:
+    def setup(self, record: dict[str, Any], selected: list[Step], config: Pool) -> None:
         path = self.record_path(record)
         log = self.state / "logs" / f"{record['id']}.log"
         log.parent.mkdir(parents=True, exist_ok=True)
         record["setup"]["selected"] = [s.id for s in selected]
-        config = self.settings.config.pool
         source = Path(record["repo"]["source_clone"])
         probe: list[str | None] = []  # One probe clone per call, made only when a step qualifies.
         for step in selected:
@@ -519,9 +528,13 @@ class Lifecycle:
             if exit_code:
                 raise subprocess.CalledProcessError(exit_code, step.argv,
                                                     stderr=f"setup {step.id} exited {exit_code}; log: {log}")
+            if record.get("stable_path"):
+                unusable = [output for output in step.recreate if not preparation.output_ready(path, output)]
+                if unusable:
+                    raise ValueError(f"setup {step.id} did not produce usable outputs {', '.join(unusable)}; log: {log}")
         record["setup"].update(built_oid=wt.git(path, "rev-parse", "HEAD"),
             definition_hash=hashlib.sha256(config.model_dump_json().encode()).hexdigest(),
-            inputs={p: wt.git(path, "rev-parse", f"HEAD:{p}") for p in config.rerun_files},
+            definitions=preparation.definitions(config), inputs=preparation.inputs(config, path),
             final_path_result={"path": str(path), "at": time.time(), "passed": True})
         self.save(record)
 
@@ -610,8 +623,9 @@ class Lifecycle:
             lost = self.unheld_absent(record)
             if lost is None:
                 path = self.unheld_path(record)
-                _, upstream = self.record_upstream(record)
-                lost = discard_work.inventory(record, upstream, self.declared_outputs(), self.settings.config.pool.rebuildable)
+                settings = self.record_upstream(record)
+                config = settings.config.pool
+                lost = discard_work.inventory(record, settings.commit, self.declared_outputs(config), config.rebuildable)
             else:
                 path = Path(record["path"])
             scope = {"id": identifier, "path": str(path), "repo": record["repo"], "lost_work": lost}
@@ -663,8 +677,8 @@ class Lifecycle:
                 raise ValueError(f"Adopt requires parked unheld work; winner/holder: {record.get('holder')}")
             require_free_agent(self.read_records(), agent)
             path = self.unheld_path(record)
-            self.record_upstream(record)
-            destination = self.namespace / agent
+            config = self.record_upstream(record).config
+            destination = path if record.get("stable_path") else self.namespace / agent
             if destination != path and (destination.exists() or destination.is_symlink()):
                 raise ValueError(f"Claim destination already exists: {destination}")
             record.update(holder={"agent": agent, "session": session, "claim": f"c-{uuid.uuid4().hex}",
@@ -682,8 +696,9 @@ class Lifecycle:
                 raise ValueError(f"adopt kept claim {record['holder']['claim']}: {exc}") from exc
         try:
             # Adoption preserves the branch, commits and working files.
-            self.setup(record, [step for step in self.settings.config.pool.setup if step.path_bound])
-            extensions.run(record, "after_take", self.settings.config.after_take, self.state, self.save)
+            if not record.get("stable_path"):
+                self.setup(record, [step for step in config.pool.setup if step.path_bound], config.pool)
+            extensions.run(record, "after_take", config.after_take, self.state, self.save)
             path = self.record_path(record)
             record.update(branch=wt.git(path, "branch", "--show-current"), head=wt.git(path, "rev-parse", "HEAD"),
                           worker=None, error=None)
@@ -704,7 +719,53 @@ class Lifecycle:
         return result
 
     @operation
-    def take(self, agent: str, session: str, task: str | None = None, *, process: dict[str, Any] | None = None) -> dict[str, Any]:
+    def take(self, agent: str, session: str, task: str | None = None, *, process: dict[str, Any] | None = None,
+             wait_seconds: int | None = None, progress: Callable[[str], None] | None = None) -> dict[str, Any]:
+        config = load(self.repo).config
+        stable_paths = bool(config and config.pool and config.pool.stable_paths)
+        if wait_seconds is None:
+            wait_seconds = STABLE_POOL_WAIT_SECONDS if stable_paths else 0
+        if wait_seconds < 0:
+            raise ValueError("--wait must be zero or more seconds")
+        deadline = time.monotonic() + wait_seconds
+        while True:
+            try:
+                return self.take_ready(agent, session, task, process=process, stable_paths=stable_paths)
+            except (PoolEmpty, SparePreparationFailed):
+                if time.monotonic() >= deadline:
+                    raise
+                if not self.wait_for_spare(deadline, progress):
+                    # Refresh the final diagnostic, or claim a spare that became ready in the meantime.
+                    return self.take_ready(agent, session, task, process=process, stable_paths=stable_paths)
+
+    def wait_for_spare(self, deadline: float, progress: Callable[[str], None] | None) -> bool:
+        launched = self.request_maintenance()
+        if launched["outcome"] == "failed":
+            return False
+        last = None
+        while time.monotonic() < deadline:
+            rows = self.read_records()
+            if any(row["state"] == "ready" and not row["holder"] and not source_missing(row) for row in rows):
+                return True
+            worker = read_object(self.state / "maintenance.json")
+            preparing = [f"{Path(row['path']).name}: {row['operation']['phase']}" for row in rows
+                         if row["state"] in {"building", "recycled"}]
+            failed = [f"{Path(row['path']).name}: {row['error']['step']} ({row['error']['log']})" for row in rows
+                      if row["state"] == "failed" and row.get("error")]
+            parts = [*preparing, *(f"failed {detail}" for detail in failed)]
+            status = f"waiting for a ready worktree ({worker.get('outcome', launched['outcome'])})"
+            if parts:
+                status += f": {'; '.join(parts)}"
+            if progress is not None and status != last:
+                progress(status)
+            last = status
+            if worker.get("finished"):
+                return False
+            time.sleep(min(0.25, max(0, deadline - time.monotonic())))
+        return False
+
+    def take_ready(self, agent: str, session: str, task: str | None, *, process: dict[str, Any] | None,
+                   stable_paths: bool) -> dict[str, Any]:
         timings: dict[str, float] = {}
         phase_started = time.perf_counter()
 
@@ -730,9 +791,6 @@ class Lifecycle:
                       for r in rows if r["state"] == "parked"]
             own_parked = [r for r in parked if r["session"] == session or (task is not None and r.get("task") == task)]
             require_free_agent(rows, agent)
-            destination = self.namespace / agent
-            if destination.exists():
-                raise ValueError(f"Claim destination already exists: {destination}")
             # Maintenance parks a spare whose source clone was deleted; skip it until then.
             ready = [r for r in rows if r["state"] == "ready" and not r["holder"] and not source_missing(r)]
             if not ready:
@@ -741,8 +799,14 @@ class Lifecycle:
                 own_rows = [self.output_row(r) for r in own_parked]
                 summary.update(parked=own_rows, other_parked_count=len(parked) - len(own_parked))
                 summary["failures"] = [r["error"] for r in [*summary["records"], *own_rows] if r.get("error")]
-                raise ValueError(f"READY_POOL_EMPTY: {json.dumps(summary)}")
+                raise PoolEmpty(f"READY_POOL_EMPTY: {json.dumps(summary)}; use take --wait <seconds> to wait for the next ready spare")
             record = ready[0]
+            stable = stable_paths or record.get("stable_path", False)
+            destination = Path(record["path"]) if stable else self.namespace / agent
+            if not stable and (destination.exists() or destination.is_symlink()):
+                raise ValueError(f"Claim destination already exists: {destination}")
+            if stable:
+                record["stable_path"] = True
             record["holder"] = {"agent": agent, "session": session, "claim": f"c-{uuid.uuid4().hex}", "since": time.time(), **identity}
             record["worker"] = safety.process_identity(os.getpid())
             record["task"] = task
@@ -750,13 +814,16 @@ class Lifecycle:
             try:
                 record["state"] = "taken"
                 self.transition(record, "take", "reserved")
-                self.relocate(record, destination, "take")
+                if not stable:
+                    self.relocate(record, destination, "take")
             except ERRORS as exc:
                 self.fail(record, exc)
                 raise
         mark("claim")
+        handoff = False
         try:
-            ref, oid = self.record_upstream(record)
+            settings = self.record_upstream(record)
+            ref, oid = settings.upstream_ref, settings.commit
             path = self.record_path(record)
             if wt.git(path, "status", "--porcelain=v1", "--untracked-files=all"):
                 raise ValueError("Ready spare has uncommitted work; preserving claim")
@@ -766,30 +833,31 @@ class Lifecycle:
             except subprocess.CalledProcessError as exc:
                 raise ValueError(f"Cannot prove fast-forward from {base} to fresh upstream {oid}") from exc
             self.transition(record, "take", "fast-forward")
-            wt.git(path, "merge", "--ff-only", oid)
+            wt.git(path, "merge", "--ff-only", oid, env=preparation.checkout_env(record))
             mark("freshness")
             branch = f"agent/{agent}/{record['holder']['claim']}"
-            wt.git(path, "checkout", "--no-track", "-b", branch)
+            wt.git(path, "checkout", "--no-track", "-b", branch, env=preparation.checkout_env(record))
             record.update(branch=branch, head=oid, upstream={"ref": ref, "oid": oid})
             mark("branch")
-            config = self.settings.config.pool
-            inputs = {p: wt.git(path, "rev-parse", f"HEAD:{p}") for p in config.rerun_files}
-            rerun_ids = {identifier for p, identifiers in config.rerun_files.items()
-                         if record["setup"]["inputs"].get(p) != inputs[p] for identifier in identifiers}
+            config = settings.config.pool
+            inputs = preparation.inputs(config, path)
             # Freeze the union before setup refreshes the recorded input blobs.
-            selected = [step for step in config.setup if step.path_bound or step.id in rerun_ids]
+            selected = preparation.steps_to_refresh(record, config, inputs)
             timings.update(path_bound=0.0, rerun=0.0)
             for step in selected:
                 started = time.perf_counter()
-                self.setup(record, [step])
+                self.setup(record, [step], config)
                 # Overlapping selectors count once, under path_bound.
                 phase = "path_bound" if step.path_bound else "rerun"
                 timings[phase] += time.perf_counter() - started
+            if stable and wt.git(path, "status", "--porcelain=v1", "--untracked-files=all"):
+                raise ValueError("Setup left uncommitted files; preserving claim")
             if selected:
                 record["setup"]["selected"] = [step.id for step in selected]
             phase_started = time.perf_counter()
             record["setup"]["inputs"] = inputs
-            extensions.run(record, "after_take", self.settings.config.after_take, self.state, self.save)
+            handoff = True
+            extensions.run(record, "after_take", settings.config.after_take, self.state, self.save)
             mark("after_take")
             record["worker"] = None
             record["error"] = None
@@ -801,6 +869,10 @@ class Lifecycle:
                     "parked": own_parked, "other_parked_count": len(parked) - len(own_parked)}
         except ERRORS as exc:
             record["worker"] = None
+            if stable and not handoff:
+                record.update(state="failed", holder=None)
+                self.fail(record, exc)
+                raise SparePreparationFailed(f"Spare {record['path']} failed before handoff: {exc}; log: {record['error']['log']}") from exc
             self.fail(record, exc)
             raise ValueError(f"take kept claim {record['holder']['claim']} at {record['path']}: {record['error']['step']}: {exc}; "
                              f"log: {record['error']['log']}; setup steps: {json.dumps(record['setup'].get('steps', {}))}") from exc
@@ -1002,12 +1074,16 @@ class Lifecycle:
             atomic_json(identity_file, {**identity, "sources": remaining})
         return lines
 
-    def new_record(self) -> dict[str, Any]:
+    def new_record(self, config: Pool | None = None) -> dict[str, Any]:
+        """Choose an unused path. The caller reserves it under claim.lock."""
         identifier = f"w-{uuid.uuid4().hex}"
         source = self.source()
+        stable = (config or self.settings.config.pool).stable_paths
+        path = (preparation.spare_path(self.namespace, self.read_records()) if stable
+                else self.namespace / ".staging" / identifier)
         return {"version": 1, "id": identifier, "repo": {"remote": self.url, "source_clone": str(source),
                 "common_dir": wt.git(source, "rev-parse", "--path-format=absolute", "--git-common-dir")},
-                "path": str(self.namespace / ".staging" / identifier), "state": "building",
+                "path": str(path), "state": "building", "stable_path": stable,
                 "operation": {"name": "build", "phase": "reserved", "previous": None, "at": time.time()},
                 "holder": None, "task": None, "branch": None, "head": None, "upstream": None,
                 "boundary": None, "waiting": None, "setup": {}, "processes": [], "extension": None,
@@ -1015,25 +1091,35 @@ class Lifecycle:
 
     def prepare(self, record: dict[str, Any], *, recycle: bool) -> None:
         try:
-            ref, oid = self.record_upstream(record)
+            settings = self.record_upstream(record)
+            ref, oid = settings.upstream_ref, settings.commit
+            config = settings.config.pool
+            stable = record.get("stable_path", False)
             if recycle:
                 record["state"] = "recycled"
-                self.relocate(record, self.namespace / "ready" / record["id"], "recycle")
+                if not stable:
+                    self.relocate(record, self.namespace / "ready" / record["id"], "recycle")
                 path = self.record_path(record)
-                wt.git(path, "checkout", "--detach", oid)
+                wt.git(path, "checkout", "--detach", oid, env=preparation.checkout_env(record))
             else:
                 path = Path(record["path"])
                 self.validate_path(path)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 self.transition(record, "build", "git worktree add")
                 from worktree_enforcement import require_managed_build
-                require_managed_build(self, record)
-                wt.git(self.source(), "worktree", "add", "--detach", str(path), oid)
+                # Serialize changes to shared Git worktree metadata. Checkout
+                # hooks can still inspect claims while Git creates the spare.
+                with _file_lock(self.state / "git-worktree.lock", blocking=True):
+                    require_managed_build(self, record, stable_paths=config.stable_paths)
+                    wt.git(self.source(), "worktree", "add", "--detach", str(path), oid, env=preparation.checkout_env(record))
             record["upstream"] = {"ref": ref, "oid": oid}
-            self.setup(record, self.settings.config.pool.setup)
-            if not recycle:
+            selected = (preparation.steps_to_refresh(record, config, preparation.inputs(config, path))
+                        if recycle and stable else config.setup)
+            if selected:
+                self.setup(record, selected, config)
+            if not recycle and not stable:
                 self.relocate(record, self.namespace / "ready" / record["id"], "build")
-                self.setup(record, [s for s in self.settings.config.pool.setup if s.path_bound])
+                self.setup(record, [step for step in config.setup if step.path_bound], config)
             if wt.git(Path(record["path"]), "status", "--porcelain=v1", "--untracked-files=all"):
                 raise ValueError("Setup left uncommitted files; cannot publish ready")
             record.update(state="ready", worker=None, error=None, head=oid, branch=None)
@@ -1057,11 +1143,12 @@ class Lifecycle:
             with _file_lock(self.state / "launch.lock", blocking=True):
                 atomic_json(self.state / "maintenance.json", worker)
             result: dict[str, Any] = {"outcome": "complete", "built": [], "recycled": [], "removed": []}
-            failed_now = 0
+            recycled = []
             previous_upstreams = self._operation_upstreams
             if previous_upstreams is None:
                 self._operation_upstreams = {}
             try:
+                config = self.clone_upstream(self.source()).config.pool
                 with _file_lock(self.state / "claim.lock", blocking=True):
                     from worktree_retirement import retire_duplicates
                     result["duplicates_retired"] = retire_duplicates(self)
@@ -1097,9 +1184,11 @@ class Lifecycle:
                             continue
                         ready = sum(r["state"] in {"ready", "building", "recycled"} for r in self.read_records())
                         record["worker"] = safety.process_identity(os.getpid())
-                        self.transition(record, "recycle" if ready < self.settings.config.pool.size else "remove", "reserved")
-                        if ready < self.settings.config.pool.size:
+                        self.transition(record, "recycle" if ready < config.size else "remove", "reserved")
+                        if ready < config.size:
                             record["state"] = "recycled"
+                            if config.stable_paths and not record.get("migration"):
+                                record["stable_path"] = True
                             self.save(record)
                             recycle = True
                         else:
@@ -1121,34 +1210,8 @@ class Lifecycle:
                             result["removed"].append(record["id"])
                             recycle = False
                     if recycle:
-                        try:
-                            self.prepare(record, recycle=True)
-                        except ERRORS as exc:
-                            # prepare recorded the failure on this record; the rest of the pool still runs.
-                            failed_now += 1
-                            result.setdefault("failures", []).append({"id": record["id"], "reason": str(exc)})
-                            continue
-                        result["recycled"].append(record["id"])
-                # A record that failed in this run holds its slot until the next run, so a build environment
-                # that fails every build makes at most pool.size failed records, never one per pass.
-                while sum(r["state"] in {"ready", "building", "recycled"} for r in self.read_records()) + failed_now < self.settings.config.pool.size:
-                    disk = self.disk()
-                    disk["blocked"] = disk["free_percent"] <= disk["floor_percent"]
-                    result["disk"] = disk
-                    if disk["blocked"]:
-                        break
-                    record = self.new_record()
-                    self.save(record)
-                    try:
-                        self.prepare(record, recycle=False)
-                    except ERRORS as exc:
-                        failed_now += 1
-                        result.setdefault("failures", []).append({"id": record["id"], "reason": str(exc)})
-                        continue
-                    result["built"].append(record["id"])
-                if failed_now:
-                    # The rest of the pool ran; the run still fails loudly (CLI exit 2) and names each record.
-                    result["outcome"] = "failed"
+                        recycled.append(record)
+                self.fill_pool(recycled, result, config)
                 atomic_json(self.state / "maintenance.json", {**worker, **result, "finished": time.time()})
                 return result
             except ERRORS as exc:
@@ -1156,6 +1219,48 @@ class Lifecycle:
                 raise
             finally:
                 self._operation_upstreams = previous_upstreams
+
+    def fill_pool(self, recycled: list[dict[str, Any]], result: dict[str, Any], config: Pool) -> None:
+        """Keep a bounded number of setup jobs active, publishing each independently."""
+        workers = min(config.build_workers, config.size)
+        pending: dict[Future[None], tuple[str, bool]] = {}
+        failed = 0
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            while True:
+                while len(pending) < workers:
+                    if recycled:
+                        record, recycle = recycled.pop(0), True
+                    else:
+                        reserved = {identifier for identifier, _ in pending.values()}
+                        occupied = sum(row["id"] in reserved or row["state"] in {"ready", "building", "recycled"}
+                                       for row in self.read_records())
+                        if occupied + failed >= config.size:
+                            break
+                        disk = self.disk()
+                        disk["blocked"] = disk["free_percent"] <= disk["floor_percent"]
+                        result["disk"] = disk
+                        if disk["blocked"]:
+                            break
+                        with _file_lock(self.state / "claim.lock", blocking=True):
+                            record, recycle = self.new_record(config), False
+                            self.save(record)
+                    future = executor.submit(self.prepare, record, recycle=recycle)
+                    pending[future] = (record["id"], recycle)
+                if not pending:
+                    return
+                complete, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for future in complete:
+                    identifier, recycle = pending.pop(future)
+                    try:
+                        future.result()
+                    except ERRORS as exc:
+                        # The failed record still takes a slot for this pass. Report
+                        # its failure while other records keep preparing.
+                        failed += 1
+                        result["outcome"] = "failed"
+                        result.setdefault("failures", []).append({"id": identifier, "reason": str(exc)})
+                    else:
+                        result["recycled" if recycle else "built"].append(identifier)
 
     def request_maintenance(self) -> dict[str, Any]:
         if not self.settings.config or not self.settings.config.enabled:

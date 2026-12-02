@@ -111,9 +111,9 @@ def test_take_reports_project_commands_and_maintenance_time_separately(lifecycle
     real_request = obj.request_maintenance
     real_setup = obj.setup
 
-    def setup(record: dict[str, Any], selected: list[Any]) -> None:
+    def setup(record: dict[str, Any], selected: list[Any], config: Any) -> None:
         steps.extend(step.id for step in selected)
-        real_setup(record, selected)
+        real_setup(record, selected, config)
         clock[0] += 2.0 if selected[0].path_bound else 3.0
 
     def project_commands(*args: Any, **kwargs: Any) -> None:
