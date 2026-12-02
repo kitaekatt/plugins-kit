@@ -12,7 +12,7 @@ Three tiers of opinion, one rule per row in the audit output:
 - **Architectural** -- the structural spine (the YAML type contract, mixed-type
   and cross-block drift). Never configurable. Extensible only through the
   `audit-framework.yaml` registry, not through this configuration surface.
-- **Optional** -- the tunable opinions (frontmatter hygiene, size signals,
+- **Optional** -- the tunable opinions (frontmatter hygiene, size limits,
   record floors, the per-type heuristic rows). Each carries a stable id you can
   disable, and some consume a tunable threshold.
 - **Inoffensive** -- mechanical integrity checks (frontmatter and name presence
@@ -76,6 +76,7 @@ adapters:
     <setting>: <value>  # opt an adapter in (see Adapters)
 audit:
   fix_mode: apply       # apply | propose (see Audit behaviour)
+  size_violation: fail  # fail | improve (see Size violations)
 lane_models:
   detect: [{id: sonnet, effort: low}]   # per lane family, in preference order
 ```
@@ -128,8 +129,7 @@ posture, the project layer for a team's. Every id in
 
 ### Worked example: tune a threshold
 
-To raise the SKILL.md body-size signal so a larger body does not prompt a
-progressive-disclosure evaluation, raise `body_max_lines`:
+To change the configured SKILL.md body line limit, raise `body_max_lines`:
 
 ```yaml
 thresholds:
@@ -206,7 +206,7 @@ source of each statement, severity and threshold default.
 | Criterion id | Subject | Severity | Statement |
 |--------------|---------|----------|-----------|
 | `claude-md-import-size` | `claude_md` | fail | Every `@import` target in a CLAUDE.md / AGENTS.md is at most `import_max_lines` lines. |
-| `claude-md-size-signal` | `claude_md` | judgment | A CLAUDE.md / AGENTS.md body stays within `body_max_lines` lines and `body_max_tokens` approximate tokens; an over-threshold body raises a judgment on whether its sections serve different reading tasks. |
+| `claude-md-size-signal` | `claude_md` | fail | A CLAUDE.md / AGENTS.md body is at most `body_max_lines` lines and `body_max_tokens` approximate tokens. |
 | `claude-md-record-floor` | `claude_md` | fail | A CLAUDE.md that carries a `claude_md:` block declares at least one record across the `insights` / `conventions` union. |
 | `ref-example-block` | `skill_md` | judgment | A reference-skill body has an "Example" heading. |
 | `ref-gotcha-block` | `skill_md` | judgment | A reference-skill body has a "Gotcha" heading. |
@@ -238,7 +238,7 @@ source of each statement, severity and threshold default.
 | `skill-type-valid` | `skill_md` | fail | The `skill-type` value is one of the canonical skill types. |
 | `body-line-count` | `skill_md` | info | Reports the SKILL.md body line count (informational count row that always passes). |
 | `body-token-count` | `skill_md` | info | Reports the approximate SKILL.md body token count (informational count row that always passes). |
-| `body-size-signal` | `skill_md` | judgment | A SKILL.md body within `body_max_lines` lines and `body_max_tokens` approximate tokens needs no split; an over-threshold body with no `references/` directory raises a judgment on whether its sections serve different reading tasks. |
+| `body-size-signal` | `skill_md` | fail | A SKILL.md body is at most `body_max_lines` lines and `body_max_tokens` approximate tokens. |
 | `refs-one-hop-deep` | `skill_md` | fail | `references/` is one hop deep, except that a nested reference file counts as one hop when SKILL.md's `index.references[]` declares that file's own relative path or its containing directory. |
 | `facts-floor` | `skill_md` | fail | A reference-skill declares at least one fact (nested in `reference_skill:` or as a top-level `facts:` unit). |
 | `facts-gotcha` | `skill_md` | fail | At least one fact carries a `gotchas` list. |
@@ -285,7 +285,7 @@ declared by a shipped criterion takes its default from that criterion.
 ## Audit behaviour (`audit:`)
 
 The `audit:` block holds behaviour settings, not rule ids, so it is separate
-from `rules:`. One key is defined.
+from `rules:`.
 
 `fix_mode: apply | propose`. The default is `apply`: the audit applies FIX
 findings as edits. `propose` reports every FIX finding, and every IMPROVE or
@@ -308,6 +308,19 @@ Two facts about how `propose` is enforced:
   required `fixMode` input. A remediate lane called without it, or with any
   value other than `apply` or `propose`, throws before it edits anything; it
   never assumes `apply`.
+
+`size_violation: fail | improve`. The default is `fail`. Every size threshold
+is FAIL by default; `size_violation: improve` makes an over-threshold size
+finding advisory with disposition IMPROVE, without making the file
+NON-COMPLIANT. This setting covers every size threshold checked by md-domain.
+
+```yaml
+audit:
+  size_violation: improve
+```
+
+The setting layers with the rest of `audit:` and appears in resolved config so
+detect workflows and the audit lane apply the same choice.
 
 ## Adapters
 
@@ -457,12 +470,12 @@ degrading to an empty config, and the message names the problem:
   `--config` still runs in its contract-staged state, and reports each shipped
   criterion that applies to the document as a deferred judgment-required row:
   the shipped file cannot be read, so neither its severity nor its threshold
-  default is assumed. A `skill-type-valid` finding is therefore a deferred
+  default is assumed. The body-size checks are exceptions: their built-in
+  thresholds and FAIL severity are known and still checked. A `skill-type-valid` finding is therefore a deferred
   row, not a FAIL, on an interpreter without pyyaml; likewise
   `refs-one-hop-deep` is a deferred row (a nested, undeclared reference file is
-  not a FAIL there), `body-size-signal` is a deferred row whatever the body
-  size, and the two count rows carry no count. `claude-md-import-size` and
-  `claude-md-size-signal` are deferred rows on a CLAUDE.md, and
+  not a FAIL there), and the two count rows carry no count. `claude-md-import-size`
+  is a deferred row on a CLAUDE.md, and
   `claude-md-record-floor` has no row because the `claude_md:` block it needs
   cannot be parsed. The four SKILL.md contract floors (`facts-floor`,
   `facts-gotcha`, `facts-example`, `caution-floor`) have no row for the same

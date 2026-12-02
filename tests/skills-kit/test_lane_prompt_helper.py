@@ -75,6 +75,7 @@ def _args(lane: str) -> dict:
         "files": _files(lane),
         "review": True,
         "disabledCriteria": ["some_optional_rule"],
+        "sizeViolation": "fail",
         "mechanicalCheckPhrases": {"ascii": "non-ASCII characters"},
         "refs": {"criteria": "/s/criteria.md", "codeDirFilter": "/s/criteria.md",
                  "densityCriteria": "/s/criteria.md", "pluginRoot": "/s",
@@ -133,6 +134,31 @@ def test_helper_prompt_equals_what_the_workflow_path_sends(tmp_path, lane):
     assert "/w/.claude/extra-standards.md" in rich and "some_optional_rule" in rich
     assert "Target: /w/one.md" in out["lanes"][0]["dispatchPrompt"] or \
         "/w/one.md" in out["lanes"][0]["dispatchPrompt"]
+
+
+@pytest.mark.parametrize("lane", sorted(LANES))
+def test_detect_size_policy_reaches_lane_args_and_changes_prompt(tmp_path, lane):
+    fail_args = _args(lane)
+    improve_args = {**fail_args, "sizeViolation": "improve"}
+    fail_path = _write(tmp_path, fail_args, "fail.json")
+    improve_path = _write(tmp_path, improve_args, "improve.json")
+
+    fail_prompt = _workflow_dispatches(tmp_path, LANES[lane], fail_path)[0]["prompt"]
+    improve_prompt = _workflow_dispatches(tmp_path, LANES[lane], improve_path)[0]["prompt"]
+
+    assert fail_args["sizeViolation"] == "fail"
+    assert "SIZE POLICY" in improve_prompt and "advisory" in improve_prompt
+    assert "SIZE POLICY" in fail_prompt and "FAIL" in fail_prompt
+    if lane == "skill":
+        assert "body over 500 lines OR ~3000 tokens -> one advisory finding" in improve_prompt
+        assert "body over 500 lines OR ~3000 tokens -> one FAIL finding" in fail_prompt
+    elif lane == "claude-md":
+        assert "Overages are advisory (severity INFO, disposition IMPROVE)" in improve_prompt
+        assert "Exceeding ANY applicable limit is FAIL" in fail_prompt
+    else:
+        assert "Over 500 lines OR ~3000 tokens is advisory" in improve_prompt
+        assert "Over 500 lines OR ~3000 tokens is a hard FAIL" in fail_prompt
+    assert fail_prompt != improve_prompt
 
 
 def test_stdin_args_and_out_dir_carry_the_same_prompt(tmp_path):

@@ -171,6 +171,13 @@ if (!Array.isArray(input.disabledCriteria) || !input.disabledCriteria.every((d) 
   throw new Error(`md-domain detect lane requires args.disabledCriteria = string[] (an empty array when nothing is disabled), got ${JSON.stringify(input.disabledCriteria) ?? 'nothing'}. Pass "disabled" from scripts/resolve_standards.py; an absent list is never read as "nothing disabled".`)
 }
 
+// sizeViolation comes from the resolved audit.size_violation setting. The
+// shipped default is `fail`; retain that default for direct lane callers.
+const sizeViolation = input.sizeViolation === undefined ? 'fail' : input.sizeViolation
+if (sizeViolation !== 'fail' && sizeViolation !== 'improve') {
+  throw new Error(`md-domain detect lane requires args.sizeViolation = fail | improve, got ${JSON.stringify(sizeViolation)}.`)
+}
+
 // lane-route: begin (shared chunk; the generator rewrites this region)
 // laneModels is REQUIRED: this lane family's resolved route from
 // scripts/resolve_standards.py (lane_models.<family>), threaded by the caller.
@@ -488,6 +495,9 @@ function lanePrompt(f) {
   const disabledClause = disabledCriteria.length > 0
     ? `DISABLED CRITERIA. The run configuration switched these optional criterion/rule ids OFF: ${disabledCriteria.map((d) => `"${d}"`).join(', ')}. SUPPRESS any finding whose criterion id or rule id matches one in that list -- do not emit it and do not count it toward the verdict. That list only ever names OPTIONAL ids; architectural (schema/contract) and integrity (frontmatter, reachability, convention) checks are NEVER in it, so never suppress one of those on account of this list.`
     : `No criteria were disabled for this run; apply every criterion normally.`
+  const sizeViolationClause = sizeViolation === 'improve'
+    ? `SIZE POLICY. Every mechanical size overage (body limits and @import target limits) is advisory: emit severity INFO and disposition IMPROVE; do not instruct FAIL or FIX. This is the configured audit.size_violation: improve exception.`
+    : `SIZE POLICY. Every mechanical size overage (body limits and @import target limits) is FAIL and disposition FIX. Remediate each to 0.8X or less; CRP guides placement but cannot waive the finding.`
 
   // f.dimension is a HINT from the caller, never a fact -- see the
   // CLAUDE_MD_CONTRACT_BLOCK_RE comment above. When the caller already
@@ -547,12 +557,13 @@ Dimension: ${dimension}
 ${routingClause}
 
 Steps:
-1. Read the target file. Count its lines (report as \`lines\`) and estimate tokens, ~chars/4 (report as \`approx_tokens\`).
+1. Read the target file. Count its lines (report as \`lines\`) and estimate tokens, ~chars/4 (report as \`approx_tokens\`). R-3 limits: root CLAUDE.md bodies are at most 200 effective lines; child bodies are at most 60; every body is also at most 500 lines and ~3000 tokens. Include all breached values in one size finding; if the mechanical validator already reports the body-size finding, add the role-specific breach to that finding rather than duplicating it. ${sizeViolation === 'improve' ? 'Overages are advisory (severity INFO, disposition IMPROVE); do not treat size as a gate or require a reduction. CRP can guide placement.' : 'Exceeding ANY applicable limit is FAIL, taxonomy F_hygiene_threshold, disposition FIX, with a target of 0.8X or less. CRP can guide placement but never waive the FAIL.'}
 2. Read the audit criteria and role-to-criteria map at ${refs.criteria}. This file is self-contained: every testable rule is stated together with the CCP / CRP / ADP principle it derives from. Do NOT load any other framework document -- everything needed to classify is in this one file. (Principle recap so you can apply them without re-derivation: CCP = content that changes for the same reason belongs together; a rule duplicated across scopes is a FAIL. CRP = a fact lives in the smallest scope whose readers all need it. ADP = cross-file references must resolve and run downward in load order; a broken or stale reference is a FAIL.)
 3. ${parentClause}
 3.5. ${ancestorConventionsClause}
 3.6. ${standardsClause}
 3.7. ${disabledClause}
+3.8. ${sizeViolationClause}
 4. Apply the criteria that the role-to-criteria map says apply to role=${f.role}. Produce findings tagged with group (CCP / CRP / ADP / Hygiene) and severity (PASS / FAIL / INFO / JUDGMENT). For role=local, only the D-group / local criteria apply (skip Hygiene and ADP per the map).
 4.5. ${countClaimsClause}
 5. ${schemaClause}
@@ -581,7 +592,7 @@ Steps:
    1. Your own verified code-reading DISCHARGES any "confirm with author" hedge -- if the lane verified the actual behavior from code, the correction is FIX; do not leak it back into discussion.
    2. A generator-owned path absent from the checkout (e.g. Docs/ConfigFormat/*, anything that materializes on doc-gen like Generated/) is NOT a broken link. Adding the annotation "auto-generated (present after doc-gen)" is FIX (additive, loses nothing, prevents future false flags); repointing or deleting such a reference stays IMPROVE.
    3. When a duplicate is both auto-dedupable and part of a larger opt-in relocation: FIX the dedup now (collapse to summary + reference); the relocation stays a separate IMPROVE. Dedup never waits on structure.
-   4. A CRP/size split is offerable (IMPROVE) only when you can NAME a concrete extraction candidate; a bare over-threshold nudge with no named candidate is SILENT (mirror of the one-line trim test).
+   4. Apply SIZE POLICY above to both body thresholds and @import target limits. The mechanical validator's reported size overage follows that same setting.
    5. A validator detection artifact is SILENT only when placating the validator needs no real doc change. If the same edit is ALSO a genuine project-convention fix (e.g. backslash paths -> forward slashes), it is FIX.
 
    Classic-dimension findings use taxonomy A-G/P/Q/K; the count-claim finding (step 4.5) uses P_stale_factual_claim on BOTH dimensions -- exact-enumeration counts only on a code-directory file, always disposition FIX (recount and correct, information-preservingly), never a finding on an illustrative magnitude; the stated-invariant-violated-by-code finding (step 6.5) reuses H2_inverted_absence at severity JUDGMENT, disposition SERIOUS, remediation owned by the code author and never a doc edit; the H-11 ancestor-convention finding (step 3.5) uses R_ancestor_convention_violation (group Hygiene); the user-authored-standards finding (step 3.6) uses N_user_standard_violation (group Hygiene, disposition driven by the criterion's declared severity -- fail -> SERIOUS, info -> IMPROVE, judgment -> JUDGMENT); CodeDir-group findings use H_stale_anchor / H2_inverted_absence / I_claim_drift / I2_line_drift / J_low_value_insight (or K); Density-group findings use L_verbose_in_place / M_extract_to_reference / N_intra_file_redundancy / O_low_value_verbose.

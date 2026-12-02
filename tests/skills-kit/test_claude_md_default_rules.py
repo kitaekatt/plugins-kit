@@ -113,15 +113,15 @@ def test_missing_import_reported_under_links_resolve(tmp_path):
     assert rows["claude-md-import-size"]["verdict"] == PASS
 
 
-def test_size_over_threshold_is_judgment_not_fail(tmp_path):
+def test_size_over_threshold_is_a_hard_fail(tmp_path):
     md = _write(tmp_path, "word\n" * (THRESHOLDS["body_max_lines"] + 1))
-    assert _by_rule(audit(md))["claude-md-size-signal"]["verdict"] == JUDGMENT
+    assert _by_rule(audit(md))["claude-md-size-signal"]["verdict"] == FAIL
 
 
 def test_resolved_threshold_applies_to_claude_md(tmp_path):
     md = _write(tmp_path, "word\n" * 10)
     resolved = _resolved(thresholds={"body_max_lines": 5})
-    assert _by_rule(audit(md, resolved))["claude-md-size-signal"]["verdict"] == JUDGMENT
+    assert _by_rule(audit(md, resolved))["claude-md-size-signal"]["verdict"] == FAIL
     sub = tmp_path / "sub"
     sub.mkdir()
     (sub / "big.md").write_text("l\n" * 6)
@@ -167,10 +167,10 @@ ep = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ep)
 
 
-def test_evidence_verdicts_keep_judgment_rows(tmp_path):
+def test_evidence_verdicts_keep_size_failure_rows(tmp_path):
     md = _write(tmp_path, "word\n" * (THRESHOLDS["body_max_lines"] + 1))
     lines = ep._audit_verdicts(md)
-    assert any(l.startswith("[judgment-required]") for l in lines)
+    assert any(l.startswith("[fail]") and "body size limit" in l for l in lines)
 
 
 def test_evidence_verdicts_put_fail_before_cap(tmp_path):
@@ -195,6 +195,6 @@ def test_evidence_verdicts_apply_resolved_config(tmp_path):
     cfg.mkdir(parents=True)
     (cfg / "config.yaml").write_text("rules:\n  claude-md-size-signal: off\n")
     md = _write(tmp_path, "word\n" * (THRESHOLDS["body_max_lines"] + 1))
-    assert not any("size signal" in l for l in ep._audit_verdicts(md))
+    assert not any("body size limit" in l for l in ep._audit_verdicts(md))
     (cfg / "config.yaml").write_text("rules: {}\n")
-    assert any("size signal" in l for l in ep._audit_verdicts(md))
+    assert any("body size limit" in l for l in ep._audit_verdicts(md))

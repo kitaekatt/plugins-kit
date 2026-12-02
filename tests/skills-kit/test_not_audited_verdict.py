@@ -220,7 +220,7 @@ class TestDocumentedContract:
     """The prose contract must match the code, or the next author re-breaks it."""
 
     def test_skill_md_states_not_audited_is_not_a_pass(self):
-        skill_md = _read(MD_DOMAIN / "SKILL.md")
+        skill_md = _read(MD_DOMAIN / "references" / "operator-guide.md")
         assert "**`NOT-AUDITED` is not a pass.**" in skill_md
         assert "APART from `diffClean`" in skill_md, (
             "md-domain/SKILL.md's review-mode routing rules no longer say a "

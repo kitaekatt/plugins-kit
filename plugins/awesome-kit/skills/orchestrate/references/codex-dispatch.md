@@ -23,7 +23,10 @@ Permissions come from the bootstrap-managed Codex config
 (`sandbox_workspace_write.writable_roots`), never from a per-call flag.
 Before each launch, dispatch.py runs a sandbox preflight ("Sandbox
 preflight" below). It refuses the launch when a root the unit needs is not
-writable.
+writable. A Codex unit does not commit by default: dispatch with `--no-commit`
+and say in the brief, "do not commit; the orchestrator commits". Only a
+repository that lists its `.git` paths as writable roots (Afterplay's
+`codex-sandbox-roots`) may let a unit commit.
 
 ## When a harness is warranted at all
 
@@ -386,8 +389,10 @@ dir (`<main>/.git/worktrees/<id>`) read-only, even when the main `.git` is a
 writable root. Only that exact directory as a root opens it.
 `--sandbox read-only` makes every root read-only, so the preflight refuses
 it.
-`--list` accepts `--cwd` to resolve the same cache dir a dispatch from that
-directory used (its own cwd otherwise). After a restart, `--list` prints one
+`--no-commit` skips only the git-dir and git-common-dir write checks; the
+`-C` root and every `--add-dir` are still checked. `--list` accepts `--cwd` to
+resolve the same cache dir a dispatch from that directory used (its own cwd
+otherwise). After a restart, `--list` prints one
 line per entry containing its timestamp, label, model, exit code, result
 size, absolute entry directory, and absolute `result.md` path, so either
 handle can be recovered from the listing.

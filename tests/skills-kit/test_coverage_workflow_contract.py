@@ -464,7 +464,7 @@ class TestCoverageRegisteredWithCriteria:
 
     def test_skill_md_advertises_the_analyze_invocation(self):
         """The VERB is `analyze`; `coverage` survives only as the output noun."""
-        skill_md = (MD_DOMAIN / "SKILL.md").read_text(encoding="utf-8")
+        skill_md = (MD_DOMAIN / "references" / "operator-guide.md").read_text(encoding="utf-8")
         assert "/md-domain analyze" in skill_md
         assert "/md-domain coverage" not in skill_md, (
             "`coverage` is the output of `analyze`, not a dispatch verb -- a "
@@ -472,7 +472,7 @@ class TestCoverageRegisteredWithCriteria:
         )
 
     def test_skill_md_registers_coverage_code_directory(self):
-        skill_md = (MD_DOMAIN / "SKILL.md").read_text(encoding="utf-8")
+        skill_md = (MD_DOMAIN / "references" / "operator-guide.md").read_text(encoding="utf-8")
         assert "coverage_code_directory" in skill_md
 
     def test_source_tree_disclaimer_is_absent(self):
@@ -483,7 +483,7 @@ class TestCoverageRegisteredWithCriteria:
         assert STANDARDS.is_file()
 
     def test_lane_record_binds_coverage_standards(self):
-        skill_md = (MD_DOMAIN / "SKILL.md").read_text(encoding="utf-8")
+        skill_md = (MD_DOMAIN / "references" / "operator-guide.md").read_text(encoding="utf-8")
         record = skill_md.split("- id: coverage_code_directory", 1)[1]
         assert "standards: references/standards/coverage-standards.md" in record
 

@@ -66,6 +66,7 @@ RESERVED_NAMES = {"anthropic", "claude"}
 PASS = "pass"
 FAIL = "fail"
 JUDGMENT = "judgment-required"
+IMPROVE = "improve"
 NA = "n/a"
 
 # Centralized threshold literals for the rules audit.py hard-codes. Each is
@@ -122,7 +123,13 @@ THRESHOLDS = _BuiltinThresholds({
     "wrapper_max_lines": 40,
 })
 
-
+_SIZE_CRITERIA = {
+    "desc-160-char": {"desc_max_chars": 160},
+    "body-size-signal": {"body_max_lines": 500, "body_max_tokens": 3000},
+    "wrapper-max-lines": {"wrapper_max_lines": 40},
+    "claude-md-import-size": {"import_max_lines": 50},
+    "claude-md-size-signal": {"body_max_lines": 500, "body_max_tokens": 3000},
+}
 @dataclass
 class CheckResult:
     row: str
@@ -310,25 +317,17 @@ def _eval_token_count(ctx: SkillContext, th: dict[str, int]) -> tuple[str, bool,
 
 
 def _eval_progressive_disclosure(ctx: SkillContext, th: dict[str, int]) -> tuple[str, bool | None, str]:
-    """Size is a SIGNAL, not a verdict (framework Dec-11): a split is REQUIRED
-    only if a CRP-passing decomposition exists -- sections serve different
-    reading tasks. The mechanical check cannot evaluate CRP, so a violation
-    must not FAIL: the criterion's severity is judgment, and the agent runs
-    the CRP test before any split. A stub-plus-always-co-loaded-reference is a
-    tool-call doubling, not a context-efficiency win."""
-    label = "progressive disclosure (conditional)"
+    """Over-limit bodies fail; CRP cannot waive the independent size limit."""
+    label = "body size limit"
     body = ctx.body
     counts = f"lines={body.lines}, tokens~{body.tokens_approx}"
     if not (body.lines > th["body_max_lines"] or body.tokens_approx > th["body_max_tokens"]):
         return label, None, counts
-    if (ctx.skill_dir / "references").exists():
-        return label, True, f"body large ({counts}); references/ exists"
     return (
         label,
         False,
-        f"body large ({counts}) and no references/; "
-        "run the CRP test (do sections serve different reading tasks?) before splitting -- "
-        "size is a signal, not a verdict (Dec-11)",
+        f"body exceeds its size limit ({counts}); FIX to at most "
+        f"{th['body_max_lines']} lines and {th['body_max_tokens']} approximate tokens",
     )
 
 
@@ -648,17 +647,18 @@ def _eval_import_size(ctx: ClaudeMdContext, th: dict[str, int]) -> tuple[str, bo
     return f"@imports <= {limit} lines", not over, "; ".join(over)
 
 
-def _eval_size_signal(ctx: ClaudeMdContext, th: dict[str, int]) -> tuple[str, bool, str]:
+def _eval_size_limit(ctx: ClaudeMdContext, th: dict[str, int]) -> tuple[str, bool, str]:
     body = ctx.body
     too_big = body.lines > th["body_max_lines"] or body.tokens_approx > th["body_max_tokens"]
     counts = f"lines={body.lines}, tokens~{body.tokens_approx}"
     if too_big:
         return (
-            "body size signal",
+            "body size limit",
             False,
-            f"{counts}; run the size-signal judgment (split only when sections serve different reading tasks)",
+            f"{counts}; exceeds body_max_lines={th['body_max_lines']} or "
+            f"body_max_tokens={th['body_max_tokens']}; FIX the overage",
         )
-    return "body size signal", True, counts
+    return "body size limit", True, counts
 
 
 def _eval_record_floor(ctx: ClaudeMdContext, th: dict[str, int]) -> tuple[str, bool, str]:
@@ -712,8 +712,9 @@ MECHANICAL_EVALUATORS: dict[str, MechanicalEvaluator] = {
     ),
     "body-size-signal": MechanicalEvaluator(
         "skill_md", None,
-        "progressive disclosure (conditional) (deferred)", _always, _eval_progressive_disclosure,
+        "body size limit (deferred)", _always, _eval_progressive_disclosure,
         reads_builtin_thresholds=("body_max_lines", "body_max_tokens"),
+        bare_severity="fail",
     ),
     "refs-one-hop-deep": MechanicalEvaluator(
         "skill_md", None,
@@ -919,8 +920,9 @@ MECHANICAL_EVALUATORS: dict[str, MechanicalEvaluator] = {
     ),
     "claude-md-size-signal": MechanicalEvaluator(
         "claude_md", None,
-        "body size signal (deferred)", _always, _eval_size_signal,
+        "body size limit (deferred)", _always, _eval_size_limit,
         reads_builtin_thresholds=("body_max_lines", "body_max_tokens"),
+        bare_severity="fail",
     ),
     "claude-md-record-floor": MechanicalEvaluator(
         "claude_md", None,
@@ -949,6 +951,7 @@ def _criterion_rows(
     criteria: Sequence[MechanicalCriterion],
     th: dict[str, int],
     section: str | None = None,
+    size_violation: str = "fail",
 ) -> list[tuple[str, CheckResult]]:
     """Evaluate criteria against ctx; return (report section, row) pairs in order.
 
@@ -963,6 +966,11 @@ def _criterion_rows(
         if not evaluator.applies(ctx):
             continue
         severity = crit.severity if crit.severity is not None else evaluator.bare_severity
+        # The named size checks have stable shipped defaults. Keep evaluating
+        # them when standards YAML cannot be read; other criteria still defer.
+        is_size = crit.id in _SIZE_CRITERIA
+        if severity is None and is_size:
+            severity = "fail"
         if severity is None:
             rows.append((evaluator.section, CheckResult(
                 evaluator.deferred_row,
@@ -973,7 +981,8 @@ def _criterion_rows(
                 rule=crit.id,
             )))
             continue
-        label, passed, note = evaluator.evaluate(ctx, evaluator.threshold_view(th))
+        threshold_view = evaluator.threshold_view({**_SIZE_CRITERIA.get(crit.id, {}), **th})
+        label, passed, note = evaluator.evaluate(ctx, threshold_view)
         if passed is None:
             verdict = NA
         elif isinstance(passed, str):
@@ -982,6 +991,9 @@ def _criterion_rows(
             verdict = JUDGMENT
         elif passed:
             verdict = PASS
+        elif is_size and size_violation == "improve":
+            verdict = IMPROVE
+            note = f"{note} (advisory; disposition IMPROVE)"
         elif severity == "fail":
             verdict = FAIL
         else:
@@ -997,6 +1009,7 @@ def check_universal(
     thresholds: dict[str, int] | None = None,
     *,
     skill_criteria: Sequence[MechanicalCriterion],
+    size_violation: str = "fail",
 ) -> list[CheckResult]:
     """The universal SKILL.md rows.
 
@@ -1026,6 +1039,9 @@ def check_universal(
             PASS if len(name) <= th["name_max_chars"] else FAIL,
             f"len={len(name)}",
             rule="name-length",
+        ) if len(name) <= th["name_max_chars"] or size_violation != "improve" else CheckResult(
+            f"name <= {th['name_max_chars']} chars", IMPROVE,
+            f"len={len(name)} (advisory; disposition IMPROVE)", rule="name-length",
         ))
         out.append(CheckResult(
             "name charset (lowercase/digits/hyphens)",
@@ -1039,7 +1055,7 @@ def check_universal(
         out.append(CheckResult("frontmatter.description present", FAIL, rule="desc-present"))
     else:
         out.append(CheckResult("frontmatter.description present", PASS, rule="desc-present"))
-    out.extend(row for _section, row in _criterion_rows(ctx, skill_criteria, th, section="universal"))
+    out.extend(row for _section, row in _criterion_rows(ctx, skill_criteria, th, section="universal", size_violation=size_violation))
 
     # Match local references/X.md citations only; exclude cross-plugin refs.
     cited = set(re.findall(r"(?<![/:])references/([a-zA-Z0-9_\-]+\.md)", body.text))
@@ -1553,7 +1569,7 @@ def check_claude_md_defaults(
     `body` and `th` are the deprecated arguments of the former call shape
     `check_claude_md_defaults(path, content, body, th)`. Passing them emits a
     DeprecationWarning and the call also returns the two rows that shape used
-    to append (import size, then body size signal), computed by the shipped
+    to append (import size, then body size limit), computed by the shipped
     evaluators with `th`. Pass both or neither."""
     if (body is None) != (th is None):
         raise TypeError("check_claude_md_defaults takes body and th together (deprecated arguments) or neither")
@@ -1563,7 +1579,7 @@ def check_claude_md_defaults(
             _deprecation_message(
                 "check_claude_md_defaults(body, th)",
                 "check_claude_md_defaults(path, content) for the link and fence rows, and "
-                "audit_claude_md for the import-size and size-signal criteria",
+                "audit_claude_md for the import-size and body-size-limit criteria",
             ),
             DeprecationWarning,
             stacklevel=2,
@@ -1605,7 +1621,7 @@ def check_claude_md_defaults(
         out.extend(row for _section, row in _criterion_rows(
             ClaudeMdContext(path, content, body, None),
             [MechanicalCriterion("claude-md-import-size", "fail"),
-             MechanicalCriterion("claude-md-size-signal", "judgment")],
+             MechanicalCriterion("claude-md-size-signal", "fail")],
             legacy_th,
         ))
     return out
@@ -1674,7 +1690,10 @@ def audit_claude_md(
 
     inner = yaml_data.get("claude_md") if yaml_data is not None else None
     ctx = ClaudeMdContext(claude_md_path, content, body, inner if isinstance(inner, dict) else None)
-    for section, row in _criterion_rows(ctx, criteria, th):
+    for section, row in _criterion_rows(
+        ctx, criteria, th,
+        size_violation=(resolved.audit.get("size_violation", "fail") if resolved else "fail"),
+    ):
         (yaml_results if section == "yaml_contract" else universal).append(row)
 
     disabled = resolved.disabled_rules if resolved else set()
@@ -1770,7 +1789,8 @@ def audit(skill_md_path: Path, resolved: "ResolvedStandards | None" = None) -> d
     fm = parse_frontmatter(content, mode="full" if HAVE_YAML else "light")
     body = parse_body(content)
 
-    universal = check_universal(fm, body, skill_dir, th, skill_criteria=skill_criteria)
+    universal = check_universal(fm, body, skill_dir, th, skill_criteria=skill_criteria,
+                                size_violation=(resolved.audit.get("size_violation", "fail") if resolved else "fail"))
     universal.extend(check_references_reachable_from_skill_md(body.text, skill_dir))
     declared_type = fm.fields.get("skill-type") if fm else None
 
@@ -1819,7 +1839,8 @@ def audit(skill_md_path: Path, resolved: "ResolvedStandards | None" = None) -> d
     contract_ctx = SkillContext(
         fm if fm is not None else Frontmatter(raw="", fields={}), body, skill_dir, yaml_root)
     yaml_results.extend(
-        row for _section, row in _criterion_rows(contract_ctx, skill_criteria, th, section="yaml_contract"))
+        row for _section, row in _criterion_rows(contract_ctx, skill_criteria, th, section="yaml_contract",
+            size_violation=(resolved.audit.get("size_violation", "fail") if resolved else "fail")))
     yaml_results.extend(check_asset_dependencies_resolve(body.text, skill_dir))
 
     cross_block_drift = check_cross_block_drift(body.text)
@@ -1838,7 +1859,8 @@ def audit(skill_md_path: Path, resolved: "ResolvedStandards | None" = None) -> d
     )
     type_ctx = SkillContext(contract_ctx.fm, narrative_body, skill_dir, yaml_root, contract_staged)
     type_specific: list[CheckResult] = [
-        row for _section, row in _criterion_rows(type_ctx, skill_criteria, th, section="type_specific")
+        row for _section, row in _criterion_rows(type_ctx, skill_criteria, th, section="type_specific",
+            size_violation=(resolved.audit.get("size_violation", "fail") if resolved else "fail"))
     ]
 
     if not contract_staged:

@@ -194,7 +194,7 @@ class TestConfigBlock:
         return sr.resolve(proj)
 
     def test_default_is_apply(self, tmp_path, monkeypatch):
-        assert self._resolve(tmp_path, monkeypatch).audit == {"fix_mode": "apply"}
+        assert self._resolve(tmp_path, monkeypatch).audit == {"fix_mode": "apply", "size_violation": "fail"}
 
     def test_project_layer_wins_over_user_layer(self, tmp_path, monkeypatch):
         r = self._resolve(

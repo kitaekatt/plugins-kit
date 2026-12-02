@@ -227,11 +227,11 @@ content_allocation:
         - name: fact in too-narrow scope
           test: do readers of sibling scopes also need it? If yes, bubble up.
         - name: fact in too-large file requiring CRP-decomposition
-          test: does the file exceed 500 lines / 3000 tokens AND admit a CRP-passing decomposition (sub-sections fire on independent triggers)? If yes, split. If no decomposition passes CRP, keep monolithic.
+          test: does the file exceed 500 lines / 3000 tokens? If yes, FAIL and reduce it to 0.8X or less; CRP guides safe placement but cannot waive the size limit.
       note_on_size_threshold: |
-        The 500-line / 3000-token threshold is a SIGNAL for CRP evaluation, not a verdict.
-        See `skill-domain/framework.md` "CRP is the test for L2 -> L3 splits" for the operational rule.
-        A stub-with-always-co-loaded-reference is CRP-fail; revert and keep the monolith.
+        The 500-line / 3000-token threshold is a hard FAIL. See `skill-domain/framework.md`
+        for safe placement during remediation. A stub-with-always-co-loaded-reference
+        is CRP-fail; compress in place or move only independently triggered content.
 
     - id: adp_load_order
       principle: ADP (Acyclic Dependencies Principle) -- link-forward-only
@@ -449,7 +449,7 @@ content_allocation:
         - id: crp_within_file
           rule: every section is needed by every invocation; sections fired by different sub-triggers split into references/.
           test: identify sections; for each, judge whether it fires on the same trigger as the others. If sub-triggers differ, split per CRP.
-          severity: FAIL on must-split content above the size threshold; INFO on borderline cases.
+          severity: FAIL whenever the file exceeds a size threshold; CRP guides safe placement but cannot waive the failure.
         - id: no_decision_provenance
           rule: decision history lives in the co-located CLAUDE.md, not here.
           test: scan for Dec-N entries.
@@ -704,7 +704,7 @@ content_allocation:
       keywords: [crp violation, tool-call doubling, stub with co-loaded reference, two loads one read]
       why_it_seems_right: "the SKILL.md is now under the size threshold; progressive disclosure looks satisfied."
       why_it_is_wrong: "the reader pays two file loads for one reading task; CRP fails because the 'sections' do not serve different reading tasks; the second load is mandatory, not conditional."
-      alternative: revert the split. Inline the reference back into SKILL.md and accept the over-threshold size, OR find a genuine sub-trigger decomposition where the reference loads only sometimes.
+      alternative: revert the split, then compress the SKILL.md in place to at most 0.8X or move only genuinely independently triggered content. Never retain the over-threshold size.
 
     - id: adp_fail_parent_to_child_citation
       name: parent CLAUDE.md depending on child CLAUDE.md content

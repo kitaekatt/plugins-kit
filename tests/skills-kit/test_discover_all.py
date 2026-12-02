@@ -331,7 +331,7 @@ class TestStandardsAndRunConfig:
             "claude_md": ["/s/claude.md"],
             "plain_md": ["/s/plain.md"],
         },
-        "audit": {"fix_mode": "propose"},
+        "audit": {"fix_mode": "propose", "size_violation": "improve"},
         "lane_models": {
             "detect": {"declared": [], "run": [{"id": "sonnet", "effort": "low"}],
                        "dropped": [{"id": "luna", "effort": "high", "reason": "not runnable"}]},
@@ -353,10 +353,12 @@ class TestStandardsAndRunConfig:
         monkeypatch.setattr(discover_all, "resolve_run_config", lambda workspace: self.FAKE)
         result = _build(project)
         assert result["fixMode"] == "propose"
+        assert result["sizeViolation"] == "improve"
         assert result["notes"] == ["a note"]
         for lane in ("audit_skill", "audit_claude_md", "audit_project_doc"):
             args = result["lanes"][lane]
             assert args["disabledCriteria"] == ["rule-x"]
+            assert args["sizeViolation"] == "improve"
             assert args["laneModels"] == {
                 "run": [{"id": "sonnet", "effort": "low"}],
                 "dropped": [{"id": "luna", "effort": "high", "reason": "not runnable"}],
@@ -491,7 +493,7 @@ class TestArgsSatisfyTheLaneScripts:
 
 def test_the_lane_scripts_are_the_ones_the_dispatch_table_names():
     # The mapping above must not drift from the registry the skill ships.
-    text = (MD_DOMAIN / "SKILL.md").read_text(encoding="utf-8")
+    text = (MD_DOMAIN / "references" / "operator-guide.md").read_text(encoding="utf-8")
     for script in LANE_SCRIPT.values():
         assert f"workflow/{script}" in text
 
@@ -514,11 +516,11 @@ class TestDocumentation:
         doc = (MD_DOMAIN / "references" / "lanes" / "audit-lane.md").read_text(encoding="utf-8")
         choices = "|".join(discover_all.references_audit.SOURCES_CHOICES)
         assert f"[--sources {choices}]" in doc
-        skill = (MD_DOMAIN / "SKILL.md").read_text(encoding="utf-8")
+        skill = (MD_DOMAIN / "references" / "operator-guide.md").read_text(encoding="utf-8")
         assert f"`--sources {choices}`" in skill
 
     def test_skill_md_routes_audit_everything_to_the_script(self):
-        skill = " ".join((MD_DOMAIN / "SKILL.md").read_text(encoding="utf-8").split())
+        skill = " ".join((MD_DOMAIN / "references" / "operator-guide.md").read_text(encoding="utf-8").split())
         assert "`scripts/discover_all.py`" in skill
         assert "one top-level Workflow call per lane" in skill
         assert "`lanes.<lane id>`" in skill

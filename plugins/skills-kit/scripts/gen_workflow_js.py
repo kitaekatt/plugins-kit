@@ -854,6 +854,17 @@ if (!Array.isArray(input.disabledCriteria) || !input.disabledCriteria.every((d) 
 }
 """
 
+# The detect lanes require the resolved size policy so prompts and the
+# mechanical validator apply the same fail/improve choice.
+DETECT_SIZE_VIOLATION_CHUNK = (
+    "// sizeViolation comes from the resolved audit.size_violation setting. The\n"
+    "// shipped default is `fail`; retain that default for direct lane callers.\n"
+    "const sizeViolation = input.sizeViolation === undefined ? 'fail' : input.sizeViolation\n"
+    "if (sizeViolation !== 'fail' && sizeViolation !== 'improve') {\n"
+    "  throw new Error(`md-domain detect lane requires args.sizeViolation = fail | improve, got ${JSON.stringify(sizeViolation)}.`)\n"
+    "}\n"
+)
+
 # Only one totals-reducer chunk is shipped: DETECT_REVIEW_TOTALS_CHUNK below,
 # shared verbatim by the three lanes that implement `--review` (audit_claude_md,
 # audit_skill, audit_project_doc). A prior non-review variant, DETECT_TOTALS_CHUNK,
@@ -930,9 +941,9 @@ const totals = results.reduce((acc, r) => {
 WORKFLOW_DIR = MD_DOMAIN / "workflow"
 
 SHARED_CHUNK_TARGETS = {
-    WORKFLOW_DIR / "claude-md-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
-    WORKFLOW_DIR / "skill-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
-    WORKFLOW_DIR / "project-doc-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
+    WORKFLOW_DIR / "claude-md-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, DETECT_SIZE_VIOLATION_CHUNK, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
+    WORKFLOW_DIR / "skill-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, DETECT_SIZE_VIOLATION_CHUNK, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
+    WORKFLOW_DIR / "project-doc-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, DETECT_SIZE_VIOLATION_CHUNK, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
     WORKFLOW_DIR / "coverage-detect.js": [DETECT_DISABLED_CRITERIA_CHUNK, LANE_ROUTE_CHUNK],
     WORKFLOW_DIR / "references-classify.js": [ARGS_NORM_CHUNK, LANE_ROUTE_CHUNK],
     WORKFLOW_DIR / "claude-md-generate.js": [LANE_ROUTE_CHUNK],

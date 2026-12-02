@@ -150,6 +150,13 @@ if (!Array.isArray(input.disabledCriteria) || !input.disabledCriteria.every((d) 
   throw new Error(`md-domain detect lane requires args.disabledCriteria = string[] (an empty array when nothing is disabled), got ${JSON.stringify(input.disabledCriteria) ?? 'nothing'}. Pass "disabled" from scripts/resolve_standards.py; an absent list is never read as "nothing disabled".`)
 }
 
+// sizeViolation comes from the resolved audit.size_violation setting. The
+// shipped default is `fail`; retain that default for direct lane callers.
+const sizeViolation = input.sizeViolation === undefined ? 'fail' : input.sizeViolation
+if (sizeViolation !== 'fail' && sizeViolation !== 'improve') {
+  throw new Error(`md-domain detect lane requires args.sizeViolation = fail | improve, got ${JSON.stringify(sizeViolation)}.`)
+}
+
 // lane-route: begin (shared chunk; the generator rewrites this region)
 // laneModels is REQUIRED: this lane family's resolved route from
 // scripts/resolve_standards.py (lane_models.<family>), threaded by the caller.
@@ -473,6 +480,9 @@ function lanePrompt(f) {
   const disabledClause = disabledCriteria.length > 0
     ? `DISABLED CRITERIA. The run configuration switched these optional criterion/rule ids OFF: ${disabledCriteria.map((d) => `"${d}"`).join(', ')}. SUPPRESS any finding whose criterion id or rule id matches one in that list -- do not emit it and do not count it toward the verdict. That list only ever names OPTIONAL ids; architectural (schema/contract) and integrity (frontmatter, reachability, convention) checks are NEVER in it, so never suppress one of those on account of this list.`
     : `No criteria were disabled for this run; apply every criterion normally.`
+  const sizeViolationClause = sizeViolation === 'improve'
+    ? `SIZE POLICY. Every mechanical size overage (name, description, body, technique-wrapper, or imported target) is advisory: emit severity INFO and disposition IMPROVE; do not instruct FAIL or FIX. This is the configured audit.size_violation: improve exception.`
+    : `SIZE POLICY. Every mechanical size overage (name, description, body, technique-wrapper, or imported target) is FAIL and disposition FIX. Remediate to 0.8X or less; CRP guides placement but cannot waive the finding.`
 
   const readStep = isRef
     ? `Read the target reference document. Note the OWNING skill (the \`skills/<name>/\` directory it sits under) and read that skill's SKILL.md too -- you need its index entry for this file and its section headings to judge SR-1 and the back-reference check. Count lines (report as \`lines\`) and estimate tokens, ~chars/4 (report as \`approx_tokens\`). Report \`skill_name\` = the owning skill's name and \`skill_type\` = "(skill reference)".`
@@ -489,13 +499,15 @@ function lanePrompt(f) {
     : `Apply the cohesion-principle judgment for SKILL.md (this recap is self-contained; do NOT load any framework doc):
    - CCP (ccp_placement): SKILL.md content belongs here only when it changes WITH the skill's contract. Project-convention content (local code-review rules, project tool prefs — content that changes with project conventions) is misallocated; its home is the co-located CLAUDE.md. A violation is taxonomy F (DISCUSS), group CCP, severity JUDGMENT.
    - decision_provenance: Dec-N entries, "audit-finding" tags, dated decision-log lines change with audits, not the contract. In a SKILL.md body they are a FAIL — taxonomy I (FIX -- mechanical move to the co-located CLAUDE.md), group CCP. Detect Dec-\\d patterns / "audit-finding" / "decision log" markers.
-   - CRP (crp_placement): SKILL.md is read together; references/ are loaded on-demand for DISTINCT sub-tasks. Body length over ~500 lines / ~3000 tokens is a SIGNAL to evaluate a split, never a verdict by itself. Only when sections genuinely serve different reading tasks AND the body is over threshold is it taxonomy G (DISCUSS), group CRP, JUDGMENT. A stub whose reference is always co-loaded is a tool-call doubling, not a win — do not propose that split.
+   - CRP (crp_placement): SKILL.md is read together; references/ are loaded on-demand for DISTINCT sub-tasks. CRP guides where content may move during size remediation; it never waives a size failure. A stub whose reference is always co-loaded is a tool-call doubling, not a win — compress in place instead.
    - ADP (adp_back_reference): reference docs under this skill's references/ must be one hop deep from SKILL.md and must NOT cite SKILL.md sections (a back-reference is a cycle). Read each references/*.md (if any) and check for back-citations to this SKILL.md. A back-reference is a FAIL — taxonomy H (FIX -- mechanical rewrite), group ADP.
    - Load-graph routing (references_reachable_from_skill_md, judgment half): the validator already surfaces missing edges mechanically; the lane adds only the keyword-adequacy call — for content a reference doc owns (its headings, entity names, script names), do the SKILL.md index entry's keywords carry the exact terms a searcher would use? A clear routing gap is taxonomy L (IMPROVE), group ADP, severity JUDGMENT.`
 
   const hygieneStep = isRef
     ? `Hygiene thresholds do NOT apply to a reference document (taxonomy J is out of scope for this subject) -- L3 content is where the long-form material is supposed to live. Emit no size finding.`
-    : `Hygiene: body over ~500 lines or ~3000 tokens -> one INFO finding, group Hygiene, taxonomy J — a CRP-evaluation prompt, never a FAIL on its own; disposition IMPROVE when a concrete extraction candidate can be named, else SILENT.`
+    : sizeViolation === 'improve'
+      ? `Hygiene: body over 500 lines OR ~3000 tokens -> one advisory finding, group Hygiene, taxonomy J, severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction; CRP can guide placement.`
+      : `Hygiene: body over 500 lines OR ~3000 tokens -> one FAIL finding, group Hygiene, taxonomy J, disposition FIX. Cut to at most 0.8X for every breached threshold. This failure is independent of references/ and cannot be downgraded by CRP, an absent extraction candidate, or a declined IMPROVE.`
 
   const wrongTypeStep = isRef
     ? `Wrong-type signal does NOT apply to a reference document (it declares no type). Emit no taxonomy C finding.`
@@ -520,6 +532,7 @@ Steps:
 3.5. ${ancestorConventionsClause}
 3.6. ${standardsClause}
 3.7. ${disabledClause}
+3.8. ${sizeViolationClause}
 4. ${hygieneStep}
 5. ${wrongTypeStep}
 6. DISPOSITION CLASSIFIER. Assign EVERY non-PASS finding a taxonomy id (A-N for a SKILL.md subject, O-R plus H/M/N/K for a skill-reference subject; M_ancestor_convention_violation is the H-11 ancestor-convention finding from step 3.5, group Hygiene; N_user_standard_violation is the user-authored-standards finding from step 3.6, group Hygiene, disposition driven by the criterion's declared severity -- fail -> SERIOUS, info -> IMPROVE, judgment -> JUDGMENT) and one of four dispositions -- FIX / SERIOUS / IMPROVE / SILENT (K -> SPECIAL). The taxonomy default bucket is a starting point only; decide instance-level against these predicates.
@@ -538,7 +551,7 @@ Steps:
    1. Your own verified code-reading DISCHARGES any "confirm with author" hedge -- if the lane verified the actual behavior from code, the correction is FIX; do not leak it back into discussion.
    2. A generator-owned path absent from the checkout (materializes on doc-gen, like Generated/) is NOT a broken link. Adding the annotation "auto-generated (present after doc-gen)" is FIX; repointing or deleting stays IMPROVE.
    3. When a duplicate is both auto-dedupable and part of a larger opt-in relocation: FIX the dedup now (collapse to summary + reference); the relocation stays a separate IMPROVE. Dedup never waits on structure.
-   4. A CRP/size split is offerable (IMPROVE) only when you can NAME a concrete extraction candidate; a bare over-threshold nudge with no named candidate is SILENT (mirror of the one-line trim test).
+   4. Apply SIZE POLICY above to every mechanical size criterion, including name and description limits, wrapper length, imported targets, and body limits. The mechanical validator's reported overage follows that same setting.
    5. A validator detection artifact is SILENT only when placating the validator needs no real doc change. If the same edit is ALSO a genuine project-convention fix (e.g. backslash paths -> forward slashes), it is FIX.
 
    Declined-opportunity ledger: if the SKILL.md frontmatter carries an \`md-audit-declined:\` list (suffixed taxonomy ids or short finding keys), do NOT re-raise an IMPROVE finding the user already declined for that file -- honor it exactly like references-audit honors \`references-audit-allow-stale\`. A new or materially different finding still fires.

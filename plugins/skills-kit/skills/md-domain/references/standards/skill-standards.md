@@ -170,11 +170,9 @@ The structure: **IF** *condition* (testable by *criterion*) **THEN**
 
 Worked instances of the grammar:
 
-- **Progressive disclosure** is CONSIDERED when the body exceeds 500 lines
-  or 3000 tokens; the split is REQUIRED only if it passes CRP (sections
-  serve different reading tasks). Criterion: line/token count triggers the
-  evaluation, per-section CRP decides. If no CRP-passing decomposition
-  exists, the larger SKILL.md is the right answer. Anti-pattern: a SKILL.md
+- **Progressive disclosure** remediates every body over 500 lines or 3000
+  tokens to at most 0.8X. Move only content that passes CRP (sections serve
+  different reading tasks); otherwise compress in place. Anti-pattern: a SKILL.md
   trimmed to a thin pointer at a single reference always loaded next -- two
   file loads for one reading task.
 - **Explicit step-tracking** is required when a technique has more than
@@ -248,23 +246,22 @@ co-loads.
 
 Operational rule:
 
-- The size threshold (>500 lines / >3000 tokens) signals that the skill
-  DESERVES evaluation for a split. It is a signal, never a verdict.
+- The size threshold (>500 lines / >3000 tokens) is a hard FAIL. Remediate to
+  at most 0.8X; CRP guides placement and cannot waive the limit.
 - Enumerate the proposed sections; identify whether each fires on the same
   trigger or on independent sub-triggers.
 - Split only when at least one section can be omitted on a typical
   invocation. The remaining SKILL.md must be a viable standalone for that
   case.
-- If no decomposition passes CRP, keep the larger SKILL.md. An
-  over-threshold SKILL.md costing one tool call beats a stub-plus-always-
-  co-loaded reference costing two.
+- If no decomposition passes CRP, compress the SKILL.md in place. A
+  stub-plus-always-co-loaded reference is not a valid size remediation.
 
 **Anti-pattern (CRP-fail split):** SKILL.md trimmed to a thin pointer at
 one (or N) references that always load next. Symptoms: a short SKILL.md
-(~30-100 lines) containing primarily Conditional Loading entries; every
-reference loads every time the skill fires, with no sub-trigger selecting
-between them. Revert by inlining the reference back into SKILL.md and
-accepting the over-threshold size. The cost model assumes ONE invocation per
+   (~30-100 lines) containing primarily Conditional Loading entries; every
+   reference loads every time the skill fires, with no sub-trigger selecting
+   between them. Compress in place or move genuinely independently triggered
+   content. The cost model assumes ONE invocation per
 session; a skill that fires repeatedly is governed by 3.3, which reverses the
 answer.
 
@@ -662,7 +659,7 @@ diverge, the registry wins**; the table gets updated to match.
 | **Required blocks** | SKILL.md file with frontmatter and trigger; >=1 example; >=1 gotcha |
 | **Required patterns** | activation metadata, exclusion clause, in-skill examples, known gotchas, context efficiency |
 | **Optional fact fields** | `category:` -- an optional cluster label per fact (string). When facts are ordered by category, a flat `facts:` list reads as conceptually grouped without a separate `groupings:` block. The `groupings:` top-level block remains available for skills preferring the macro-cluster shape with per-cluster keywords. |
-| **Conditionally required patterns** | progressive disclosure -- CONSIDERED if the SKILL.md body exceeds 500 lines or 3000 tokens (criterion: line/token count); REQUIRED only if a CRP-passing decomposition exists. If none passes CRP, keep the larger SKILL.md rather than create a stub-plus-always-co-loaded reference. Domain-specific organization -- IF reference content covers more than one mutually-exclusive sub-domain (criterion: are sub-domains independently loadable without cross-references) |
+| **Conditionally required patterns** | progressive disclosure -- remediate a SKILL.md body over 500 lines or 3000 tokens to at most 0.8X; move only CRP-passing content, otherwise compress in place. Domain-specific organization -- IF reference content covers more than one mutually-exclusive sub-domain (criterion: are sub-domains independently loadable without cross-references) |
 | **Prohibited patterns** | adversarial pressure testing, rule + counter pairs, workflow checklists |
 | **Audit** | Drop a fresh agent into a topic the skill covers. Does it retrieve and apply the right fact? Are gotchas current? |
 | **Packaging** | Per 4.2, this type is not packaged as a standalone skill where a domain exists to host the content; it becomes that domain's L3 reference. It stays standalone in the 4.4 shared-reference case. |
@@ -710,7 +707,7 @@ requires `capabilities:` at root in place of technique-skill's
 |---|---|
 | **Required blocks** | SKILL.md file with frontmatter and trigger; identity sentence; scope; `external_capability` declaration (kind: tool / mcp_server / api / service / ide / framework / harness, plus name + description); `layering` manifest (claude_md + skill_md + references lists declaring L1/L2/L3 content allocation); >=1 capability record (id + keywords + user_objective + operation + optional sub_cases / scope_axes / reference_section / inline steps / gotchas); >=1 capability-skill-level gotcha. **Optional `subdomain_config:`** (legacy; superseded by the `area_config` portable unit, see [`../authoring-patterns/area-config.md`](../authoring-patterns/area-config.md), and retained for backward compatibility, so it validates) at root for capability-skills with 2+ sub-areas -- one record per sub-area carrying optional `state_terms` / `operations` / `scope_axes` / `canonical_phrasing` / `llm_dependent_content` / `dependency_order`; only `name` is required per record. See [`../skill-domain/subdomain-schema.md`](../skill-domain/subdomain-schema.md). |
 | **Required patterns** | activation metadata, exclusion clause, capability (each capability is a structured operation), known gotchas |
-| **Conditionally required patterns** | members + Conditional Loading reference index -- IF capabilities grow into separate member skills (criterion: presence of a `members:` block); aggregated capability surface listing each member's contribution -- IF members exist; companion declaration -- IF a wrapper sibling skill exists; progressive disclosure -- CONSIDERED over threshold, REQUIRED only if a CRP-passing decomposition exists |
+| **Conditionally required patterns** | members + Conditional Loading reference index -- IF capabilities grow into separate member skills (criterion: presence of a `members:` block); aggregated capability surface listing each member's contribution -- IF members exist; companion declaration -- IF a wrapper sibling skill exists; progressive disclosure guides placement when independently triggered material should move. Every size overage is a separate hard FAIL routed to FIX. |
 | **Prohibited patterns** | adversarial pressure testing (inherited from technique-skill); rule + counter pairs; `techniques:` at root (`capabilities:` subsumes it); `index:` at root (members + Conditional Loading is the canonical shape) |
 | **Audit** | Does the capability surface accurately enumerate the operations a user might invoke? Does the layering manifest match the actual content allocation across CLAUDE.md / SKILL.md / references/? Are capability records structured (user_objective + operation + optional metadata), not freeform prose? |
 
@@ -800,11 +797,11 @@ the same file.
 | `yaml_contract_block` | The body carries a fenced yaml block with the declared skill-type's root key, and it validates against that type's schema (section 6 / the registry). | FAIL | Mechanical schema validator. Captures missing required keys, wrong types, forbidden cross-type keys, contract-floor violations. |
 | `mixed_type_signal` | 5.1 -- exactly one canonical contract root key appears in the body YAML. | FAIL | Mechanical `detect_mixed_type_yaml`. Becomes a judgment finding when the orientation-summary exception applies. |
 | `ccp_placement` | 3 / CCP -- SKILL.md content belongs there only when it changes with the skill's contract. Project-convention content belongs in the co-located CLAUDE.md. | JUDGMENT | Judgment per `cohesion-principles` `per_artifact_role.skill_md.audit_rules`: does this content change with the skill's contract or with project conventions? |
-| `crp_placement` | 3.1 -- content in SKILL.md is read together; references/ load on-demand for distinct sub-tasks. Splitting must serve different reading tasks, not arbitrary size reduction. | JUDGMENT | Judgment. Body length is a signal that the split deserves evaluation, not a verdict. |
+| `crp_placement` | 3.1 -- content in SKILL.md is read together; references/ load on-demand for distinct sub-tasks. Splitting must serve different reading tasks, not arbitrary size reduction. | JUDGMENT | Judgment. CRP guides placement and cannot waive the independent size FAIL. |
 | `adp_back_reference` | 5.4 -- references are one hop deep from SKILL.md and must not cite SKILL.md sections. | FAIL | Partially mechanical (`audit.py` one-hop-deep check); judgment for back-reference detection inside reference body text. |
 | `references_reachable_from_skill_md` | 5.4 -- every member is reachable from SKILL.md; every structured index path resolves. | FAIL | Mechanical `check_references_reachable_from_skill_md`. FAIL: a true orphan under references/, or an index/members path pointing at a missing file. JUDGMENT: a two-hop-only reference, a non-md references/ file with no edge, a member directory with no SKILL.md edge, or an index entry whose keywords omit a searcher's terms. |
 | `decision_provenance` | 5.5 -- Dec-N entries, audit-finding logs, and decision history do not bleed into SKILL.md. | FAIL | Scan the body for Dec-N patterns or "audit-finding" / "decision log" markers. Always a CCP failure. |
-| `hygiene_thresholds` | 3.1 -- body length above 500 lines or 3000 tokens is a signal to evaluate splitting. | INFO | Mechanical line/token count. Surfaces a CRP-evaluation prompt; never gates compliance on its own. |
+| `hygiene_thresholds` | 3.1 -- body length is at most 500 lines and 3000 tokens. | FAIL | Mechanical line/token count. Any overage is a hard failure routed to FIX. |
 
 ### 7.2 Taxonomy (bucket is the default disposition)
 
@@ -820,10 +817,10 @@ disposition from fixed predicates.
 | `D_mixed_type_signal` | Multiple contract root keys or cross-type content drift | IMPROVE | `detect_mixed_type_yaml` returns >1 canonical root, OR the mixed-type heuristic score >= 2. |
 | `E_schema_validation_failure` | Body YAML block fails schema validation | FIX | `audit.py` reports a contract validation failure: missing required key, wrong type, list below min_len, forbidden key present. |
 | `F_ccp_misallocation` | CCP violation -- project-convention content in SKILL.md | IMPROVE | Judgment from `per_artifact_role.skill_md.audit_rules`: a body section changes with project conventions rather than the skill's contract. |
-| `G_crp_violation` | CRP violation -- SKILL.md should split into references/ | IMPROVE | Judgment: body sections serve genuinely different reading tasks, body length is over thresholds, and a CRP-passing split exists. Offerable only with a NAMED extraction candidate; a bare over-threshold nudge is SILENT. |
+| `G_crp_violation` | CRP violation -- SKILL.md should split into references/ | IMPROVE | Judgment: body sections serve genuinely different reading tasks and a CRP-passing split exists. Offerable only with a NAMED extraction candidate. Size overages are separate hard FAIL findings and never become SILENT. |
 | `H_adp_back_reference` | Reference doc cites its own SKILL.md sections | FIX | A back-reference to the owning skill inside a doc under that skill's references/. |
 | `I_decision_provenance` | Dec-N entries or audit-finding logs in the SKILL.md body | FIX | Body contains Dec-N patterns, "audit-finding-N" tags, or decision-log entries dated by audit pass. |
-| `J_hygiene_threshold` | Body over line / token threshold (CRP evaluation prompt) | IMPROVE | `audit.py` reports line count > 500 or token count > 3000. INFO severity -- a prompt to evaluate CRP, not a verdict. Escalates to G when a candidate is named; SILENT when none is. |
+| `J_hygiene_threshold` | Body over line / token threshold | FIX | `audit.py` reports line count > 500 or token count > 3000. Hard FAIL; remediate each breach to at most 0.8X. |
 | `K_unclassified` | Unclassified / special case | SPECIAL | The finding matches no other detection signal after a deliberate attempt. |
 | `L_load_graph_gap` | Load-graph edge gap -- a member exists but SKILL.md cannot route to it | IMPROVE | `audit.py` FAIL or JUDGMENT on `references_reachable_from_skill_md`: an orphaned references/ file, a member directory with no SKILL.md edge, a two-hop-only reference, or a dangling index path. Judgment extension: an index entry whose keywords omit the terms a searcher would use. A dangling index path with an identified correct target is a mechanical FIX; an accepted internal-helper orphan is SILENT. |
 | `M_ancestor_convention_violation` | SKILL.md violates a convention an ancestor CLAUDE.md explicitly declares (H-11) | FIX | The SKILL.md violates a convention EXPLICITLY declared in an ancestor CLAUDE.md, with the declared rule quotable VERBATIM from that ancestor (no inferred or generic conventions). Fires only when the ancestor chain is supplied and non-empty. SERIOUS instead when the violation reveals a real-world problem the rule exists to prevent. |
@@ -847,9 +844,12 @@ disposition from fixed predicates.
   pass invalidates the idempotency contract and lets the agent silently
   mutate the subject. Detection and remediation are separate phases; the
   re-run is the verification step.
-- **Hygiene-as-verdict.** Treating a threshold breach as a FAIL. The
-  threshold is a CRP-evaluation signal. Splitting a SKILL.md whose sections
-  all serve one reading task is a tool-call doubling.
+- **Hygiene-as-verdict.** Treating a threshold breach as FAIL when
+  `audit.size_violation: improve` is configured. Size thresholds are hard
+  failures by default; the configurable `improve` setting makes them advisory.
+  CRP may guide placement under either setting, but it cannot waive a failure.
+  Splitting a SKILL.md whose sections all serve one reading task is a tool-call
+  doubling.
 - **Re-implementing the mechanical validator.** `audit.py` is canonical for
   the mechanical rows; the lane consumes its JSON and adds the cohesion
   judgment on top.
@@ -882,7 +882,7 @@ Order of application when generating or refining a SKILL.md:
    wrapper. Where prose is chosen, be able to articulate why it would be
    worse as YAML.
 5. **Allocation fifth.** Apply section 3 per fact and 3.2 per example or
-   anti-pattern. Do not split on size alone -- 3.1 gates the split, and 3.3 applies when
+   anti-pattern. Do not move content that fails CRP; compress it in place to satisfy 3.1, and 3.3 applies when
    the skill is expected to fire more than once per session.
 6. **Declare the edges.** Every member gets an index entry or citation
    (5.4); every runtime-consumed repo file gets an `asset_dependencies`

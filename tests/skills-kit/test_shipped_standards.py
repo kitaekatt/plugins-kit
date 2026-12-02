@@ -123,6 +123,10 @@ def _all_claude_rows(report):
     return {r["rule"]: r for r in [*report["universal"], *report["yaml_contract"]]}
 
 
+def _all_skill_rows(report):
+    return {r["rule"]: r for r in [*report["universal"], *report["yaml_contract"], *report["type_specific"]]}
+
+
 CLAUDE_BLOCK = (
     "```yaml\nclaude_md:\n  _schema_version: \"1\"\n"
     "  scope:\n    directory: x\n    covers: [a]\n    excludes: [b]\n"
@@ -174,7 +178,7 @@ def test_shipped_file_declares_the_thirteen_mechanical_criteria():
     assert {c["id"]: c["severity"] for c in criteria[3:]} == {
         "skill-type-tag": "judgment", "skill-type-valid": "fail",
         "body-line-count": "info", "body-token-count": "info",
-        "body-size-signal": "judgment", "refs-one-hop-deep": "fail",
+        "body-size-signal": "fail", "refs-one-hop-deep": "fail",
         "facts-floor": "fail", "facts-gotcha": "fail", "facts-example": "fail",
         "caution-floor": "fail"}
     assert all(len(c["keywords"]) >= 3 for c in criteria)
@@ -191,7 +195,7 @@ def test_shipped_claude_md_file_declares_the_three_mechanical_criteria():
     assert all(c["enforcement"] == "mechanical" for c in criteria)
     assert {c["id"]: c["severity"] for c in criteria} == {
         "claude-md-import-size": "fail",
-        "claude-md-size-signal": "judgment",
+        "claude-md-size-signal": "fail",
         "claude-md-record-floor": "fail",
     }
     # The import limit is owned by its criterion; the body limits are built in
@@ -640,14 +644,20 @@ def _bare_rows(tmp_path, path):
     return {r["rule"]: r for r in json.loads(proc.stdout)}
 
 
-def test_without_pyyaml_the_rows_are_deferred(tmp_path):
+def test_without_pyyaml_size_description_check_still_fails(tmp_path):
     rows = _bare_rows(tmp_path, _skill(tmp_path))
-    for rid in [*DESC_IDS, "skill-type-valid"]:
+    assert rows["desc-160-char"]["verdict"] == PASS
+    for rid in ["desc-directive-form", "desc-exclusion-clause", "skill-type-valid"]:
         assert rows[rid]["verdict"] == JUDGMENT
         assert "(deferred)" in rows[rid]["row"]
-        assert "160" not in rows[rid]["row"]
     assert rows["skill-type-valid"]["row"] == "skill-type value valid (deferred)"
     assert "skill-type-tag" not in rows
+
+    long_dir = tmp_path / "long"
+    long_dir.mkdir()
+    long = _skill(long_dir, description="Use when " + "x" * 170 + ". Do NOT use for Y.")
+    over = _bare_rows(tmp_path, long)
+    assert over["desc-160-char"]["verdict"] == FAIL
 
 
 def test_without_pyyaml_an_untagged_skill_gets_only_the_deferred_tag_row(tmp_path):
@@ -684,7 +694,7 @@ def test_claude_md_rows_keep_their_labels_notes_and_positions(tmp_path):
         ("claude-md-links-resolve", "relative markdown links resolve", PASS),
         ("claude-md-fences-closed", "code fences closed", PASS),
         ("claude-md-import-size", "@imports <= 50 lines", PASS),
-        ("claude-md-size-signal", "body size signal", PASS),
+        ("claude-md-size-signal", "body size limit", PASS),
     ]
     assert _rows(report)["claude-md-size-signal"]["note"].startswith("lines=")
     floor = report["yaml_contract"][-1]
@@ -777,10 +787,10 @@ def test_tuning_body_max_lines_moves_both_the_skill_and_claude_md_signal(tmp_pat
     (_user_layer(tmp_path) / "config.yaml").write_text(
         "thresholds:\n  body_max_lines: 2\n", encoding="utf-8")
     resolved = sr.resolve(None)
-    assert _rows(audit(skill, resolved))["body-size-signal"]["verdict"] == JUDGMENT
+    assert _rows(audit(skill, resolved))["body-size-signal"]["verdict"] == FAIL
     row = _rows(audit(cm, resolved))["claude-md-size-signal"]
-    assert row["verdict"] == JUDGMENT
-    assert "size-signal judgment" in row["note"]
+    assert row["verdict"] == FAIL
+    assert "FIX the overage" in row["note"]
 
 
 def test_an_evaluator_reads_only_the_thresholds_its_record_names():
@@ -849,13 +859,19 @@ def _bare_claude_rows(tmp_path, path):
     return {r["rule"]: r for r in json.loads(proc.stdout)}
 
 
-def test_without_pyyaml_the_claude_md_criteria_are_deferred_rows(tmp_path):
-    rows = _bare_claude_rows(tmp_path, _claude_md(tmp_path))
-    assert rows["claude-md-import-size"]["verdict"] == JUDGMENT
-    assert rows["claude-md-import-size"]["row"] == "@imports <= import_max_lines lines (deferred)"
-    assert rows["claude-md-size-signal"]["verdict"] == JUDGMENT
-    assert rows["claude-md-size-signal"]["row"] == "body size signal (deferred)"
-    assert "50" not in rows["claude-md-import-size"]["row"]
+def test_without_pyyaml_body_limit_still_fails(tmp_path):
+    small = _claude_md(tmp_path)
+    rows = _bare_claude_rows(tmp_path, small)
+    assert rows["claude-md-import-size"]["verdict"] == PASS
+    assert rows["claude-md-size-signal"]["verdict"] == PASS
+    assert rows["claude-md-size-signal"]["row"] == "body size limit"
+    large = _bare_claude_rows(tmp_path, _claude_md(tmp_path, lines=501))
+    assert large["claude-md-size-signal"]["verdict"] == FAIL
+    assert "FIX the overage" in large["claude-md-size-signal"]["note"]
+    (small.parent / "imp.md").write_text("line\n" * 51, encoding="utf-8")
+    over_import = _bare_claude_rows(tmp_path, small)
+    assert over_import["claude-md-import-size"]["verdict"] == FAIL
+    assert "51 lines" in over_import["claude-md-import-size"]["note"]
     # The block cannot be parsed without pyyaml, so the floor has no row to defer.
     assert "claude-md-record-floor" not in rows
     assert rows["claude-md-links-resolve"]["verdict"] == PASS
@@ -920,7 +936,7 @@ def test_body_rows_keep_their_labels_notes_and_positions(tmp_path):
         "row": "SKILL.md token count (approx)", "verdict": PASS, "note": str(tokens),
         "rule": "body-token-count"}
     assert body["body-size-signal"] == {
-        "row": "progressive disclosure (conditional)", "verdict": "n/a",
+        "row": "body size limit", "verdict": "n/a",
         "note": f"lines={lines}, tokens~{tokens}", "rule": "body-size-signal"}
     assert body["refs-one-hop-deep"] == {
         "row": "references one-hop-deep (ADP)", "verdict": "n/a",
@@ -974,25 +990,66 @@ def test_refs_one_hop_deep_below_fail_severity_reports_judgment(tmp_path, monkey
     assert row["verdict"] == JUDGMENT
 
 
-def test_body_size_signal_is_na_pass_or_judgment(tmp_path):
-    """n/a within the limits; pass when over them with a references/ directory;
-    judgment-required (never fail) when over them with none."""
+def test_body_size_signal_is_na_or_hard_fail(tmp_path):
+    """n/a within the limits; every overage is a hard failure."""
     small = _rows(audit(_body_skill(tmp_path)))["body-size-signal"]
     assert small["verdict"] == "n/a"
 
     big_refs = tmp_path / "big-refs"
     big_refs.mkdir()
     row = _rows(audit(_body_skill(big_refs, words=2600, references=[])))["body-size-signal"]
-    assert row["verdict"] == PASS
-    assert row["note"].startswith("body large (lines=") and row["note"].endswith("); references/ exists")
+    assert row["verdict"] == FAIL
+    assert "FIX to at most" in row["note"]
+
+
+def test_size_violation_improve_is_advisory(tmp_path):
+    big = tmp_path / "big-improve"
+    big.mkdir()
+    path = _body_skill(big, words=2600)
+    resolved = _tune(tmp_path, "audit:\n  size_violation: improve\n")
+    row = _rows(audit(path, resolved))["body-size-signal"]
+    assert row["verdict"] == "improve"
+    assert "disposition IMPROVE" in row["note"]
 
     big = tmp_path / "big"
     big.mkdir()
     row = _rows(audit(_body_skill(big, words=2600)))["body-size-signal"]
-    assert row["verdict"] == JUDGMENT
-    assert row["row"] == "progressive disclosure (conditional)"
-    assert "and no references/; run the CRP test" in row["note"]
-    assert row["note"].endswith("size is a signal, not a verdict (Dec-11)")
+    assert row["verdict"] == FAIL
+    assert row["row"] == "body size limit"
+    assert "FIX to at most" in row["note"]
+
+
+def test_all_metadata_wrapper_and_import_size_overages_follow_policy(tmp_path):
+    resolved = _tune(tmp_path, "audit:\n  size_violation: improve\n")
+
+    name_dir = tmp_path / "name"
+    name_dir.mkdir()
+    long_name = _skill(name_dir)
+    long_name.write_text(long_name.read_text(encoding="utf-8").replace(
+        "name: subject", "name: " + "n" * 65), encoding="utf-8")
+    assert _all_skill_rows(audit(long_name, resolved))["name-length"]["verdict"] == "improve"
+
+    desc_dir = tmp_path / "description"
+    desc_dir.mkdir()
+    long_description = _skill(desc_dir, description="Use when " + "x" * 170 + ". Do NOT use for Y.")
+    assert _all_skill_rows(audit(long_description, resolved))["desc-160-char"]["verdict"] == "improve"
+
+    wrapper_dir = tmp_path / "wrapper"
+    wrapper_dir.mkdir()
+    wrapper = _skill(wrapper_dir, skill_type="technique-wrapper")
+    wrapper.write_text("---\nname: subject\ndescription: Use when doing X. Do NOT use for Y.\nskill-type: technique-wrapper\n---\n" +
+                       "# Subject\n" + "1. step\n" * 45, encoding="utf-8")
+    assert _all_skill_rows(audit(wrapper, resolved))["wrapper-max-lines"]["verdict"] == "improve"
+
+    md = _claude_md(tmp_path, block=False)
+    (md.parent / "imp.md").write_text("line\n" * 51, encoding="utf-8")
+    assert _all_claude_rows(audit(md, resolved))["claude-md-import-size"]["verdict"] == "improve"
+
+    default = _tune(tmp_path, "")
+    assert _all_skill_rows(audit(long_name, default))["name-length"]["verdict"] == FAIL
+    assert _all_skill_rows(audit(long_description, default))["desc-160-char"]["verdict"] == FAIL
+    assert _all_skill_rows(audit(wrapper, default))["wrapper-max-lines"]["verdict"] == FAIL
+    assert _all_claude_rows(audit(md, default))["claude-md-import-size"]["verdict"] == FAIL
 
 
 def test_tuning_the_body_limits_changes_body_size_signal(tmp_path):
@@ -1001,21 +1058,10 @@ def test_tuning_the_body_limits_changes_body_size_signal(tmp_path):
     path = _body_skill(quiet_dir)
     assert _rows(audit(path))["body-size-signal"]["verdict"] == "n/a"
     resolved = _tune(tmp_path, "thresholds:\n  body_max_lines: 3\n")
-    assert _rows(audit(path, resolved))["body-size-signal"]["verdict"] == JUDGMENT
+    assert _rows(audit(path, resolved))["body-size-signal"]["verdict"] == FAIL
 
     resolved = _tune(tmp_path, "thresholds:\n  body_max_tokens: 5\n")
-    assert _rows(audit(path, resolved))["body-size-signal"]["verdict"] == JUDGMENT
-
-
-def test_body_size_signal_severity_decides_fail_or_judgment(tmp_path, monkeypatch):
-    def harden(cs):
-        for c in cs:
-            if c["id"] == "body-size-signal":
-                c["severity"] = "fail"
-    monkeypatch.setattr(sr, "SHIPPED_STANDARDS_DIR", _write_shipped(tmp_path, harden))
-    other = tmp_path / "s"
-    other.mkdir()
-    assert _rows(audit(_body_skill(other, words=2600)))["body-size-signal"]["verdict"] == FAIL
+    assert _rows(audit(path, resolved))["body-size-signal"]["verdict"] == FAIL
 
 
 def test_count_rows_carry_the_counts_and_always_pass(tmp_path):
@@ -1069,18 +1115,26 @@ def test_authored_id_repeating_a_body_criterion_raises_naming_both(tmp_path):
     assert str(SHIPPED_FILE) in msg and str(layer / "SKILL-standards.md") in msg
 
 
-def test_without_pyyaml_the_body_rows_are_deferred(tmp_path):
+def test_without_pyyaml_body_limit_still_fails(tmp_path):
     rows = _bare_rows(tmp_path, _body_skill(tmp_path))
     labels = {
         "body-line-count": "SKILL.md line count (deferred)",
         "body-token-count": "SKILL.md token count (approx) (deferred)",
-        "body-size-signal": "progressive disclosure (conditional) (deferred)",
+        "body-size-signal": "body size limit",
         "refs-one-hop-deep": "references one-hop-deep (ADP) (deferred)",
     }
     for rid, label in labels.items():
         assert rows[rid]["row"] == label
-        assert rows[rid]["verdict"] == JUDGMENT
-        assert "pyyaml unavailable" in rows[rid]["note"]
+        if rid == "body-size-signal":
+            assert rows[rid]["verdict"] == "n/a"
+        else:
+            assert rows[rid]["verdict"] == JUDGMENT
+            assert "pyyaml unavailable" in rows[rid]["note"]
+    large = tmp_path / "large"
+    large.mkdir()
+    over = _bare_rows(tmp_path, _body_skill(large, words=2600))
+    assert over["body-size-signal"]["verdict"] == FAIL
+    assert "FIX to at most" in over["body-size-signal"]["note"]
     assert "refs-cited-exist" in rows
 
 
