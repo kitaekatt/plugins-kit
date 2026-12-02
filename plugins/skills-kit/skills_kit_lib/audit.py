@@ -123,7 +123,13 @@ THRESHOLDS = _BuiltinThresholds({
     "wrapper_max_lines": 40,
 })
 
-
+_SIZE_CRITERIA = {
+    "desc-160-char": {"desc_max_chars": 160},
+    "body-size-signal": {"body_max_lines": 500, "body_max_tokens": 3000},
+    "wrapper-max-lines": {"wrapper_max_lines": 40},
+    "claude-md-import-size": {"import_max_lines": 50},
+    "claude-md-size-signal": {"body_max_lines": 500, "body_max_tokens": 3000},
+}
 @dataclass
 class CheckResult:
     row: str
@@ -960,6 +966,11 @@ def _criterion_rows(
         if not evaluator.applies(ctx):
             continue
         severity = crit.severity if crit.severity is not None else evaluator.bare_severity
+        # The named size checks have stable shipped defaults. Keep evaluating
+        # them when standards YAML cannot be read; other criteria still defer.
+        is_size = crit.id in _SIZE_CRITERIA
+        if severity is None and is_size:
+            severity = "fail"
         if severity is None:
             rows.append((evaluator.section, CheckResult(
                 evaluator.deferred_row,
@@ -970,7 +981,8 @@ def _criterion_rows(
                 rule=crit.id,
             )))
             continue
-        label, passed, note = evaluator.evaluate(ctx, evaluator.threshold_view(th))
+        threshold_view = evaluator.threshold_view({**_SIZE_CRITERIA.get(crit.id, {}), **th})
+        label, passed, note = evaluator.evaluate(ctx, threshold_view)
         if passed is None:
             verdict = NA
         elif isinstance(passed, str):
@@ -979,7 +991,7 @@ def _criterion_rows(
             verdict = JUDGMENT
         elif passed:
             verdict = PASS
-        elif crit.id in {"body-size-signal", "claude-md-size-signal"} and size_violation == "improve":
+        elif is_size and size_violation == "improve":
             verdict = IMPROVE
             note = f"{note} (advisory; disposition IMPROVE)"
         elif severity == "fail":
@@ -1027,6 +1039,9 @@ def check_universal(
             PASS if len(name) <= th["name_max_chars"] else FAIL,
             f"len={len(name)}",
             rule="name-length",
+        ) if len(name) <= th["name_max_chars"] or size_violation != "improve" else CheckResult(
+            f"name <= {th['name_max_chars']} chars", IMPROVE,
+            f"len={len(name)} (advisory; disposition IMPROVE)", rule="name-length",
         ))
         out.append(CheckResult(
             "name charset (lowercase/digits/hyphens)",

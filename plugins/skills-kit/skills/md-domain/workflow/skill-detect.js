@@ -150,6 +150,13 @@ if (!Array.isArray(input.disabledCriteria) || !input.disabledCriteria.every((d) 
   throw new Error(`md-domain detect lane requires args.disabledCriteria = string[] (an empty array when nothing is disabled), got ${JSON.stringify(input.disabledCriteria) ?? 'nothing'}. Pass "disabled" from scripts/resolve_standards.py; an absent list is never read as "nothing disabled".`)
 }
 
+// sizeViolation comes from the resolved audit.size_violation setting. The
+// shipped default is `fail`; retain that default for direct lane callers.
+const sizeViolation = input.sizeViolation === undefined ? 'fail' : input.sizeViolation
+if (sizeViolation !== 'fail' && sizeViolation !== 'improve') {
+  throw new Error(`md-domain detect lane requires args.sizeViolation = fail | improve, got ${JSON.stringify(sizeViolation)}.`)
+}
+
 // lane-route: begin (shared chunk; the generator rewrites this region)
 // laneModels is REQUIRED: this lane family's resolved route from
 // scripts/resolve_standards.py (lane_models.<family>), threaded by the caller.
@@ -473,6 +480,9 @@ function lanePrompt(f) {
   const disabledClause = disabledCriteria.length > 0
     ? `DISABLED CRITERIA. The run configuration switched these optional criterion/rule ids OFF: ${disabledCriteria.map((d) => `"${d}"`).join(', ')}. SUPPRESS any finding whose criterion id or rule id matches one in that list -- do not emit it and do not count it toward the verdict. That list only ever names OPTIONAL ids; architectural (schema/contract) and integrity (frontmatter, reachability, convention) checks are NEVER in it, so never suppress one of those on account of this list.`
     : `No criteria were disabled for this run; apply every criterion normally.`
+  const sizeViolationClause = sizeViolation === 'improve'
+    ? `SIZE POLICY. Every mechanical size overage (name, description, body, technique-wrapper, or imported target) is advisory: emit severity INFO and disposition IMPROVE; do not instruct FAIL or FIX. This is the configured audit.size_violation: improve exception.`
+    : `SIZE POLICY. Every mechanical size overage (name, description, body, technique-wrapper, or imported target) is FAIL and disposition FIX. Remediate to 0.8X or less; CRP guides placement but cannot waive the finding.`
 
   const readStep = isRef
     ? `Read the target reference document. Note the OWNING skill (the \`skills/<name>/\` directory it sits under) and read that skill's SKILL.md too -- you need its index entry for this file and its section headings to judge SR-1 and the back-reference check. Count lines (report as \`lines\`) and estimate tokens, ~chars/4 (report as \`approx_tokens\`). Report \`skill_name\` = the owning skill's name and \`skill_type\` = "(skill reference)".`
@@ -520,6 +530,7 @@ Steps:
 3.5. ${ancestorConventionsClause}
 3.6. ${standardsClause}
 3.7. ${disabledClause}
+3.8. ${sizeViolationClause}
 4. ${hygieneStep}
 5. ${wrongTypeStep}
 6. DISPOSITION CLASSIFIER. Assign EVERY non-PASS finding a taxonomy id (A-N for a SKILL.md subject, O-R plus H/M/N/K for a skill-reference subject; M_ancestor_convention_violation is the H-11 ancestor-convention finding from step 3.5, group Hygiene; N_user_standard_violation is the user-authored-standards finding from step 3.6, group Hygiene, disposition driven by the criterion's declared severity -- fail -> SERIOUS, info -> IMPROVE, judgment -> JUDGMENT) and one of four dispositions -- FIX / SERIOUS / IMPROVE / SILENT (K -> SPECIAL). The taxonomy default bucket is a starting point only; decide instance-level against these predicates.
@@ -538,7 +549,7 @@ Steps:
    1. Your own verified code-reading DISCHARGES any "confirm with author" hedge -- if the lane verified the actual behavior from code, the correction is FIX; do not leak it back into discussion.
    2. A generator-owned path absent from the checkout (materializes on doc-gen, like Generated/) is NOT a broken link. Adding the annotation "auto-generated (present after doc-gen)" is FIX; repointing or deleting stays IMPROVE.
    3. When a duplicate is both auto-dedupable and part of a larger opt-in relocation: FIX the dedup now (collapse to summary + reference); the relocation stays a separate IMPROVE. Dedup never waits on structure.
-   4. Body-size overage is FAIL by default; resolved size_violation: improve makes it advisory with disposition IMPROVE. For FAIL, remediate to 0.8X or less; CRP guides placement but cannot waive the finding.
+   4. Apply SIZE POLICY above to every mechanical size criterion, including name and description limits, wrapper length, imported targets, and body limits. The mechanical validator's reported overage follows that same setting.
    5. A validator detection artifact is SILENT only when placating the validator needs no real doc change. If the same edit is ALSO a genuine project-convention fix (e.g. backslash paths -> forward slashes), it is FIX.
 
    Declined-opportunity ledger: if the SKILL.md frontmatter carries an \`md-audit-declined:\` list (suffixed taxonomy ids or short finding keys), do NOT re-raise an IMPROVE finding the user already declined for that file -- honor it exactly like references-audit honors \`references-audit-allow-stale\`. A new or materially different finding still fires.

@@ -70,13 +70,13 @@ technique_skill:
           targets:
             - target: "Root `~/.claude/CLAUDE.md`"
               when_appropriate: Universally needed for navigation or avoiding common mistakes
-              size_guideline: "size thresholds: see md-domain references/standards/claude-md-standards (hygiene thresholds; signals, not verdicts)"
+              size_guideline: "size thresholds: see md-domain references/standards/claude-md-standards (hard failures by default; audit.size_violation: improve makes overages advisory)"
             - target: "Directory `CLAUDE.md`"
               when_appropriate: Specific to files in that directory/subdirectory
-              size_guideline: "size thresholds: see md-domain references/standards/claude-md-standards (hygiene thresholds; signals, not verdicts)"
+              size_guideline: "size thresholds: see md-domain references/standards/claude-md-standards (hard failures by default; audit.size_violation: improve makes overages advisory)"
             - target: "Skill `SKILL.md`"
               when_appropriate: Within an existing skill's domain
-              size_guideline: "size thresholds: see md-domain references/standards/skill-standards (hygiene thresholds; signals, not verdicts)"
+              size_guideline: "size thresholds: see md-domain references/standards/skill-standards (hard failures by default; audit.size_violation: improve makes overages advisory)"
             - target: Skill reference doc
               when_appropriate: Sub-domain detail not always needed
               size_guideline: No hard limit; loaded conditionally

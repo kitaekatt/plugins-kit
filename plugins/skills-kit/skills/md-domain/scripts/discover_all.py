@@ -415,6 +415,8 @@ def build(
     def common(lane: str, files: list[dict]) -> dict:
         args: dict = {"files": files}
         if lane != LANE_REFERENCES:
+            args["sizeViolation"] = config["audit"]["size_violation"]
+        if lane != LANE_REFERENCES:
             args["disabledCriteria"] = list(config["disabled"])
             args["review"] = False
         args["laneModels"] = _lane_models(config, lane)

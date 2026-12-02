@@ -123,6 +123,10 @@ def _all_claude_rows(report):
     return {r["rule"]: r for r in [*report["universal"], *report["yaml_contract"]]}
 
 
+def _all_skill_rows(report):
+    return {r["rule"]: r for r in [*report["universal"], *report["yaml_contract"], *report["type_specific"]]}
+
+
 CLAUDE_BLOCK = (
     "```yaml\nclaude_md:\n  _schema_version: \"1\"\n"
     "  scope:\n    directory: x\n    covers: [a]\n    excludes: [b]\n"
@@ -640,14 +644,20 @@ def _bare_rows(tmp_path, path):
     return {r["rule"]: r for r in json.loads(proc.stdout)}
 
 
-def test_without_pyyaml_the_rows_are_deferred(tmp_path):
+def test_without_pyyaml_size_description_check_still_fails(tmp_path):
     rows = _bare_rows(tmp_path, _skill(tmp_path))
-    for rid in [*DESC_IDS, "skill-type-valid"]:
+    assert rows["desc-160-char"]["verdict"] == PASS
+    for rid in ["desc-directive-form", "desc-exclusion-clause", "skill-type-valid"]:
         assert rows[rid]["verdict"] == JUDGMENT
         assert "(deferred)" in rows[rid]["row"]
-        assert "160" not in rows[rid]["row"]
     assert rows["skill-type-valid"]["row"] == "skill-type value valid (deferred)"
     assert "skill-type-tag" not in rows
+
+    long_dir = tmp_path / "long"
+    long_dir.mkdir()
+    long = _skill(long_dir, description="Use when " + "x" * 170 + ". Do NOT use for Y.")
+    over = _bare_rows(tmp_path, long)
+    assert over["desc-160-char"]["verdict"] == FAIL
 
 
 def test_without_pyyaml_an_untagged_skill_gets_only_the_deferred_tag_row(tmp_path):
@@ -850,15 +860,18 @@ def _bare_claude_rows(tmp_path, path):
 
 
 def test_without_pyyaml_body_limit_still_fails(tmp_path):
-    rows = _bare_claude_rows(tmp_path, _claude_md(tmp_path))
-    assert rows["claude-md-import-size"]["verdict"] == JUDGMENT
-    assert rows["claude-md-import-size"]["row"] == "@imports <= import_max_lines lines (deferred)"
+    small = _claude_md(tmp_path)
+    rows = _bare_claude_rows(tmp_path, small)
+    assert rows["claude-md-import-size"]["verdict"] == PASS
     assert rows["claude-md-size-signal"]["verdict"] == PASS
     assert rows["claude-md-size-signal"]["row"] == "body size limit"
     large = _bare_claude_rows(tmp_path, _claude_md(tmp_path, lines=501))
     assert large["claude-md-size-signal"]["verdict"] == FAIL
     assert "FIX the overage" in large["claude-md-size-signal"]["note"]
-    assert "50" not in rows["claude-md-import-size"]["row"]
+    (small.parent / "imp.md").write_text("line\n" * 51, encoding="utf-8")
+    over_import = _bare_claude_rows(tmp_path, small)
+    assert over_import["claude-md-import-size"]["verdict"] == FAIL
+    assert "51 lines" in over_import["claude-md-import-size"]["note"]
     # The block cannot be parsed without pyyaml, so the floor has no row to defer.
     assert "claude-md-record-floor" not in rows
     assert rows["claude-md-links-resolve"]["verdict"] == PASS
@@ -1004,6 +1017,39 @@ def test_size_violation_improve_is_advisory(tmp_path):
     assert row["verdict"] == FAIL
     assert row["row"] == "body size limit"
     assert "FIX to at most" in row["note"]
+
+
+def test_all_metadata_wrapper_and_import_size_overages_follow_policy(tmp_path):
+    resolved = _tune(tmp_path, "audit:\n  size_violation: improve\n")
+
+    name_dir = tmp_path / "name"
+    name_dir.mkdir()
+    long_name = _skill(name_dir)
+    long_name.write_text(long_name.read_text(encoding="utf-8").replace(
+        "name: subject", "name: " + "n" * 65), encoding="utf-8")
+    assert _all_skill_rows(audit(long_name, resolved))["name-length"]["verdict"] == "improve"
+
+    desc_dir = tmp_path / "description"
+    desc_dir.mkdir()
+    long_description = _skill(desc_dir, description="Use when " + "x" * 170 + ". Do NOT use for Y.")
+    assert _all_skill_rows(audit(long_description, resolved))["desc-160-char"]["verdict"] == "improve"
+
+    wrapper_dir = tmp_path / "wrapper"
+    wrapper_dir.mkdir()
+    wrapper = _skill(wrapper_dir, skill_type="technique-wrapper")
+    wrapper.write_text("---\nname: subject\ndescription: Use when doing X. Do NOT use for Y.\nskill-type: technique-wrapper\n---\n" +
+                       "# Subject\n" + "1. step\n" * 45, encoding="utf-8")
+    assert _all_skill_rows(audit(wrapper, resolved))["wrapper-max-lines"]["verdict"] == "improve"
+
+    md = _claude_md(tmp_path, block=False)
+    (md.parent / "imp.md").write_text("line\n" * 51, encoding="utf-8")
+    assert _all_claude_rows(audit(md, resolved))["claude-md-import-size"]["verdict"] == "improve"
+
+    default = _tune(tmp_path, "")
+    assert _all_skill_rows(audit(long_name, default))["name-length"]["verdict"] == FAIL
+    assert _all_skill_rows(audit(long_description, default))["desc-160-char"]["verdict"] == FAIL
+    assert _all_skill_rows(audit(wrapper, default))["wrapper-max-lines"]["verdict"] == FAIL
+    assert _all_claude_rows(audit(md, default))["claude-md-import-size"]["verdict"] == FAIL
 
 
 def test_tuning_the_body_limits_changes_body_size_signal(tmp_path):

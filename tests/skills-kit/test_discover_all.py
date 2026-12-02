@@ -358,6 +358,7 @@ class TestStandardsAndRunConfig:
         for lane in ("audit_skill", "audit_claude_md", "audit_project_doc"):
             args = result["lanes"][lane]
             assert args["disabledCriteria"] == ["rule-x"]
+            assert args["sizeViolation"] == "improve"
             assert args["laneModels"] == {
                 "run": [{"id": "sonnet", "effort": "low"}],
                 "dropped": [{"id": "luna", "effort": "high", "reason": "not runnable"}],

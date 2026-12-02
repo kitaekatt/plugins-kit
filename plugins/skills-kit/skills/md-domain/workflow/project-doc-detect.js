@@ -143,6 +143,13 @@ if (!Array.isArray(input.disabledCriteria) || !input.disabledCriteria.every((d) 
   throw new Error(`md-domain detect lane requires args.disabledCriteria = string[] (an empty array when nothing is disabled), got ${JSON.stringify(input.disabledCriteria) ?? 'nothing'}. Pass "disabled" from scripts/resolve_standards.py; an absent list is never read as "nothing disabled".`)
 }
 
+// sizeViolation comes from the resolved audit.size_violation setting. The
+// shipped default is `fail`; retain that default for direct lane callers.
+const sizeViolation = input.sizeViolation === undefined ? 'fail' : input.sizeViolation
+if (sizeViolation !== 'fail' && sizeViolation !== 'improve') {
+  throw new Error(`md-domain detect lane requires args.sizeViolation = fail | improve, got ${JSON.stringify(sizeViolation)}.`)
+}
+
 // lane-route: begin (shared chunk; the generator rewrites this region)
 // laneModels is REQUIRED: this lane family's resolved route from
 // scripts/resolve_standards.py (lane_models.<family>), threaded by the caller.
@@ -454,6 +461,9 @@ function lanePrompt(f) {
   const disabledClause = disabledCriteria.length > 0
     ? `DISABLED CRITERIA. The run configuration switched these optional criterion/rule ids OFF: ${disabledCriteria.map((d) => `"${d}"`).join(', ')}. SUPPRESS any finding whose criterion id or rule id matches one in that list -- do not emit it and do not count it toward the verdict. That list only ever names OPTIONAL ids; architectural (schema/contract) and integrity (frontmatter, reachability, convention) checks are NEVER in it, so never suppress one of those on account of this list.`
     : `No criteria were disabled for this run; apply every criterion normally.`
+  const sizeViolationClause = sizeViolation === 'improve'
+    ? `SIZE POLICY. A PD-7 size overage is advisory: emit severity INFO and disposition IMPROVE; do not instruct FAIL or FIX. This is the configured audit.size_violation: improve exception.`
+    : `SIZE POLICY. A PD-7 size overage is FAIL and disposition FIX. Remediate to 0.8X or less; CRP guides placement but cannot waive the finding.`
 
   return `You are ONE lane of a project-document audit. Audit exactly one file and return structured findings. This is DETECTION ONLY — do not modify any file.
 
@@ -485,6 +495,7 @@ Steps:
 9c. ${ancestorConventionsClause}
 9d. ${standardsClause}
 9e. ${disabledClause}
+9f. ${sizeViolationClause}
 10. DISPOSITION CLASSIFIER. Assign EVERY non-PASS finding a taxonomy id (A-T plus N_user_standard_violation; S_ancestor_convention_violation is the PD-11 ancestor-convention finding from step 9c, group Hygiene; T_dated_record_missing_provenance is the PD-12 incomplete-record-marker finding from step 2a, group Hygiene; N_user_standard_violation is the user-authored-standards finding from step 9d, group Hygiene, disposition driven by the criterion's declared severity -- fail -> SERIOUS, info -> IMPROVE, judgment -> JUDGMENT) and one of four dispositions -- FIX / SERIOUS / IMPROVE / SILENT (K -> SPECIAL). The taxonomy default bucket is a starting point only; decide instance-level against these predicates.
 
    Classifier prod (read this FIRST -- it overrides your default caution): You are biased toward conservatism; the user's time and attention are the scarce resources; source control and CL review are the safety net. If the edit very likely improves the doc, apply it.
@@ -501,7 +512,7 @@ Steps:
    1. Your own verified code-reading DISCHARGES any "confirm with author" hedge -- if the lane verified the actual behavior from code, the correction is FIX; do not leak it back into discussion.
    2. A generator-owned path absent from the checkout (e.g. Docs/ConfigFormat/*, anything that materializes on doc-gen like Generated/) is NOT a broken link. Adding the annotation "auto-generated (present after doc-gen)" is FIX (additive, loses nothing, prevents future false flags); repointing or deleting such a reference stays IMPROVE.
    3. This audit's only cross-file dedup is I_duplicates_skill (a doc restating a skill's content). Its remediation carries a loss-free precondition -- fold the doc's unique deltas into the skill BEFORE collapsing the doc to a pointer -- which is a judgment no auto-apply pass can satisfy, so I stays IMPROVE (opt-in), never FIX. Do not re-classify it FIX on the general "dedup never waits on structure" reasoning; that razor applies only where dedup carries no such precondition.
-   4. PD-7 size overage is FAIL by default; resolved size_violation: improve makes it advisory with disposition IMPROVE. For FAIL, remediate to 0.8X or less; CRP only guides safe placement and never waives the size finding.
+   4. Apply SIZE POLICY above to the PD-7 size finding. Never instruct FAIL or FIX when the configured policy is improve.
    5. A validator detection artifact is SILENT only when placating the validator needs no real doc change. If the same edit is ALSO a genuine project-convention fix (e.g. backslash paths -> forward slashes), it is FIX.
 
    Declined-opportunity ledger: if the doc's frontmatter carries an \`md-audit-declined:\` list (suffixed taxonomy ids or short finding keys), do NOT re-raise an IMPROVE finding the user already declined for that file -- honor it exactly like references-audit honors \`references-audit-allow-stale\`. A new or materially different finding still fires.

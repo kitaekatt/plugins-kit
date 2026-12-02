@@ -844,9 +844,12 @@ disposition from fixed predicates.
   pass invalidates the idempotency contract and lets the agent silently
   mutate the subject. Detection and remediation are separate phases; the
   re-run is the verification step.
-- **Hygiene-as-verdict.** Treating a threshold breach as a FAIL. The
-  threshold is a CRP-evaluation signal. Splitting a SKILL.md whose sections
-  all serve one reading task is a tool-call doubling.
+- **Hygiene-as-verdict.** Treating a threshold breach as FAIL when
+  `audit.size_violation: improve` is configured. Size thresholds are hard
+  failures by default; the configurable `improve` setting makes them advisory.
+  CRP may guide placement under either setting, but it cannot waive a failure.
+  Splitting a SKILL.md whose sections all serve one reading task is a tool-call
+  doubling.
 - **Re-implementing the mechanical validator.** `audit.py` is canonical for
   the mechanical rows; the lane consumes its JSON and adds the cohesion
   judgment on top.
