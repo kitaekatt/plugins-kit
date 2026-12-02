@@ -252,6 +252,10 @@ technique_skill:
             Each brief names the goal, paths and exclusive file ownership, constraints,
             premises and dependency checks, named verification, authorized side effects,
             and return shape.
+            A Codex unit does not commit by default: dispatch it with `--no-commit` and say
+            "do not commit; the orchestrator commits" in the brief. Only a repository that
+            lists its `.git` paths as writable roots (Afterplay's `codex-sandbox-roots`)
+            may let a unit commit.
             The return shape must require disclosure of any critical
             infrastructure the unit created, moved, retired, or changed -- generated
             artifacts and their generators, build/commit-time gates, load-bearing paths other

@@ -77,7 +77,7 @@ def preflight_calls(monkeypatch):
     """Stub the sandbox preflight: it finds no blocked root and records the argv it checked."""
     calls: list[list[str]] = []
 
-    def fake(run_argv, env):
+    def fake(run_argv, env, *, no_commit=False):
         calls.append(list(run_argv))
         return []
 
@@ -206,6 +206,23 @@ def test_cache_key_changes_with_cwd_and_add_dirs(tmp_path, monkeypatch):
     assert dispatch.main(different_cwd) == 0
     assert dispatch.main(_run_args(tmp_path, brief, cache, "--add-dir", str(other_cwd))) == 0
     assert calls == 3
+
+
+def test_no_commit_changes_cache_key(tmp_path, monkeypatch):
+    brief = _brief(tmp_path)
+    cache = tmp_path / "cache"
+    calls = 0
+
+    def fake_run(argv, **kwargs):
+        nonlocal calls
+        calls += 1
+        Path(argv[argv.index("-o") + 1]).write_text("result\n", encoding="utf-8")
+        return dispatch.subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(dispatch.subprocess, "run", fake_run)
+    assert dispatch.main(_run_args(tmp_path, brief, cache)) == 0
+    assert dispatch.main(_run_args(tmp_path, brief, cache, "--no-commit")) == 0
+    assert calls == 2
 
 
 def test_no_cache_forces_a_new_run(tmp_path, monkeypatch, capsys):
@@ -648,7 +665,7 @@ def test_a_blocked_root_stops_the_dispatch_before_codex_launches(tmp_path, monke
     monkeypatch.setattr(
         dispatch,
         "_preflight",
-        lambda run_argv, env: [dispatch.Blocked(git_dir, "git dir", "PermissionError: Operation not permitted")],
+        lambda run_argv, env, *, no_commit=False: [dispatch.Blocked(git_dir, "git dir", "PermissionError: Operation not permitted")],
     )
     cache = tmp_path / "cache"
     code = dispatch.main(_run_args(tmp_path, _brief(tmp_path), cache))
@@ -659,6 +676,54 @@ def test_a_blocked_root_stops_the_dispatch_before_codex_launches(tmp_path, monke
     assert "codex-sandbox-roots" in captured.err
     assert "never a per-call flag" in captured.err
     assert not any(path.is_dir() for path in cache.iterdir())
+
+
+def test_no_commit_skips_blocked_git_dir_but_still_checks_workspace_and_add_dirs(
+    tmp_path, monkeypatch, capsys
+):
+    launches = _launch_recorder(monkeypatch)
+    git_dir = tmp_path / ".git"
+    monkeypatch.setattr(
+        dispatch,
+        "_preflight",
+        lambda run_argv, env, *, no_commit=False: (
+            [] if no_commit else [dispatch.Blocked(git_dir, "git dir (a commit writes here)", "PermissionError")]
+        ),
+    )
+    brief = _brief(tmp_path)
+    cache = tmp_path / "cache"
+
+    assert dispatch.main(_run_args(tmp_path, brief, cache)) == dispatch.EXIT_PREFLIGHT
+    refused = capsys.readouterr()
+    assert launches == []
+    assert str(git_dir) in refused.err
+
+    assert dispatch.main(_run_args(tmp_path, brief, cache, "--no-commit")) == 0
+    capsys.readouterr()
+    assert len(launches) == 1
+
+
+def test_real_preflight_no_commit_omits_git_dirs_but_probes_other_roots(tmp_path, monkeypatch):
+    root = tmp_path / "repo"
+    add_dir = tmp_path / "extra"
+    root.mkdir()
+    add_dir.mkdir()
+    git_dir = root / ".git"
+    monkeypatch.setattr(dispatch, "_git_dirs", lambda _root, _env: [(git_dir, "git dir")])
+    probes = []
+
+    def probe(prefix, sandbox, configs, cwd, targets, env):
+        probes.append((cwd, [path for path, _role in targets]))
+        if any(path == git_dir for path, _role in targets):
+            return [dispatch.Blocked(git_dir, "git dir", "PermissionError")]
+        return []
+
+    monkeypatch.setattr(dispatch, "_probe", probe)
+    argv = _exec_argv(root, "workspace-write", [add_dir])
+    assert _REAL_PREFLIGHT(argv, {}, no_commit=False)
+    probes.clear()
+    assert _REAL_PREFLIGHT(argv, {}, no_commit=True) == []
+    assert probes == [(root, [root]), (add_dir, [add_dir])]
 
 
 _REAL_CODEX = shutil.which("codex") is not None and sys.platform in ("darwin", "linux")

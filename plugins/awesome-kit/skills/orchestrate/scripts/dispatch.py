@@ -114,6 +114,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--cache-dir", type=Path)
     parser.add_argument("--ttl-days", type=float, default=7)
     parser.add_argument("--no-cache", action="store_true", help="force a new Codex run")
+    parser.add_argument(
+        "--no-commit", action="store_true",
+        help="do not require writable git directories (the orchestrator commits)",
+    )
     parser.add_argument("--print-only", action="store_true", help="show the run without launching Codex")
     return parser
 
@@ -185,11 +189,13 @@ def _cache_key(
     cwd: Path,
     add_dirs: Sequence[Path],
     brief: bytes,
+    no_commit: bool = False,
 ) -> str:
     components = [
         model.encode("utf-8"),
         effort.encode("utf-8"),
         sandbox.encode("utf-8"),
+        str(no_commit).encode("ascii"),
         str(cwd).encode("utf-8"),
         *[str(path).encode("utf-8") for path in sorted(add_dirs)],
         brief,
@@ -386,16 +392,20 @@ def _probe(
     return [Blocked(path, role, results[str(path)]) for path, role in targets if results[str(path)]]
 
 
-def _preflight(run_argv: Sequence[str], env: dict[str, str]) -> list[Blocked]:
+def _preflight(
+    run_argv: Sequence[str], env: dict[str, str], *, no_commit: bool = False
+) -> list[Blocked]:
     """Probe every root the unit needs in the sandbox `run_argv` would launch.
 
     The roots: the -C root, each --add-dir, and, when the -C root is in a git
     work tree, the git dir and common dir (a linked worktree keeps both in the
     main checkout's .git, which codex keeps read-only unless it is a writable
-    root). Returns the roots the probe could not write; [] means launch.
+    root). `no_commit` omits only the git-dir checks. Returns roots the probe
+    could not write; [] means launch.
     """
     prefix, sandbox, root, add_dirs, configs = _parse_exec_argv(run_argv)
-    blocked = _probe(prefix, sandbox, configs, root, [(root, "-C root"), *_git_dirs(root, env)], env)
+    git_targets = [] if no_commit else _git_dirs(root, env)
+    blocked = _probe(prefix, sandbox, configs, root, [(root, "-C root"), *git_targets], env)
     for directory in add_dirs:
         blocked += _probe(prefix, sandbox, configs, directory, [(directory, "--add-dir")], env)
     return blocked
@@ -533,7 +543,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     cache_dir, cache_source = _cache_location(cwd, args.cache_dir)
     _ensure_cache(cache_dir)
-    key = _cache_key(model, effort, args.sandbox, cwd, add_dirs, brief)
+    key = _cache_key(model, effort, args.sandbox, cwd, add_dirs, brief, args.no_commit)
     swept, skipped = _sweep(cache_dir, args.ttl_days)
     if not args.no_cache:
         hit = _cache_hit(cache_dir, key, cwd, add_dirs)
@@ -565,7 +575,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     # (bootstrap's BOOTSTRAP_NO_PASS gate, session-bootstrap.sh).
     env = {**os.environ, "BOOTSTRAP_NO_PASS": "1"}
     try:
-        blocked = _preflight(run_argv, env)
+        blocked = _preflight(run_argv, env, no_commit=args.no_commit)
     except PreflightError as exc:
         print(f"codex preflight could not run, so no codex unit was launched:\n{exc}", file=sys.stderr)
         return EXIT_PREFLIGHT
@@ -585,6 +595,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "model": model,
         "effort": effort,
         "sandbox": args.sandbox,
+        "no_commit": args.no_commit,
         "cwd": str(cwd),
         "add_dirs": [str(path) for path in add_dirs],
         "brief_sha256": hashlib.sha256(brief).hexdigest(),
