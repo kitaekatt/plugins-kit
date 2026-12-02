@@ -505,7 +505,9 @@ function lanePrompt(f) {
 
   const hygieneStep = isRef
     ? `Hygiene thresholds do NOT apply to a reference document (taxonomy J is out of scope for this subject) -- L3 content is where the long-form material is supposed to live. Emit no size finding.`
-    : `Hygiene: body over 500 lines OR ~3000 tokens -> one FAIL finding, group Hygiene, taxonomy J, disposition FIX. Cut to at most 0.8X for every breached threshold. This failure is independent of references/ and cannot be downgraded by CRP, an absent extraction candidate, or a declined IMPROVE.`
+    : sizeViolation === 'improve'
+      ? `Hygiene: body over 500 lines OR ~3000 tokens -> one advisory finding, group Hygiene, taxonomy J, severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction; CRP can guide placement.`
+      : `Hygiene: body over 500 lines OR ~3000 tokens -> one FAIL finding, group Hygiene, taxonomy J, disposition FIX. Cut to at most 0.8X for every breached threshold. This failure is independent of references/ and cannot be downgraded by CRP, an absent extraction candidate, or a declined IMPROVE.`
 
   const wrongTypeStep = isRef
     ? `Wrong-type signal does NOT apply to a reference document (it declares no type). Emit no taxonomy C finding.`

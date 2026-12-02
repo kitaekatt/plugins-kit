@@ -149,6 +149,15 @@ def test_detect_size_policy_reaches_lane_args_and_changes_prompt(tmp_path, lane)
     assert fail_args["sizeViolation"] == "fail"
     assert "SIZE POLICY" in improve_prompt and "advisory" in improve_prompt
     assert "SIZE POLICY" in fail_prompt and "FAIL" in fail_prompt
+    if lane == "skill":
+        assert "body over 500 lines OR ~3000 tokens -> one advisory finding" in improve_prompt
+        assert "body over 500 lines OR ~3000 tokens -> one FAIL finding" in fail_prompt
+    elif lane == "claude-md":
+        assert "Overages are advisory (severity INFO, disposition IMPROVE)" in improve_prompt
+        assert "Exceeding ANY applicable limit is FAIL" in fail_prompt
+    else:
+        assert "Over 500 lines OR ~3000 tokens is advisory" in improve_prompt
+        assert "Over 500 lines OR ~3000 tokens is a hard FAIL" in fail_prompt
     assert fail_prompt != improve_prompt
 
 

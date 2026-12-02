@@ -421,9 +421,13 @@ function lanePrompt(f) {
 
   const hasSize = typeof f.lines === 'number' || typeof f.approx_tokens === 'number'
   const sizeClause = !hasSize
-    ? `Size was not precomputed. Count effective body lines and approximate tokens in step 1. Over 500 lines OR ~3000 tokens is a hard FAIL (PD-7, taxonomy J_size_signal, group Hygiene), disposition FIX, regardless of CRP. Set the target to 0.8X or less.`
+    ? sizeViolation === 'improve'
+      ? `Size was not precomputed. Count effective body lines and approximate tokens in step 1. Over 500 lines OR ~3000 tokens is advisory (PD-7, taxonomy J_size_signal, group Hygiene), severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction.`
+      : `Size was not precomputed. Count effective body lines and approximate tokens in step 1. Over 500 lines OR ~3000 tokens is a hard FAIL (PD-7, taxonomy J_size_signal, group Hygiene), disposition FIX, regardless of CRP. Set the target to 0.8X or less.`
     : (f.lines > 500 || f.approx_tokens > 3000)
-      ? `Size is OVER the hard limit: ${f.lines} effective lines / ~${f.approx_tokens} tokens. Emit PD-7 as FAIL (taxonomy J_size_signal, group Hygiene), disposition FIX; target at most 0.8X for each breached threshold. CRP cannot waive this failure.`
+      ? sizeViolation === 'improve'
+        ? `Size is OVER the limit: ${f.lines} effective lines / ~${f.approx_tokens} tokens. Emit PD-7 as advisory (taxonomy J_size_signal, group Hygiene), severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction.`
+        : `Size is OVER the hard limit: ${f.lines} effective lines / ~${f.approx_tokens} tokens. Emit PD-7 as FAIL (taxonomy J_size_signal, group Hygiene), disposition FIX; target at most 0.8X for each breached threshold. CRP cannot waive this failure.`
       : `Size (${f.lines} lines / ~${f.approx_tokens} tokens) is within the PD-7 limit. Do not emit a size finding.`
 
   const reviewClause = !review
