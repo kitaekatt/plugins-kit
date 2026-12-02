@@ -23,9 +23,8 @@ before or after its name. For example, a take is:
 "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${GIT_KIT_ROOT:?requires git-kit provisioning}/scripts/worktrees.py" take --agent <unique-id> --session <session-id> [--task <task-id>]
 ```
 
-The `--agent` value is a claim ID. It must be unique among live claims,
-because it is also the worktree folder name (`<root>/<repo>/<agent-id>`). Use
-the task name or another unique ID, not the agent type, such as `claude`.
+The `--agent` value is a claim ID. It must be unique among live claims. Use
+the task name or another unique ID. Use the returned `path` to locate the checkout.
 When a live claim holds the ID, take and adopt refuse. The error names that
 holder's session, worktree path, and claim. Choose a different, unique ID.
 
@@ -33,14 +32,14 @@ holder's session, worktree path, and claim. Choose a different, unique ID.
 |---|---|
 | `configure --propose` | Show defaults and a project-fit proposal without changing settings. |
 | `configure --apply approved.json` | Validate and write the approved repository settings. |
-| `take --agent <unique-id> --session <session-id> [--task <task-id>]` | Claim a prepared spare and run project `after_take` commands. |
+| `take --agent <unique-id> --session <session-id> [--task <task-id>] [--wait <seconds>]` | Claim a prepared spare and run project `after_take` commands. |
 | `adopt --id w-... --agent <unique-id> --session <session-id>` | Claim a parked worktree and complete setup while preserving its branch and files. |
 | `parked [--session s1 | --task task-id]` | Show all parked entries, or entries for one session or task. |
 | `check-task-close --task task-id --json` | Return `{allowed, parked:[...]}` for a task-close check. |
 | `discard --id w-... --propose` | Identify the target and the work that discard will remove. |
 | `discard --id w-... --apply approved.json` | Apply targeted user direction for an unchanged proposal. |
 | `release --claim c-...` | Release the exact claim after full delivery and successful safety checks. |
-| `release --agent <id>` | The same, found by the take `--agent` value (the worktree folder name). |
+| `release --agent <id>` | The same, found by the take `--agent` value. |
 | `status [--json]` | Show records, current Git observations, process blockers, disk, and maintenance. |
 | `migrate --inventory [--clone /path/to/clone ...]` | Journal legacy candidates and clone identities after the Claude-process guard passes. |
 | `migrate --apply [--clone /path/to/clone ...]` | Resume safe removal or preservation, convert records, and request maintenance. |
@@ -166,6 +165,8 @@ Remove inputs that the repository does not use.
 | `root` | Absolute or `~/` path, default `~/.worktrees`. The namespace is `<root>/<repo>`. |
 | `after_take`, `before_release` | Lists of nonempty argument arrays. Default: empty lists. See [Project extensions](#project-extensions). |
 | `pool.size` | Positive integer, default 2. Ready spares and active builds count toward capacity. |
+| `pool.stable_paths` | Boolean, default false. Give newly created spares permanent two-word directories. The claim ID and branch track the task. |
+| `pool.build_workers` | Positive integer, default 1. Prepare up to this many spares at once, capped by pool size. Each spare becomes ready after its own setup passes. Use checkout-local setup or a tool that locks the shared resource it changes. |
 | `pool.upstream` | Optional remote-tracking branch, such as `origin/dev` or `upstream/develop`. The remote must exist, the name must have the form `<remote>/<branch>`, and `..` is invalid. Default: the remote default branch resolved below. |
 | `pool.rebuildable` | Optional list of relative gitignore-style globs for reproducible ignored outputs. Default: empty list. No glob can match tracked files. |
 | `pool.delivery_refs` | List of `remote/branch` entries, default empty; the branch part may be an fnmatch pattern (`origin/*`). A commit outside `pool.upstream` still counts as delivered when one of these refs, as last fetched, reaches it: the project branch a session pushes to before upstream. |
@@ -268,20 +269,22 @@ The setup log has one `copy-on-write <id>:` line and one `setup <id>: cloned|ran
 
 ## Claims
 
-Take reserves a holder under the claim lock before it renames a spare.
-The journal records both paths before the rename.
-The destination is `<root>/<repo>/<agent-id>`.
+Take reserves a holder under the claim lock. In a stable pool the spare stays
+in its original directory. When a pool opts in, existing managed spares and
+claims can keep their paths. New worktrees receive names such as `bluebell-spirit`.
+In the legacy layout take records both paths and moves the spare to `<root>/<repo>/<agent-id>`.
 An agent ID that a live claim holds refuses the take and names that holder.
 The optional task is record metadata.
 
 Take repairs registration, fetches the source upstream, and proves a fast-forward.
 It creates a separate branch and runs project `after_take` commands.
 The READY spare already passed setup before it entered the pool.
-Take repeats every `path_bound` setup step at the claim path.
-It also repeats steps mapped by `rerun_files` when their recorded input blobs differ after the fast-forward.
-Selected steps run in `pool.setup` declaration order.
-A step selected by both rules runs once. Take records the current input blobs after these steps pass.
-Other setup steps stay prepared, even when their settings change.
+Stable worktrees retain their prepared outputs. Git Kit refreshes a step if
+its definition or tracked inputs changed, an output is missing or linked,
+or a previous preparation failed. Setup refuses paths that escape the worktree. Legacy worktrees repeat
+path-bound steps after a move and steps whose mapped inputs changed.
+Selected steps run once in `pool.setup` declaration order. Take records the
+current input blobs after those steps pass.
 Maintenance owns pool preparation, output removal, recycling, and parked rechecks.
 Selected setup steps recreate only their own declared outputs.
 Additional project commands for the claim belong in `after_take`.
@@ -290,9 +293,12 @@ It includes `initialize`, `holder`, `claim`, `freshness`, `branch`, `path_bound`
 The `path_bound` and `rerun` durations sum the selected setup calls in each category.
 A step selected by both rules counts only toward `path_bound`.
 The `maintenance` duration covers the background launch request, and `total` includes project commands and that request.
-An empty pool blocks take with exit 4 and requests maintenance.
-A failed take retains its claim, files, failed step, and log.
-Incomplete claims never become available spares.
+An empty pool requests maintenance. Take waits up to `--wait <seconds>` and
+prints preparation progress and failure logs to standard error. Stable pools
+wait up to 120 seconds by default. Legacy pools and `--wait 0` return
+immediately. If no ready spare becomes available, take exits 4.
+A stable spare that fails preparation stays unavailable and keeps its files,
+failed step, and log. A failure in `after_take` retains the claim for recovery.
 
 Take and adopt use the nearest Claude Code CLI ancestor as the holder.
 Records include its PID, process start identity, executable, and command.

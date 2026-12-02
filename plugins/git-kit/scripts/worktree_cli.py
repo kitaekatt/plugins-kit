@@ -30,7 +30,7 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     commands = parser.add_subparsers(dest="command", required=True)
-    agent_help = "Claim ID, unique among live claims and also the worktree folder name (for example the task name)"
+    agent_help = "Claim ID, unique among live claims (for example the task name)"
     configure = commands.add_parser("configure")
     mode = configure.add_mutually_exclusive_group(required=True)
     mode.add_argument("--propose", action="store_true")
@@ -40,6 +40,8 @@ def main(argv: list[str]) -> int:
     take.add_argument("--session", required=True)
     take.add_argument("--task")
     take.add_argument("--holder-pid", type=int, help="Explicit holder fallback when no Claude session ancestor exists")
+    take.add_argument("--wait", type=int, metavar="SECONDS",
+                      help="Wait for a prepared spare (default: 120 in stable pools, 0 otherwise)")
     adopt = commands.add_parser("adopt")
     adopt.add_argument("--id", required=True)
     adopt.add_argument("--agent", required=True, help=agent_help)
@@ -61,7 +63,7 @@ def main(argv: list[str]) -> int:
     release = commands.add_parser("release")
     named = release.add_mutually_exclusive_group(required=True)
     named.add_argument("--claim")
-    named.add_argument("--agent", help="the take --agent value, which is also the worktree folder name")
+    named.add_argument("--agent", help="the take --agent value")
     status = commands.add_parser("status")
     status.add_argument("--json", action="store_true")
     commands.add_parser("config", help="Read effective lifecycle settings")
@@ -111,7 +113,9 @@ def main(argv: list[str]) -> int:
             raise ValueError("Raw lifecycle mutation is unavailable; configure --propose, then take --agent --session or release --claim; legacy worktrees require migration")
         if args.command == "take":
             result = obj.take(args.agent, args.session, args.task,
-                              process=process_identity(args.holder_pid) if args.holder_pid is not None else None)
+                              process=process_identity(args.holder_pid) if args.holder_pid is not None else None,
+                              wait_seconds=args.wait,
+                              progress=lambda message: print(f"git-kit worktrees: {message}", file=sys.stderr, flush=True))
         elif args.command == "adopt":
             result = obj.adopt(args.id, args.agent, args.session,
                                process=process_identity(args.holder_pid) if args.holder_pid is not None else None)

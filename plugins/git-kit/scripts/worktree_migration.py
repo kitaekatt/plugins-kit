@@ -359,12 +359,13 @@ def evidence(obj: Lifecycle, record: dict[str, Any]) -> dict[str, Any]:
     if problem:
         return {"safe": False, "at": time.time(), "blockers": [problem]}
     try:
-        ref, oid = obj.record_upstream(record)
+        settings = obj.record_upstream(record)
     except ValueError:
         return record["safety"]
-    result = safety.inspect(record, oid, obj.declared_outputs(), obj.settings.config.pool.rebuildable,
-                            delivery=obj.delivery_refs())
-    result["upstream_ref"] = ref
+    config = settings.config.pool
+    result = safety.inspect(record, settings.commit, obj.declared_outputs(config), config.rebuildable,
+                            delivery=obj.delivery_refs(config))
+    result["upstream_ref"] = settings.upstream_ref
     return result
 
 

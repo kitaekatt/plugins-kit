@@ -30,7 +30,7 @@ _BUILD_OWNERS: dict[Path, tuple[Lifecycle, dict[str, Any]]] = {}
 # command runs that version rather than an older copy in the plugin cache.
 TAKE_COMMAND = ('"${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" '
                 '"${GIT_KIT_ROOT:?requires git-kit provisioning}/scripts/worktrees.py" '
-                "take --agent <unique-id> --session <session-id> [--task <task-id>]")
+                "take --agent <unique-id> --session <session-id> [--task <task-id>] [--wait <seconds>]")
 
 
 def enabled(repo: Path) -> bool:
@@ -353,8 +353,8 @@ def decision(payload: dict[str, Any]) -> dict[str, Any]:
         if enabled(repo):
             message = ("This repository enables git-kit's worktree lifecycle in tracked .claude/bootstrap.json. "
                        f"Instead of raw creation, run {TAKE_COMMAND}. "
-                       "The --agent value is a claim ID that must be unique among live claims "
-                       "(for example the task name, not the agent type); it is also the worktree folder name. "
+                       "The --agent value is a claim ID that must be unique among live claims. "
+                       "Use the returned path to find the worktree folder. "
                        "Run the same script with configure --propose to review settings. "
                        "Only lifecycle maintenance creates managed spares.")
             return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
@@ -380,9 +380,10 @@ def maintenance_lock(lifecycle: Lifecycle) -> Iterator[bool]:
             del _BUILD_OWNERS[key]
 
 
-def require_managed_build(lifecycle: Lifecycle, record: dict[str, Any]) -> None:
+def require_managed_build(lifecycle: Lifecycle, record: dict[str, Any], *, stable_paths: bool = False) -> None:
     """Require the running OS lock owner and its exact persisted build reservation."""
     from worktree_config import read_object
+    from worktree_preparation import SPARE_NAMES
     from worktree_pool import _file_lock
     from worktree_safety import process_identity
 
@@ -398,10 +399,14 @@ def require_managed_build(lifecycle: Lifecycle, record: dict[str, Any]) -> None:
             or record.get("operation", {}).get("name") != "build"
             or record["operation"].get("phase") != "git worktree add"):
         raise ValueError("Managed build requires matching maintenance worker and persisted build ownership")
-    expected = lifecycle.namespace / ".staging" / record["id"]
-    if Path(record["path"]) != expected:
+    destination = Path(record["path"])
+    if record.get("stable_path"):
+        valid = stable_paths and destination.parent == lifecycle.namespace and destination.name in SPARE_NAMES
+    else:
+        valid = destination == lifecycle.namespace / ".staging" / record["id"]
+    if not valid:
         raise ValueError("Managed build destination disagrees with reserved ownership")
-    lifecycle.validate_path(expected)
+    lifecycle.validate_path(destination)
     with _file_lock(lifecycle.state / "maintenance.lock", blocking=False) as available:
         if available:
             raise ValueError("Managed build requires the held maintenance lock; worker metadata alone grants no ownership")

@@ -36,7 +36,7 @@ technique_skill:
         - The selected repository is a Git checkout with origin or exactly one remote.
       gotchas:
         - A partial push keeps the claim; report push success separately from a release error.
-        - A failed take preserves its claim and files. An empty pool exits 4 and requests maintenance.
+        - A failed take preserves files. It reports a claim if ownership was retained.
         - Adoption preserves the branch and files. Live or uncertain process evidence blocks adoption.
         - A discard proposal is not authority. Only targeted user direction authorizes its application.
         - Lifecycle operations read repository settings from the upstream branch. A configure --apply takes effect when its commit reaches that branch.
@@ -55,17 +55,17 @@ technique_skill:
         - n: 2
           action: |
             Inspect parked [--session <session-id> | --task <task-id>] for waiting work.
-            The --agent value is a claim ID, unique among live claims, and the worktree folder name.
+            The --agent value is a claim ID, unique among live claims.
             Use the task name or another unique ID, not the agent type.
             To resume an identified parked entry, run adopt --id <worktree-id> --agent <unique-id> --session <session-id>.
-            To claim a ready spare, run "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${CLAUDE_PLUGIN_ROOT}/scripts/worktrees.py" take --agent <unique-id> --session <session-id> [--task <task-id>].
+            To claim a ready spare, run "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${CLAUDE_PLUGIN_ROOT}/scripts/worktrees.py" take --agent <unique-id> --session <session-id> [--task <task-id>] [--wait <seconds>].
             Outside this skill, the same command names the installed root through GIT_KIT_ROOT (references/pool.md#cli-and-approval).
             If a live claim holds the ID, take and adopt name its session, path, and claim; choose a different, unique ID.
             Report take or adoption success only after the command returns success.
-            Take uses completed spare setup and runs project after_take commands.
+            Take uses completed spare setup and runs project after_take commands. Use the returned path.
             Take returns stored parked metadata for its session or task and counts the rest.
             On exit 4, report the empty pool and maintenance request, including builds,
-            failures, holders, and disk evidence. Report a failed take with its preserved claim.
+            failures, holders, and disk evidence. Use --wait to wait longer for a prepared spare.
         - n: 3
           action: |
             Work in the returned path. Commit with plain git commit.
