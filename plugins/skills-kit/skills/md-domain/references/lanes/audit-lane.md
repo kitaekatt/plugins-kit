@@ -308,6 +308,10 @@ Keep run-level `fixMode` = `audit.fix_mode`: `apply` (the default when the
 config sets nothing) or `propose`. `scripts/resolve_standards.py` always
 emits it, validated by `AUDIT_KEYS` in `skills_kit_lib/standards_resolve.py`.
 It is read again in Step 5, where every remediate workflow requires it.
+Keep run-level `sizeViolation` = `audit.size_violation`. Size is FAIL by
+default; `size_violation: improve` makes every over-threshold size finding
+advisory with disposition IMPROVE. The resolved setting is passed to detect
+workflows and governs mechanical `audit.py` size rows as well.
 
 ### Step 2 -- DETECT (before-Q&A)
 
@@ -595,9 +599,9 @@ addition crosses X again, and the audit repeats to remove a few lines.
 - When the cuts the audit can name do not reach 0.8X, the finding says so
   and gives the shortfall. It does not present a cut that stops just under
   X as complete.
-- A size signal (R-3, PD-7, skill-standards 3.1) is not a limit. It
-  prompts a CRP evaluation, and a split made for it moves what the CRP test
-  names, with no size target.
+- Every size threshold breach is FAIL by default and routes to FIX; `size_violation: improve` makes it advisory with disposition IMPROVE, including R-3,
+  PD-7 and skill-standards 3.1. Remediation targets 0.8X or less. CRP can
+  guide placement, but cannot waive the threshold.
 - A harness limit reaches the audit only through the request or the
   harness message that names it. Carry X and the files it totals into the
   findings, because a detect lane reads one file and cannot see a total.
@@ -869,10 +873,9 @@ single source of truth.
 - The mechanical validator is canonical for what it covers. Do not re-implement
   its checks in a lane; consume its JSON and present it under the Schema group.
   The cohesion judgment (CCP / CRP / ADP) is what the lane adds on top.
-- Hygiene thresholds (line / token count) are CRP-evaluation signals, not
-  verdicts. An over-threshold file is not automatically NON-COMPLIANT; apply the
-  CRP test before proposing a split, and offer the split only with a NAMED
-  extraction candidate.
+- Every over-threshold size is FAIL by default and makes the file NON-COMPLIANT; `size_violation: improve` makes it advisory with disposition IMPROVE.
+  Route it to FIX and remediate to 0.8X or less; do not downgrade it through
+  CRP, an absent extraction candidate, or a declined improvement.
 - Idempotency: criteria, taxonomy, and bucket assignments are fixed. The same
   input produces the same detected finding set and, in normal mode, the same
   verdict; do not re-rank or re-order findings session-to-session. The one

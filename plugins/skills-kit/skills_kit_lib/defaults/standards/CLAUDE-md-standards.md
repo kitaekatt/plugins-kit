@@ -50,9 +50,9 @@ standards_set:
         name: import_max_lines
         default: 50
     - id: claude-md-size-signal
-      statement: A CLAUDE.md / AGENTS.md body stays within `body_max_lines` lines and `body_max_tokens` approximate tokens; an over-threshold body raises a judgment on whether its sections serve different reading tasks.
-      severity: judgment
-      keywords: [body size, size signal, body_max_lines, body_max_tokens, split judgment]
+      statement: A CLAUDE.md / AGENTS.md body is at most `body_max_lines` lines and `body_max_tokens` approximate tokens.
+      severity: fail
+      keywords: [body size, size limit, body_max_lines, body_max_tokens]
       enforcement: mechanical
     - id: claude-md-record-floor
       statement: A CLAUDE.md that carries a `claude_md:` block declares at least one record across the `insights` / `conventions` union.

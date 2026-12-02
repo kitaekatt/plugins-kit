@@ -1,6 +1,6 @@
 """scripts/skills_kit_tool.py: the documented launcher for audit/classify/tag/material.
 
-md-domain's SKILL.md names the launcher as
+md-domain's operator guide names the launcher as
 ``"${BOOTSTRAP_PYTHON:?...}" "${SKILLS_KIT_ROOT:?...}/scripts/skills_kit_tool.py"
 <command>`` -- ``CLAUDE_PLUGIN_ROOT`` is unset in the Bash tool, so an
 agent-typed command anchors on the ``<PLUGIN>_ROOT`` variable the bootstrap
@@ -24,7 +24,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOL = REPO_ROOT / "plugins" / "skills-kit" / "scripts" / "skills_kit_tool.py"
-SKILL = REPO_ROOT / "plugins" / "skills-kit" / "skills" / "md-domain" / "SKILL.md"
+SKILL = REPO_ROOT / "plugins" / "skills-kit" / "skills" / "md-domain" / "references" / "operator-guide.md"
 
 
 def _run(tmp_path, *args):

@@ -26,10 +26,9 @@ Two criteria apply only to some documents: `skill-type-tag` reports a row only
 when the SKILL.md carries no `skill-type` frontmatter, and `skill-type-valid`
 only when it does. The evaluator's `applies` gate decides this, not the file.
 
-Two criteria always report a row but may report it as n/a: `body-size-signal`
-is n/a while the body stays within `body_max_lines` lines and `body_max_tokens`
-approximate tokens, and `refs-one-hop-deep` is n/a when the skill has no
-`references/` directory. `body-size-signal` reads the two built-in body limits
+`body-size-signal` fails when the body exceeds `body_max_lines` lines or
+`body_max_tokens` approximate tokens. `refs-one-hop-deep` is n/a when the skill
+has no `references/` directory. `body-size-signal` reads the built-in body limits
 without declaring them, so tuning `body_max_lines` or `body_max_tokens` through
 `thresholds:` moves it and `claude-md-size-signal` together. `body-line-count`
 and `body-token-count` are informational count rows: they always pass and carry
@@ -93,9 +92,9 @@ standards_set:
       keywords: [body token count, token count, SKILL.md size, informational count]
       enforcement: mechanical
     - id: body-size-signal
-      statement: A SKILL.md body within `body_max_lines` lines and `body_max_tokens` approximate tokens needs no split; an over-threshold body with no `references/` directory raises a judgment on whether its sections serve different reading tasks.
-      severity: judgment
-      keywords: [body size, size signal, progressive disclosure, body_max_lines, body_max_tokens, split judgment]
+      statement: A SKILL.md body is at most `body_max_lines` lines and `body_max_tokens` approximate tokens.
+      severity: fail
+      keywords: [body size, size limit, progressive disclosure, body_max_lines, body_max_tokens]
       enforcement: mechanical
     - id: refs-one-hop-deep
       statement: "`references/` is one hop deep, except that a nested reference file counts as one hop when SKILL.md's `index.references[]` declares that file's own relative path or its containing directory."

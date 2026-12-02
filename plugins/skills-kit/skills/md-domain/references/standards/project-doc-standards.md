@@ -157,22 +157,24 @@ troubleshooting log; bundling them taxes every reader with content they did not
 come for.
 
 **Test:** enumerate the doc's sections; for each, judge whether it loads in the
-same situation as the others. Size (discover.py `lines` / `approx_tokens`) is a
-SIGNAL that prompts this evaluation, never a verdict.
+same situation as the others. Size remediation is independent of the CRP
+placement judgment below: every breached size threshold is a hard FAIL routed
+to FIX.
 
 **Severity:** JUDGMENT. Split (taxonomy E_crp_split) only when a CRP-passing
 decomposition genuinely exists.
 
-### PD-7 (CRP size signal). Body over threshold
+### PD-7 (CRP size limit). Body over threshold
 
-**Rule:** effective lines > 500 or approx tokens > 3000 prompts a CRP
-evaluation.
+**Rule:** effective lines > 500 or approx tokens > 3000 is a hard FAIL and
+must be remediated to 0.8X or less. CRP may guide placement but cannot waive
+the size failure.
 
-**Test:** mechanical, from discover.py. Triggers the PD-3
-unitary-reading-task check.
+**Test:** mechanical, from discover.py. Route the finding to FIX.
 
-**Severity:** INFO (taxonomy J_size_signal). Size alone is never FAIL; a large
-single-task doc that passes CRP is correct.
+**Severity:** FAIL (taxonomy J_size_signal, disposition FIX). A large
+single-task doc is still over the stated limit and must be compressed or
+restructured without losing rule meaning.
 
 ## ADP (load-graph direction + discoverability)
 
@@ -297,7 +299,7 @@ facts; INFO on overlap past the identity-sentence grain.
 generation-record sidecar like `<name>.params.json`, or an in-file generation
 marker in the first ~20 lines) is exempt from ALL other criteria -- the
 authored-doc criteria (PD-2 maturation, PD-3 CRP split, PD-4 orphan, PD-8
-duplication, size signals) AND the hygiene criteria including PD-H1 link
+duplication, size limits) AND the hygiene criteria including PD-H1 link
 resolution (a broken-looking string in generated output is the generator's
 business; regenerating fixes it). One check applies: the generator or session
 provenance is named -- which the identifying signal itself establishes.
@@ -335,7 +337,7 @@ exempt only from criteria that assume live guidance: PD-2 maturation, PD-8
 duplication, PD-H1 link resolution, and the mechanical
 `N_broken_link_identified_target` and `R_stale_anchor` checks. Repointing or
 replacing historical evidence can falsify the record. All other criteria still
-apply, including PD-3 / PD-7 size signals, PD-4 discoverability, PD-11 ancestor
+apply, including PD-3 / PD-7 size limits, PD-4 discoverability, PD-11 ancestor
 conventions, and the ASCII (`O_non_ascii_lookalike`) and absolute-path
 (`P_foreign_absolute_path`) checks.
 
@@ -452,7 +454,7 @@ goldens all key on them, so they are carried verbatim.
 | `readme_role` | FAIL | PD-9 |
 | `machine_emitted_artifact_provenance` | FAIL | PD-10 |
 | `dated_record_role` | FAIL | PD-12 |
-| `hygiene_thresholds` | FAIL (PD-H1) / INFO (PD-7) | PD-7, PD-H1 |
+| `hygiene_thresholds` | FAIL (PD-H1, PD-7) | PD-7, PD-H1 |
 | `mechanical_convention_hygiene` | INFO | taxonomy N-R |
 | `ancestor_convention_conformance` | FAIL | PD-11 |
 
@@ -469,7 +471,7 @@ goldens all key on them, so they are carried verbatim.
 | `G_claude_md_back_reference` | IMPROVE |
 | `H_orphan` | IMPROVE |
 | `I_duplicates_skill` | IMPROVE |
-| `J_size_signal` | IMPROVE |
+| `J_size_signal` | FIX |
 | `L_readme_stranded_fact` | IMPROVE |
 | `M_generated_missing_provenance` | IMPROVE |
 | `N_broken_link_identified_target` | FIX |

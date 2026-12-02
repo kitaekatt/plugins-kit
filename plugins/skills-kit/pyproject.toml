@@ -1,6 +1,6 @@
 [project]
 name = "skills-kit"
-version = "0.98.13"
+version = "0.98.14"
 requires-python = ">=3.12"
 # llm_kit is NOT linked: it is the katsoft-llm-kit package, installed into this
 # venv. The md-domain lane route (skills_kit_lib.lane_models.lane_route) ranks with

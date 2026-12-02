@@ -34,6 +34,10 @@ def _skill_text() -> str:
     return SKILL_MD.read_text(encoding="utf-8")
 
 
+def _operator_guide_text() -> str:
+    return (MD_DOMAIN / "references" / "operator-guide.md").read_text(encoding="utf-8")
+
+
 def _lane_text() -> str:
     return RENDER_LANE.read_text(encoding="utf-8")
 
@@ -44,7 +48,7 @@ def _frontmatter() -> dict:
 
 
 def _render_record() -> dict:
-    for block in re.findall(r"```yaml\n(.*?)\n```", _skill_text(), re.S):
+    for block in re.findall(r"```yaml\n(.*?)\n```", _operator_guide_text(), re.S):
         if block.lstrip().startswith("lanes:"):
             records = yaml.safe_load(block)["lanes"]["records"]
             return next(r for r in records if r["id"] == "render_skill")
@@ -62,7 +66,7 @@ def _parser_flags() -> set:
 
 
 def _grammar_section() -> str:
-    text = _skill_text()
+    text = _operator_guide_text()
     return text.split("## Argument grammar", 1)[1].split("## Review mode", 1)[0]
 
 
@@ -151,7 +155,7 @@ def test_argument_grammar_and_hint_name_render():
 
 
 def test_greeting_offers_render():
-    text = _skill_text()
+    text = _operator_guide_text()
     greeting = text.split("### Bare-invocation greeting", 1)[1].split("```", 2)[1]
     can_do = greeting.split("WHAT I CAN DO IT TO", 1)[0]
     assert re.search(r"^  render +\S", can_do, re.M), "no render verb line in WHAT I CAN DO"

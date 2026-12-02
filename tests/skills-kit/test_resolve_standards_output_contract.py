@@ -85,7 +85,7 @@ def test_output_carries_the_audit_block_with_its_default(tmp_path):
         capture_output=True, text=True, env=env,
     )
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout)["audit"] == {"fix_mode": "apply"}
+    assert json.loads(result.stdout)["audit"] == {"fix_mode": "apply", "size_violation": "fail"}
 
 
 def test_output_reflects_a_configured_fix_mode_and_rejects_a_bad_one(tmp_path):
@@ -96,7 +96,7 @@ def test_output_reflects_a_configured_fix_mode_and_rejects_a_bad_one(tmp_path):
     cmd = [sys.executable, str(SCRIPT), "--project-root", str(tmp_path)]
     cfg.write_text("audit:\n  fix_mode: propose\n", encoding="utf-8")
     ok = subprocess.run(cmd, capture_output=True, text=True, env=env)
-    assert json.loads(ok.stdout)["audit"] == {"fix_mode": "propose"}
+    assert json.loads(ok.stdout)["audit"] == {"fix_mode": "propose", "size_violation": "fail"}
     cfg.write_text("audit:\n  fix_mode: maybe\n", encoding="utf-8")
     bad = subprocess.run(cmd, capture_output=True, text=True, env=env)
     assert bad.returncode != 0 and bad.stdout == "" and "fix_mode" in bad.stderr

@@ -32,7 +32,7 @@
         "rule": "claude-md-import-size"
       },
       {
-        "row": "body size signal",
+        "row": "body size limit",
         "verdict": "pass",
         "note": "lines=6, tokens~39",
         "rule": "claude-md-size-signal"

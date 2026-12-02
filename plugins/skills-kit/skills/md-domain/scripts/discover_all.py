@@ -471,6 +471,7 @@ def build(
         "projectRoot": str(workspace),
         "scanRoot": str(root),
         "fixMode": config["audit"]["fix_mode"],
+        "sizeViolation": config["audit"]["size_violation"],
         "notes": list(config["notes"]),
         "lanes": lanes,
         "skipped": skipped,

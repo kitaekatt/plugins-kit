@@ -12,7 +12,7 @@ field, it carries the judgment criteria an agent applies inside a workflow lane
   off by id.
 - ``optional`` -- opinion checks. They carry stable ids so a user can disable
   or tune them via config. The catalog holds only the coverage lane's admission
-  criteria; every other optional opinion (description hygiene, size signals,
+  criteria; every other optional opinion (description hygiene, size limits,
   record floors, the legacy per-type heuristic rows) is a criterion of a
   shipped standards file.
 - ``inoffensive`` -- mechanical integrity checks (frontmatter/name presence and

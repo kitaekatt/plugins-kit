@@ -277,7 +277,7 @@ audit_kinds:
   - id: project_doc_audit
     skill: 'skills-kit:md-domain (lane: audit_project_doc)'
     subject_type: corpus
-    discovery: plugins/skills-kit/skills/md-domain/scripts/discover_project_doc.py (scan-root relative; enumerates plain_md project docs and computes the mechanical orphan + size signals the lanes consume)
+    discovery: plugins/skills-kit/skills/md-domain/scripts/discover_project_doc.py (scan-root relative; enumerates plain_md project docs and computes the mechanical orphan and size measurements the lanes consume)
     evaluator_scaffolding: plugins/skills-kit/skills/md-domain/workflow/project-doc-detect.js (LLM lanes apply the cohesion criteria; discover.py is the only standalone mechanical step -- there is no separate evaluator binary)
     consumes_primitives: [plain_md]
     traverses_compositions: [directory, project]

@@ -73,7 +73,7 @@ The intrinsic weight of a rule outcome, independent of remediation strategy. Thr
 
 - **FAIL** -- gates compliance. The subject is NON-COMPLIANT until resolved.
 - **JUDGMENT** -- the rule cannot decide mechanically; the agent or user decides. Does not gate compliance.
-- **INFO** -- advisory only. Surfaces a signal worth knowing about (e.g. a size threshold breached); never gates compliance and never escalates to FAIL on re-run.
+- **INFO** -- advisory only. Surfaces a non-gating observation; never gates compliance and never escalates to FAIL on re-run. Size threshold breaches are FAIL, not INFO.
 
 Severity belongs to the rule, not to the finding. A rule does not return FAIL on Monday and INFO on Tuesday; the level is part of the rule's contract.
 

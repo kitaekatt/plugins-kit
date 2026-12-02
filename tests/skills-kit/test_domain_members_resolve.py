@@ -107,8 +107,8 @@ PATH_KEYS = (
 )
 
 
-def _skill_md() -> str:
-    return (MD_DOMAIN / "SKILL.md").read_text(encoding="utf-8")
+def _operator_guide() -> str:
+    return (MD_DOMAIN / "references" / "operator-guide.md").read_text(encoding="utf-8")
 
 
 def _lanes_block(text: str) -> str:
@@ -116,16 +116,16 @@ def _lanes_block(text: str) -> str:
     for block in re.findall(r"```yaml\n(.*?)\n```", text, re.S):
         if block.lstrip().startswith("lanes:"):
             return block
-    raise AssertionError("md-domain/SKILL.md has no fenced `lanes:` YAML block")
+    raise AssertionError("md-domain operator guide has no fenced `lanes:` YAML block")
 
 
 def load_lane_records():
-    """Parse the dispatch table's lane records out of SKILL.md.
+    """Parse the dispatch table's lane records out of the operator guide.
 
     The block is plain YAML: a `lanes:` mapping carrying `_schema_version`
     and the `records:` sequence.
     """
-    data = yaml.safe_load(_lanes_block(_skill_md()))
+    data = yaml.safe_load(_lanes_block(_operator_guide()))
     lanes = data["lanes"]
     assert lanes.get("_schema_version"), "the lanes block lost its _schema_version marker"
     records = lanes["records"]
@@ -237,7 +237,7 @@ class TestDispatchTable:
 
     def test_markdown_table_matches_the_lane_records(self):
         """The human-readable table and the machine-readable records must agree."""
-        text = _skill_md()
+        text = _operator_guide()
         section = text.split("## Dispatch table", 1)[1].split("### Lane records", 1)[0]
         rows = {}
         for line in section.splitlines():
@@ -469,10 +469,10 @@ class TestRetiredCoverageLaneId:
 
     RETIRED = "coverage_code_subtree"
 
-    def test_retired_lane_id_resolves_nowhere_in_skill_md(self):
-        skill_md = (MD_DOMAIN / "SKILL.md").read_text(encoding="utf-8")
-        assert self.RETIRED not in skill_md
-        assert "coverage_code_directory" in skill_md
+    def test_retired_lane_id_resolves_nowhere_in_operator_guide(self):
+        guide = _operator_guide()
+        assert self.RETIRED not in guide
+        assert "coverage_code_directory" in guide
 
     def test_retired_lane_id_is_not_in_the_lane_registry(self):
         ids = {record.get("id") for record in LANE_RECORDS}

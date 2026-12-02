@@ -77,7 +77,7 @@
         "rule": "body-token-count"
       },
       {
-        "row": "progressive disclosure (conditional)",
+        "row": "body size limit",
         "verdict": "n/a",
         "note": "lines=10, tokens~52",
         "rule": "body-size-signal"

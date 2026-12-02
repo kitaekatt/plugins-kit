@@ -148,6 +148,7 @@ ADAPTER_KEYS: dict[str, set[str]] = {
 #: makes no edit.
 AUDIT_KEYS: dict[str, tuple[str, ...]] = {
     "fix_mode": ("apply", "propose"),
+    "size_violation": ("fail", "improve"),
 }
 AUDIT_DEFAULTS: dict[str, str] = {key: values[0] for key, values in AUDIT_KEYS.items()}
 

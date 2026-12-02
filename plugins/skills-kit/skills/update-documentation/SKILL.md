@@ -87,7 +87,7 @@ technique_skill:
             - "If a skill isn't required in the error situation, don't add error avoidance to that skill"
           expected: "Every surviving candidate is bound to exactly one target."
         - n: 4
-          action: "Evaluate integration. For each candidate, check the current state of the target document: (1) read the target document; (2) assess its current size against md-domain's standards thresholds; (3) determine whether the addition is worth the context cost; (4) if the target is at or near a hygiene threshold, consider whether existing content can be condensed or whether a different target is better. Size is a CRP-evaluation signal, not a verdict -- run the CRP test before proposing a split."
+          action: "Evaluate integration. For each candidate, check the current state of the target document: (1) read the target document; (2) assess its current size against md-domain's standards thresholds; (3) determine whether the addition is worth the context cost; (4) if the target is at or near a hygiene threshold, consider whether existing content can be condensed or whether a different target is better. Every overage is a hard FAIL routed to FIX; CRP may guide placement but cannot waive the limit. Remediate cuts to 0.8X or less."
           tool: "Read (the target document)"
           expected: "A keep / drop / retarget decision per candidate, informed by the target's current state."
         - n: 5
