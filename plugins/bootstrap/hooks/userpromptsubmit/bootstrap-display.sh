@@ -81,6 +81,25 @@ if [ ! -x "$_BOOT_PY" ] && [ -n "${BOOTSTRAP_PYTHON:-}" ] && [ -x "$BOOTSTRAP_PY
     esac
 fi
 [ -x "$_BOOT_PY" ] || _BOOT_PY="$(command -v python3 2>/dev/null || true)"
+
+# --- Session env compaction ---
+# Claude Code joins every sessionstart-hook-N.sh of this session into the
+# set-up it runs before each Bash command, and on Windows refuses every
+# command once that set-up passes about 7.7 KB. A hook that appends on each
+# SessionStart grows its file without bound, so compact this session's files
+# here, after SessionStart hooks have finished. Detached, so the prompt never
+# waits; outcomes and errors go to bootstrap.log. Rule and limits:
+# bootstrap_lib/session_env_compact.py.
+_ENV_SID=$(echo "$HOOK_INPUT" | grep -o '"session_id"[[:space:]]*:[[:space:]]*"[^"]*"' | grep -o '"[^"]*"$' | tr -d '"' || true)
+_ENV_SID=$(printf '%s' "$_ENV_SID" | tr -cd 'A-Za-z0-9._-')
+_ENV_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/session-env/$_ENV_SID"
+if [ -n "$_ENV_SID" ] && [ -d "$_ENV_DIR" ] && [ -n "$_BOOT_PY" ] \
+   && [ -f "$PLUGIN_ROOT/bootstrap_lib/session_env_compact.py" ]; then
+    mkdir -p "$DATA_DIR" 2>/dev/null || :
+    ( "$_BOOT_PY" -I "$PLUGIN_ROOT/bootstrap_lib/session_env_compact.py" --dir "$_ENV_DIR" \
+        >> "$DATA_DIR/bootstrap.log" 2>&1 ) </dev/null >/dev/null 2>&1 &
+fi
+
 _run_harvest() {
     [ -n "$_BOOT_PY" ] && [ -f "$PLUGIN_ROOT/bootstrap_lib/harvest.py" ] || return 0
     "$_BOOT_PY" "$PLUGIN_ROOT/bootstrap_lib/harvest.py" \

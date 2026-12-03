@@ -59,6 +59,19 @@ reference_skill:
           directive; the user decides when to restart) -- never present them as urgent actions.
         - claude --resume works: both skip gates (Layer-1 session-id guard, Layer-2 cooldown) bypass when a
           registry file is newer than their stamp; bootstrap-reset-cooldown clears both.
+        - Every Bash command refused with "the set-up that it runs before each command takes up nearly all
+          that the shell on Windows accepts": Claude Code joins every setup-hook-N.sh and
+          sessionstart-hook-N.sh in ~/.claude/session-env/<session id>/ into each command's set-up and
+          refuses once it passes about 7.7 KB (each double quote and backslash counted twice). A hook that
+          appends on every SessionStart (each startup, resume, compact, clear) grows its file until this
+          happens; bootstrap's own block is rewritten each pass and stays bounded. Since 0.179.0 the
+          UserPromptSubmit hook compacts this session's files in the background (last assignment of each
+          name kept, only in files made purely of plain assignments; bootstrap_lib/session_env_compact.py),
+          so a file holds at most one appended block more than its compact form. Recovery for a session
+          already stuck: trimming the files alone does NOT help, because Claude Code caches the joined
+          set-up per session and rebuilds it only after a SessionStart hook run, a CwdChanged or FileChanged
+          hook, or a working-directory change. Trim (or let the next prompt compact), then type /compact or
+          exit and `claude --resume <session id>`. Measured on Claude Code 2.1.335, 2026-12-03.
         - SessionStart never fired at all (fresh machine: Claude Code was still syncing the marketplace when
           SessionStart fired, so the hook wasn't registered): the UserPromptSubmit rescue detects that no
           sessions/<session_id> entry-time marker exists for the prompt's session and launches
