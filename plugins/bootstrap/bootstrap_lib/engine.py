@@ -7415,6 +7415,45 @@ def _report_marketplace_add_failure(ctx, mkt_name, source_url, add_result,
     )
 
 
+def _retry_over_https(ctx, mkt_def, mkt_name, result, retry):
+    """Opt-in `https_fallback`: retry a marketplace CLI call once over HTTPS.
+
+    ``result`` is the failed LifecycleResult of an add or refresh; ``retry`` is
+    a zero-argument callable repeating that call. Returns the result to act on:
+    the retry's result when the fallback applied, else ``result`` unchanged.
+    Nothing is touched unless the entry sets `https_fallback`, its source is a
+    GitHub SSH address, and the failure is the SSH auth cause.
+    """
+    from .marketplace_lifecycle import (
+        enable_https_fallback, github_ssh_source, is_ssh_auth_failure,
+    )
+
+    if not mkt_def.get("https_fallback"):
+        return result
+    source = mkt_def.get("source", "")
+    parsed = github_ssh_source(source)
+    if parsed is None:
+        ctx.quiet(
+            f"marketplace {mkt_name}: https_fallback ignored, source is not a "
+            f"GitHub SSH address")
+        return result
+    if not is_ssh_auth_failure(result):
+        return result
+    ok, owner, note = enable_https_fallback(source)
+    if not ok:
+        ctx.quiet(f"marketplace {mkt_name}: https_fallback not applied: {note}")
+        return result
+    retried = retry()
+    if retried.passed:
+        ctx.ok(
+            f"marketplace {mkt_name}: SSH unavailable; using HTTPS with the gh "
+            f"login for github.com/{owner}/")
+    else:
+        ctx.quiet(
+            f"marketplace {mkt_name}: retry over HTTPS failed: {retried.message}")
+    return retried
+
+
 def _phase_marketplaces(ctx):
     """marketplaces: register + pin/unpin + (alwaysUpdate) refresh.
 
@@ -7538,6 +7577,10 @@ def _phase_marketplaces(ctx):
                     )
                     continue
                 add_result = add_marketplace(source_url, mkt_name)
+                if not add_result.passed:
+                    add_result = _retry_over_https(
+                        ctx, mkt_def, mkt_name, add_result,
+                        lambda: add_marketplace(source_url, mkt_name))
                 if add_result.passed:
                     # rule5-exempt: a marketplace URL, not a filesystem path
                     ctx.action(f"marketplace {mkt_name}: added ({source_url})")
@@ -7607,6 +7650,10 @@ def _phase_marketplaces(ctx):
                     ctx.ok(f"marketplace {mkt_name}: up to date")
                 else:
                     upd_result = update_marketplace(mkt_name)
+                    if not upd_result.passed:
+                        upd_result = _retry_over_https(
+                            ctx, mkt_def, mkt_name, upd_result,
+                            lambda: update_marketplace(mkt_name))
                     if upd_result.passed:
                         # Marketplace refresh is the *mechanism* by which plugin
                         # updates happen; the plugin updates themselves are the
@@ -7628,6 +7675,10 @@ def _phase_marketplaces(ctx):
         else:
             # Auto-add marketplace via CLI
             add_result = add_marketplace(source_url, mkt_name)
+            if not add_result.passed:
+                add_result = _retry_over_https(
+                    ctx, mkt_def, mkt_name, add_result,
+                    lambda: add_marketplace(source_url, mkt_name))
             if add_result.passed:
                 # rule5-exempt: a marketplace URL, not a filesystem path
                 ctx.action(f"marketplace {mkt_name}: added ({source_url})")

@@ -185,7 +185,8 @@ CAUSE_MAX = 60
 # so the message surfaces stay short and the same fault reads the same way
 # every session.
 _CLI_ERROR_CAUSES = (
-    (("permission denied (publickey)", "ssh authentication failed"),
+    (("permission denied (publickey)", "ssh authentication failed",
+      "host key verification failed"),
      "SSH authentication failed - no access to the repository"),
     (("repository not found", "does not appear to be a git repository"),
      "repository not found"),
@@ -231,8 +232,9 @@ def summarize_cli_error(output: str) -> str:
 # Causes (as named in _CLI_ERROR_CAUSES) that mean "this user cannot reach the
 # repository". A private repository the user lacks access to reports "not
 # found", so that cause counts.
+SSH_AUTH_CAUSE = "SSH authentication failed - no access to the repository"
 ACCESS_CAUSES = (
-    "SSH authentication failed - no access to the repository",
+    SSH_AUTH_CAUSE,
     "repository not found",
     "authentication failed",
 )
@@ -252,6 +254,81 @@ def access_hint(result, auth_help: str) -> str:
     if any(cause in message for cause in ACCESS_CAUSES):
         return text
     return ""
+
+
+_GITHUB_SSH_SOURCE = re.compile(
+    r"^(?:git@github\.com:|ssh://git@github\.com/)"
+    r"(?P<owner>[A-Za-z0-9][A-Za-z0-9._-]*)/(?P<repo>[A-Za-z0-9._-]+?)(?:\.git)?/?$"
+)
+
+
+def github_ssh_source(source) -> Optional[tuple]:
+    """(owner, insteadOf prefix) for a GitHub SSH source address, else None.
+
+    Accepts `git@github.com:<owner>/<repo>[.git]` and
+    `ssh://git@github.com/<owner>/<repo>[.git]`. The prefix is the form git must
+    rewrite to HTTPS for that owner only.
+    """
+    if not isinstance(source, str):
+        return None
+    text = source.strip()
+    match = _GITHUB_SSH_SOURCE.match(text)
+    if not match:
+        return None
+    owner = match.group("owner")
+    if text.startswith("ssh://"):
+        return owner, f"ssh://git@github.com/{owner}/"
+    return owner, f"git@github.com:{owner}/"
+
+
+def is_ssh_auth_failure(result) -> bool:
+    """True when a failed marketplace CLI result was classified as SSH auth."""
+    message = getattr(result, "message", "") or ""
+    return SSH_AUTH_CAUSE in message
+
+
+def _run_tool(args: list, timeout: int = 60) -> tuple:
+    """Run `gh` or `git`; (returncode, combined output). Tests replace this."""
+    try:
+        result = subprocess.run(
+            args, capture_output=True, text=True, timeout=timeout,
+            encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+        )
+        return result.returncode, _combined_output(result.stdout, result.stderr)
+    except (subprocess.SubprocessError, OSError) as e:
+        return 1, str(e)
+
+
+def enable_https_fallback(source: str) -> tuple:
+    """Make github.com/<owner>/ reachable over HTTPS with the gh login.
+
+    Returns (ok, owner, note). Touches the user's global git config only after
+    `gh auth status` succeeds: `gh auth setup-git --hostname github.com`
+    (idempotent), then one owner-scoped
+    `url."https://github.com/<owner>/".insteadOf` value, added only when that
+    exact value is absent. Never rewrites the whole host.
+    """
+    parsed = github_ssh_source(source)
+    if parsed is None:
+        return False, "", "source is not a GitHub SSH address"
+    owner, prefix = parsed
+    if shutil.which("gh") is None:
+        return False, owner, "gh is not installed"
+    rc, out = _run_tool(["gh", "auth", "status", "--hostname", "github.com"])
+    if rc != 0:
+        return False, owner, f"gh is not logged in to github.com ({out[:200]})"
+    rc, out = _run_tool(["gh", "auth", "setup-git", "--hostname", "github.com"])
+    if rc != 0:
+        return False, owner, f"gh auth setup-git failed ({out[:200]})"
+    key = f"url.https://github.com/{owner}/.insteadOf"
+    rc, out = _run_tool(["git", "config", "--global", "--get-all", key])
+    if rc not in (0, 1):
+        return False, owner, f"git config read failed ({out[:200]})"
+    if prefix not in out.splitlines():
+        rc, out = _run_tool(["git", "config", "--global", "--add", key, prefix])
+        if rc != 0:
+            return False, owner, f"git config write failed ({out[:200]})"
+    return True, owner, ""
 
 
 def _cli_failure(verb: str, ref: str, output: str) -> LifecycleResult:
