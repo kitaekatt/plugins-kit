@@ -330,19 +330,21 @@ It preserves the existing branch, commits, and files. It repeats path-bound
 setup after relocation. A setup error retains the adopting holder and files.
 Adoption consumes no ready spare.
 
-`check-task-close --task task-id --json` returns an `allowed` boolean and a
-`parked` array. Parked work for that task makes `allowed` false.
+`check-task-close --task task-id --json` returns `allowed`, `parked`, and
+`claimed`. Claimed or parked work for the task blocks closure.
+The check accepts the folder slug and its `dev/tasks/` form. Use
+`--task-ref` to supply another canonical ref for the same task.
 Taskless work remains visible in project status and the unfiltered parked list.
-Disabled or unconfigured repositories return `allowed: true` with an empty array.
+Disabled or unconfigured repositories allow closure.
 An enabled repository's evidence error exits 2 and does not permit closure.
 
 ## Task-close hook
 
-A task-kit pre-close command can call `check-task-close` before close or archive.
-The command returns `{ "allowed": true, "parked": [] }` when the task has no
-parked work. A nonempty `parked` array makes `allowed` false.
+Set `task_kit.pre_close` to `"git-kit"` in the project manifest. Task Kit
+finds the installed Git Kit checker and passes the task slug and canonical
+ref before close or archive. A missing checker blocks closure.
 
-The repository's `.claude/bootstrap.json` can set `task_kit.pre_close` to a
+For a custom command, `.claude/bootstrap.json` can set `task_kit.pre_close` to a
 nonempty argument array or an object with `argv` and optional `required_paths`.
 For an interpreter command, guard the git-kit script's existence:
 
@@ -363,8 +365,6 @@ Replace the example paths with resolved values from `BOOTSTRAP_PYTHON` and
 and `{repo}` expand to the canonical task ref, folder slug, and absolute
 project root. Other arguments remain literal. The command runs without a
 shell, from the project root, with a 120-second timeout.
-Task matching uses the exact string stored by take's `--task` argument.
-Use `{task_id}` for stored slugs or `{task}` for stored canonical task refs.
 
 Exit 0 with `allowed: true` and `parked: []` permits close or archive.
 Other responses, nonzero exits, invalid JSON, and timeouts block before mutation.

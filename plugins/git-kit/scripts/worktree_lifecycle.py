@@ -613,10 +613,21 @@ class Lifecycle:
                            and (task is None or r.get("task") == task)]}
 
     @operation
-    def check_task_close(self, task: str) -> dict[str, Any]:
+    def check_task_close(self, task: str, task_ref: str | None = None) -> dict[str, Any]:
+        """Report unresolved work before a task changes to closed or archived."""
         self.check_namespace()
-        rows = [r for r in self.parked_rows() if r.get("task") == task]
-        return {"allowed": not rows, "parked": rows}
+        slug = task.removeprefix("dev/tasks/")
+        refs = {task, slug, f"dev/tasks/{slug}"}
+        if task_ref:
+            refs.add(task_ref)
+        records = [r for r in self.read_records() if r.get("task") in refs
+                   and r["state"] not in {"removed", "retired-duplicate"}]
+        parked = [self.output_row(r) for r in records if r["state"] == "parked"]
+        claimed = [self.output_row(r) for r in records
+                   if r["state"] != "parked" and (r["state"] == "taken" or r.get("holder"))]
+        for row in parked:
+            row["session"] = (row.get("last_holder") or {}).get("session")
+        return {"allowed": not (parked or claimed), "parked": parked, "claimed": claimed}
 
     @operation
     def discard(self, identifier: str, *, approved: dict[str, Any] | None = None, force: bool = False) -> dict[str, Any]:
