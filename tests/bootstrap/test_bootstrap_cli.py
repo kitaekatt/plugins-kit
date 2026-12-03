@@ -885,9 +885,9 @@ class TestUnencodableConsole:
         out, _err = self._cp1252_streams(monkeypatch)
         events = tmp_path / "events.jsonl"
         events.write_text(
-            json.dumps({"event": "note", "message": "✘ failed"}) + "\n",
+            json.dumps({"event": "note", "message": "\u2718 failed"}) + "\n",
             encoding="utf-8")
-        monkeypatch.setattr(cli, "_render", lambda line, verdict=True: "x ✘ y")
+        monkeypatch.setattr(cli, "_render", lambda line, verdict=True: "x \u2718 y")
         cli._harden_stdio()
         cli._drain(str(events), 0)  # raised UnicodeEncodeError before the fix
         out.flush()
@@ -903,6 +903,6 @@ class TestUnencodableConsole:
     def test_stderr_write_survives_unencodable_character(self, monkeypatch):
         _out, err = self._cp1252_streams(monkeypatch)
         cli._harden_stdio()
-        sys.stderr.write("bad ✘\n")
+        sys.stderr.write("bad \u2718\n")
         sys.stderr.flush()
         assert b"bad ?" in err.buffer.getvalue()
