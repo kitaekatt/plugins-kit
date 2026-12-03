@@ -228,6 +228,32 @@ def summarize_cli_error(output: str) -> str:
     return derive_short(first, CAUSE_MAX) or "see the bootstrap log"
 
 
+# Causes (as named in _CLI_ERROR_CAUSES) that mean "this user cannot reach the
+# repository". A private repository the user lacks access to reports "not
+# found", so that cause counts.
+ACCESS_CAUSES = (
+    "SSH authentication failed - no access to the repository",
+    "repository not found",
+    "authentication failed",
+)
+
+
+def access_hint(result, auth_help: str) -> str:
+    """The manifest's `auth_help` text when ``result`` failed on access, else "".
+
+    ``result`` is a failed LifecycleResult from a marketplace CLI call; its
+    message carries the classified cause. Any other cause (network, disk,
+    already exists) and an absent ``auth_help`` give "".
+    """
+    text = (auth_help or "").strip() if isinstance(auth_help, str) else ""
+    if not text or result is None:
+        return ""
+    message = getattr(result, "message", "") or ""
+    if any(cause in message for cause in ACCESS_CAUSES):
+        return text
+    return ""
+
+
 def _cli_failure(verb: str, ref: str, output: str) -> LifecycleResult:
     """A failed CLI operation: short classified message, raw output in detail."""
     return LifecycleResult(

@@ -7356,7 +7356,8 @@ def _marketplace_barrier(layered_manifest, plugin_infos, current_os, data_dir,
     return failures
 
 
-def _report_marketplace_add_failure(ctx, mkt_name, source_url, add_result):
+def _report_marketplace_add_failure(ctx, mkt_name, source_url, add_result,
+                                    auth_help=""):
     """Report ONE failed `marketplace add`, and mark the marketplace unusable.
 
     Three things the plain ctx.fail() at this site used to get wrong:
@@ -7379,8 +7380,10 @@ def _report_marketplace_add_failure(ctx, mkt_name, source_url, add_result):
     to serve installs, and suppressing those plugins would hide work that would
     have succeeded.
     """
-    from .marketplace_lifecycle import check_marketplace_exists
+    from .marketplace_lifecycle import access_hint, check_marketplace_exists
 
+    hint = access_hint(add_result, auth_help)
+    hint_note = f" {hint}" if hint else ""
     if not check_marketplace_exists(mkt_name).passed:
         ctx.unusable_marketplaces.add(mkt_name)
     if add_result.detail:
@@ -7389,14 +7392,15 @@ def _report_marketplace_add_failure(ctx, mkt_name, source_url, add_result):
         )
     source_note = f" ({source_url})" if source_url else ""
     ctx.fail(
-        f"marketplace {mkt_name}: {add_result.message}",
-        display=f"marketplace {mkt_name}: add failed",
+        f"marketplace {mkt_name}: {add_result.message}{hint_note}",
+        display=f"marketplace {mkt_name}: add failed{hint_note}",
         detail=add_result.detail or None,
-        type="marketplace", name=mkt_name, message=add_result.message,
+        type="marketplace", name=mkt_name,
+        message=f"{add_result.message}{hint_note}",
         user_msg=(
             f"marketplace {mkt_name}: {add_result.message}. Either fix access to "
             f"the repository, or set \"enabled\": false on that marketplaces[] "
-            f"entry to stop retrying it every session."
+            f"entry to stop retrying it every session.{hint_note}"
         ),
         agent_msg=(
             f"Marketplace {mkt_name}{source_note} could not be added: "
@@ -7406,7 +7410,7 @@ def _report_marketplace_add_failure(ctx, mkt_name, source_url, add_result):
             f"repository, or stop the retry by setting \"enabled\": false on the "
             f"{mkt_name} entry in the bootstrap.json layer that declares it "
             f"(see skills/bootstrap/references/manifest-reference.md, "
-            f"marketplaces[])."
+            f"marketplaces[]).{hint_note}"
         ),
     )
 
@@ -7426,6 +7430,7 @@ def _phase_marketplaces(ctx):
     restored + marketplace updated).
     """
     from .marketplace_lifecycle import (
+        access_hint,
         check_marketplace_exists, check_marketplace_current,
         add_marketplace, remove_marketplace, update_marketplace,
         apply_marketplace_pin, release_marketplace_pin, remove_marketplace_pin_marker,
@@ -7538,7 +7543,8 @@ def _phase_marketplaces(ctx):
                     ctx.action(f"marketplace {mkt_name}: added ({source_url})")
                 else:
                     _report_marketplace_add_failure(
-                        ctx, mkt_name, source_url, add_result)
+                        ctx, mkt_name, source_url, add_result,
+                        auth_help=mkt_def.get("auth_help", ""))
                     continue
 
             if mkt_def.get("alwaysUpdate"):
@@ -7607,11 +7613,15 @@ def _phase_marketplaces(ctx):
                         # user-visible outcome. Demote to verbose-only.
                         ctx.ok(f"marketplace {mkt_name}: updated (alwaysUpdate)")
                     else:
+                        upd_hint = access_hint(
+                            upd_result, mkt_def.get("auth_help", ""))
+                        upd_note = f" {upd_hint}" if upd_hint else ""
                         ctx.fail(
-                            f"marketplace {mkt_name}: {upd_result.message}",
-                            display=f"marketplace {mkt_name}: update failed",
+                            f"marketplace {mkt_name}: {upd_result.message}{upd_note}",
+                            display=f"marketplace {mkt_name}: update failed{upd_note}",
                             detail=upd_result.detail or None,
-                            type="marketplace", name=mkt_name, message=upd_result.message,
+                            type="marketplace", name=mkt_name,
+                            message=f"{upd_result.message}{upd_note}",
                         )
             else:
                 ctx.ok(f"marketplace {mkt_name}: ok")
@@ -7623,7 +7633,8 @@ def _phase_marketplaces(ctx):
                 ctx.action(f"marketplace {mkt_name}: added ({source_url})")
             else:
                 _report_marketplace_add_failure(
-                    ctx, mkt_name, source_url, add_result)
+                    ctx, mkt_name, source_url, add_result,
+                    auth_help=mkt_def.get("auth_help", ""))
 
 
 def _phase_plugins(ctx):

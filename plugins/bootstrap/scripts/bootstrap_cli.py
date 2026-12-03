@@ -1719,7 +1719,21 @@ def cmd_install_hook(args) -> int:
 
 # --------------------------------------------------------------------------
 
+def _harden_stdio() -> None:
+    """Make stdout/stderr unable to raise UnicodeEncodeError.
+
+    A Windows console on cp1252 cannot encode the check marks the event
+    stream prints; keep the stream's own encoding (a legacy console would show
+    mojibake for utf-8) but replace what it cannot encode.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="replace")
+
+
 def main(argv=None) -> int:
+    _harden_stdio()
     parser = argparse.ArgumentParser(
         prog="bootstrap",
         description="Inspect lifecycle passes, run a full pass now, or reset cooldowns.")

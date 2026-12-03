@@ -865,3 +865,44 @@ class TestProjectPython:
         monkeypatch.setenv("VIRTUAL_ENV", str(tmp_path / "activated"))
         assert cli.main(["python"]) == 0
         assert capsys.readouterr().out.strip() == self._expected(activated)
+
+
+# --------------------------------------------------------------------------
+# Console encoding: a cp1252 console must not crash the streamed output
+# --------------------------------------------------------------------------
+
+class TestUnencodableConsole:
+
+    def _cp1252_streams(self, monkeypatch):
+        import io
+        out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict")
+        err = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict")
+        monkeypatch.setattr(sys, "stdout", out)
+        monkeypatch.setattr(sys, "stderr", err)
+        return out, err
+
+    def test_drain_survives_unencodable_character(self, tmp_path, monkeypatch):
+        out, _err = self._cp1252_streams(monkeypatch)
+        events = tmp_path / "events.jsonl"
+        events.write_text(
+            json.dumps({"event": "note", "message": "\u2718 failed"}) + "\n",
+            encoding="utf-8")
+        monkeypatch.setattr(cli, "_render", lambda line, verdict=True: "x \u2718 y")
+        cli._harden_stdio()
+        cli._drain(str(events), 0)  # raised UnicodeEncodeError before the fix
+        out.flush()
+        assert b"x ? y" in out.buffer.getvalue()
+
+    def test_main_hardens_stdio_before_any_output(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(cli, "_harden_stdio", lambda: calls.append(1))
+        with pytest.raises(SystemExit):
+            cli.main(["--help"])
+        assert calls == [1]
+
+    def test_stderr_write_survives_unencodable_character(self, monkeypatch):
+        _out, err = self._cp1252_streams(monkeypatch)
+        cli._harden_stdio()
+        sys.stderr.write("bad \u2718\n")
+        sys.stderr.flush()
+        assert b"bad ?" in err.buffer.getvalue()
