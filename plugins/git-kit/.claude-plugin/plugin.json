@@ -1,6 +1,6 @@
 {
   "name": "git-kit",
-  "version": "0.67.1",
+  "version": "0.67.2",
   "dependencies": [
     "bootstrap"
   ],

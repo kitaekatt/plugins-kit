@@ -372,6 +372,9 @@ def update(
         )
 
     folder = resolved.folder(project_root)
+    if status in {"closed", "archived"} and (
+            not folder.is_dir() or _read_task_yaml(folder, resolved.canonical)["task"].get("status") != status):
+        _check_pre_close(resolved, project_root)
     initialized = False
     if not folder.is_dir():
         if not allow_init:

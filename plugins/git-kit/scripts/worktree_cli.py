@@ -53,6 +53,7 @@ def main(argv: list[str]) -> int:
     scope.add_argument("--task")
     close = commands.add_parser("check-task-close")
     close.add_argument("--task", required=True)
+    close.add_argument("--task-ref", help="Also match this canonical task ref")
     close.add_argument("--json", action="store_true")
     discard = commands.add_parser("discard")
     discard.add_argument("--id", required=True)
@@ -122,8 +123,8 @@ def main(argv: list[str]) -> int:
         elif args.command == "parked":
             result = obj.parked(session=args.session, task=args.task)
         elif args.command == "check-task-close":
-            result = obj.check_task_close(args.task)
-            result = {"allowed": result["allowed"], "parked": result["parked"]}
+            result = obj.check_task_close(args.task, args.task_ref)
+            result.pop("maintenance", None)
         elif args.command == "discard":
             result = obj.discard(args.id, approved=read_object(args.apply) if args.apply else None, force=args.force)
         elif args.command == "release":

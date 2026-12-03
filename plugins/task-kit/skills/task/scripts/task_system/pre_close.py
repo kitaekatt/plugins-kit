@@ -1,7 +1,7 @@
 """Optional repository command gate for task close and archive.
 
-The repository's .claude/bootstrap.json may set task_kit.pre_close to an argv
-list or an object with argv and required_paths. Whole arguments {task},
+The repository may select the Git Kit check or set a custom argv command in
+task_kit.pre_close. Whole custom arguments {task},
 {task_id}, and {repo} name the canonical ref, folder slug, and absolute project
 root. No shell or cross-plugin import runs.
 """
@@ -9,6 +9,7 @@ root. No shell or cross-plugin import runs.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -17,6 +18,40 @@ from typing import Any
 
 class PreCloseError(ValueError):
     """The configured command refused closure or could not establish safety."""
+
+
+def _git_kit_command(root: Path) -> list[str]:
+    from bootstrap_lib.plugin_resolve import list_enabled_plugins
+
+    ref = "git-kit@plugins-kit"
+    interpreter = os.environ.get("BOOTSTRAP_PYTHON")
+    if not interpreter:
+        raise PreCloseError("pre-close: the required Git Kit checker needs BOOTSTRAP_PYTHON")
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    plugins = config / "plugins"
+    try:
+        enabled = {}
+        # Registry v2 may keep enablement only in settings. Use the same user
+        # config directory as the registry, with project settings taking precedence.
+        for settings in (config / "settings.json", root / ".claude/settings.json",
+                         root / ".claude/settings.local.json"):
+            try:
+                data = json.loads(settings.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                continue
+            if isinstance(data, dict) and isinstance(data.get("enabledPlugins"), dict):
+                enabled.update(data["enabledPlugins"])
+        installs, _ = list_enabled_plugins({}, str(plugins / "installed_plugins.json"), str(plugins),
+                                           enabled_refs={ref}, fallback_enabled_refs={ref} if enabled.get(ref) is True else set())
+    except (OSError, ValueError) as exc:
+        raise PreCloseError(f"pre-close: cannot resolve the installed Git Kit checker: {exc}") from exc
+    if len(installs) != 1:
+        raise PreCloseError("pre-close: this project requires the Git Kit checker, but no installation was found")
+    script = Path(installs[0].install_path) / "scripts/worktrees.py"
+    if not script.is_file():
+        raise PreCloseError(f"pre-close: the installed Git Kit checker is missing: {script}")
+    return [interpreter, str(script), "check-task-close", "--task", "{task_id}",
+            "--task-ref", "{task}", "--json", "--repo", "{repo}"]
 
 
 def check_pre_close(project_root: Path, canonical: str, task_id: str) -> None:
@@ -35,6 +70,9 @@ def check_pre_close(project_root: Path, canonical: str, task_id: str) -> None:
     if "pre_close" not in section:
         return
     command = section["pre_close"]
+    git_kit = command == "git-kit"
+    if git_kit:
+        command = _git_kit_command(root)
     required_paths: Any = []
     if isinstance(command, dict):
         unknown = set(command) - {"argv", "required_paths"}
@@ -43,7 +81,7 @@ def check_pre_close(project_root: Path, canonical: str, task_id: str) -> None:
         required_paths = command.get("required_paths", [])
         command = command.get("argv")
     if not isinstance(command, list) or not command or not all(isinstance(arg, str) and arg and "\0" not in arg for arg in command):
-        raise PreCloseError(f"pre-close: {config_path}: task_kit.pre_close must be a nonempty argv string list")
+        raise PreCloseError(f"pre-close: {config_path}: task_kit.pre_close must be 'git-kit' or a nonempty argv string list")
     if not isinstance(required_paths, list) or not all(
             isinstance(path, str) and path and "\0" not in path and Path(path).is_absolute() for path in required_paths):
         raise PreCloseError(f"pre-close: {config_path}: task_kit.pre_close.required_paths must be a list of absolute literal paths")
@@ -60,7 +98,9 @@ def check_pre_close(project_root: Path, canonical: str, task_id: str) -> None:
     try:
         result = subprocess.run(argv, cwd=root, stdin=subprocess.DEVNULL, capture_output=True,
                                 text=True, encoding="utf-8", timeout=120, check=False)
-    except FileNotFoundError:
+    except FileNotFoundError as exc:
+        if git_kit:
+            raise PreCloseError(f"pre-close: cannot run the required Git Kit checker: {exc}") from exc
         print(f"task-kit pre-close: configured executable is absent: {argv[0]}; check omitted", file=sys.stderr)
         return
     except (OSError, UnicodeDecodeError, subprocess.SubprocessError) as exc:
@@ -75,5 +115,5 @@ def check_pre_close(project_root: Path, canonical: str, task_id: str) -> None:
             or not isinstance(response.get("parked"), list)
             or not all(isinstance(entry, dict) for entry in response["parked"])):
         raise PreCloseError(f"pre-close: checker must return {{allowed: boolean, parked: [objects]}} for {canonical}")
-    if not response["allowed"] or response["parked"]:
+    if not response["allowed"] or response["parked"] or (git_kit and response.get("claimed")):
         raise PreCloseError(f"pre-close: {canonical} is blocked: {json.dumps(response)}")

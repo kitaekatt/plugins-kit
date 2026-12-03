@@ -82,9 +82,15 @@ Requires an existing folder whose stored status is active. Sets
 
 ### Optional pre-close command
 
-The repository's `.claude/bootstrap.json` can configure `task_kit.pre_close`
-as a nonempty argv string list or an object with `argv` and `required_paths`.
-Both close and archive run this command before they change files.
+Set `task_kit.pre_close` to `"git-kit"` in `.claude/bootstrap.json` to check
+for claimed and parked worktrees. Task Kit finds the installed Git Kit
+checker and passes the task slug and canonical ref. If the checker is
+unavailable or refuses, the task stays open.
+
+A custom `task_kit.pre_close` command can be a nonempty argv string list
+or an object with `argv` and `required_paths`.
+Close and archive run the check before changing files. An update that sets
+status to closed or archived also runs it.
 Archive also runs it before repair of an interrupted archive. The default is no command.
 
 The command runs in the absolute project root, without a shell. Whole arguments
