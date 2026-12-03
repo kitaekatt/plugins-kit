@@ -480,7 +480,9 @@ class Lifecycle:
         record["operation"]["phase"] = "failed"
         self.fail(record, exc)
 
-    def setup(self, record: dict[str, Any], selected: list[Step], config: Pool) -> None:
+    def setup(self, record: dict[str, Any], selected: list[Step], config: Pool, *, exact_recreate: bool = False) -> None:
+        from worktree_retirement import remove_setup_root, setup_roots
+
         path = self.record_path(record)
         log = self.state / "logs" / f"{record['id']}.log"
         log.parent.mkdir(parents=True, exist_ok=True)
@@ -489,7 +491,11 @@ class Lifecycle:
         probe: list[str | None] = []  # One probe clone per call, made only when a step qualifies.
         for step in selected:
             self.transition(record, record["operation"]["name"], f"setup:{step.id}")
-            safety.remove_outputs(path, step.recreate)
+            if exact_recreate:
+                for output in setup_roots(path, step.recreate):
+                    remove_setup_root(path, output)
+            else:
+                safety.remove_outputs(path, step.recreate)
             started = time.perf_counter()
             inputs = [name for name, ids in config.rerun_files.items() if step.id in ids]
             reason = "pool.copy_on_write is false" if not config.copy_on_write else cow.source_reason(source, path, step, inputs)
@@ -666,6 +672,8 @@ class Lifecycle:
 
     @operation
     def adopt(self, identifier: str, agent: str, session: str, *, process: dict[str, Any] | None = None) -> dict[str, Any]:
+        from worktree_retirement import setup_roots, validate_trimmed_setup
+
         self.initialize()
         wt.validate_task(self.repo, agent)
         if agent in {".state", ".staging"} or not session.strip():
@@ -678,6 +686,13 @@ class Lifecycle:
             require_free_agent(self.read_records(), agent)
             path = self.unheld_path(record)
             config = self.record_upstream(record).config
+            trimmed = record.get("setup", {}).get("trimmed_steps", {})
+            selected = [step for step in config.pool.setup
+                        if step.id in trimmed or (step.path_bound and not record.get("stable_path"))]
+            if trimmed:
+                validate_trimmed_setup(path, trimmed, config.pool)
+                for step in selected:
+                    setup_roots(path, step.recreate)
             destination = path if record.get("stable_path") else self.namespace / agent
             if destination != path and (destination.exists() or destination.is_symlink()):
                 raise ValueError(f"Claim destination already exists: {destination}")
@@ -696,8 +711,12 @@ class Lifecycle:
                 raise ValueError(f"adopt kept claim {record['holder']['claim']}: {exc}") from exc
         try:
             # Adoption preserves the branch, commits and working files.
-            if not record.get("stable_path"):
-                self.setup(record, [step for step in config.pool.setup if step.path_bound], config.pool)
+            if selected or not record.get("stable_path"):
+                if trimmed:
+                    self.setup(record, selected, config.pool, exact_recreate=True)
+                else:
+                    self.setup(record, selected, config.pool)
+                record["setup"].pop("trimmed_steps", None)
             extensions.run(record, "after_take", config.after_take, self.state, self.save)
             path = self.record_path(record)
             record.update(branch=wt.git(path, "branch", "--show-current"), head=wt.git(path, "rev-parse", "HEAD"),
@@ -1222,9 +1241,12 @@ class Lifecycle:
 
     def fill_pool(self, recycled: list[dict[str, Any]], result: dict[str, Any], config: Pool) -> None:
         """Keep a bounded number of setup jobs active, publishing each independently."""
+        from worktree_retirement import trim_parked_setup
+
         workers = min(config.build_workers, config.size)
         pending: dict[Future[None], tuple[str, bool]] = {}
         failed = 0
+        trimmed = False
         with ThreadPoolExecutor(max_workers=workers) as executor:
             while True:
                 while len(pending) < workers:
@@ -1240,6 +1262,10 @@ class Lifecycle:
                         disk["blocked"] = disk["free_percent"] <= disk["floor_percent"]
                         result["disk"] = disk
                         if disk["blocked"]:
+                            if not pending and not trimmed:
+                                result["parked_trim"] = trim_parked_setup(self)
+                                trimmed = True
+                                continue
                             break
                         with _file_lock(self.state / "claim.lock", blocking=True):
                             record, recycle = self.new_record(config), False

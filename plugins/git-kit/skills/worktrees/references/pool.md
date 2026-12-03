@@ -541,6 +541,13 @@ deleted, and a branch ref stays. When the directory is gone but Git still regist
 record stays parked and its blocker names `git worktree prune`, which drops the stale
 registration so the next maintenance retires the record.
 
+At the disk floor, maintenance can reclaim ignored outputs that a setup step
+declares in `setup[].recreate` from parked worktrees. It checks the Git
+registration, claim, and process evidence before removing outputs. The parked
+checkout, its branch, and its work stay in place. Adoption runs the setup
+steps that need their outputs back. The wider `pool.rebuildable` list applies
+to ordinary retirement.
+
 Only ignored outputs declared by `setup[].recreate` or matched by
 `pool.rebuildable` qualify for removal. Git-kit checks each output before removal.
 Unique ignored data remains in place. Removal uses no blanket `--force`.
