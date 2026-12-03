@@ -26,6 +26,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in ("HOME", "USERPROFILE"):
         monkeypatch.setenv(name, str(home))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude"))
+    monkeypatch.setenv("BOOTSTRAP_PYTHON", sys.executable)
     monkeypatch.setenv("CLAUDE_BOOTSTRAP_DATA_ROOT", str(tmp_path / "plugin-data"))
     root = tmp_path / "project"
     root.mkdir()
@@ -45,7 +46,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
-def configure(project: Path, command: list[str] | dict[str, object]) -> None:
+def configure(project: Path, command: str | list[str] | dict[str, object]) -> None:
     config = project / ".claude/bootstrap.json"
     config.parent.mkdir(exist_ok=True)
     config.write_text(json.dumps({"task_kit": {"pre_close": command}}))
@@ -67,6 +68,50 @@ def test_parked_blocks_close_and_archive(project: Path, operation) -> None:
         operation("dev/tasks/recover", project)
     assert snapshot(project) == before
     assert subprocess.check_output(["git", "-C", str(project), "rev-parse", "HEAD"]) == head
+
+
+@pytest.mark.parametrize("status", ["closed", "archived"])
+def test_terminal_status_update_runs_pre_close(project: Path, status: str) -> None:
+    configure(project, [sys.executable, "-c",
+        "print('{\"allowed\":false,\"parked\":[{\"id\":\"w-waiting\"}]}')"])
+    before = snapshot(project)
+
+    with pytest.raises(StateOpError, match="w-waiting"):
+        state_ops.update("dev/tasks/recover", project, status=status)
+
+    assert snapshot(project) == before
+
+
+@pytest.mark.parametrize("custom_config", [False, True], ids=["registry", "custom-cache"])
+@pytest.mark.parametrize("operation", [state_ops.close, location_ops.archive_task])
+def test_git_kit_pre_close_resolves_current_install_and_blocks_claims(
+    project: Path, monkeypatch: pytest.MonkeyPatch, operation, custom_config: bool,
+) -> None:
+    config = project.parent / ("custom-claude" if custom_config else "home/.claude")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    plugins = config / "plugins"
+    install = plugins / "cache/plugins-kit/git-kit/0.67.2"
+    script = install / "scripts/worktrees.py"
+    script.parent.mkdir(parents=True)
+    (install / "bootstrap.json").write_text("{}", encoding="utf-8")
+    if custom_config:
+        (config / "settings.json").write_text('{"enabledPlugins":{"git-kit@plugins-kit":true}}', encoding="utf-8")
+    registry = {} if custom_config else {
+        "git-kit@plugins-kit": [{"installPath": str(install), "version": "0.67.2"}],
+    }
+    (plugins / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": registry}), encoding="utf-8")
+    script.write_text(
+        "import sys; from pathlib import Path; "
+        "assert sys.argv[1:] == ['check-task-close','--task','recover','--task-ref','dev/tasks/recover',"
+        "'--json','--repo',str(Path.cwd())]; "
+        "print('{\"allowed\":false,\"parked\":[],\"claimed\":[{\"id\":\"w-claimed\"}]}')",
+        encoding="utf-8",
+    )
+    configure(project, "git-kit")
+    before = snapshot(project)
+    with pytest.raises(StateOpError, match="w-claimed"):
+        operation("dev/tasks/recover", project)
+    assert snapshot(project) == before
 
 
 @pytest.mark.parametrize("output,code", [("not JSON", 0), ('{"allowed":"yes","parked":[]}', 0),

@@ -119,9 +119,9 @@ claims a parked entry, preserves its branch and files, and completes setup at
 the agent path. A lost adoption reports the winning holder. Live or uncertain
 process evidence blocks adoption. Failed setup keeps the adopting claim.
 
-`check-task-close --task <id> --json` returns `allowed` and `parked` fields.
-A configured task-kit pre-close command can use this result to block close
-and archive while the task has parked work.
+`check-task-close --task <id> --json` reports claimed and parked work.
+Set `task_kit.pre_close` to `"git-kit"` in the project manifest so Task Kit
+runs this check before close and archive.
 
 `discard --id <worktree-id> --propose` identifies the target and work at risk.
 `discard --id <worktree-id> --apply <approved.json>` applies explicit user

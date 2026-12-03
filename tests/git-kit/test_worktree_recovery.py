@@ -123,6 +123,18 @@ def test_parked_listing_scope(lifecycle) -> None:
     assert '"other_parked_count": 2' in message
 
 
+def test_task_close_finds_claimed_and_parked_work_under_both_task_refs(lifecycle) -> None:
+    parked = park(lifecycle, task="dev/tasks/recover")
+    lifecycle.maintain()
+    claimed = lifecycle.take("working", "session", "recover", process=holder())
+
+    result = lifecycle.check_task_close("recover")
+
+    assert result["allowed"] is False
+    assert [row["id"] for row in result["parked"]] == [parked["id"]]
+    assert [row["id"] for row in result["claimed"]] == [claimed["id"]]
+
+
 @pytest.mark.parametrize("blocking", ["holder", "live", "uncertain"])
 def test_adopt_preserves_blocked_work(lifecycle, blocking: str) -> None:
     obj = lifecycle
