@@ -9,13 +9,133 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import worktree_migration as migration
+import worktree_preparation as preparation
 import worktree_safety as safety
 import worktrees as wt
 from worktree_config import read_object
-from worktree_paths import path_identity, registration_matches
+from worktree_paths import case_insensitive, path_identity, registration_matches
 
 if TYPE_CHECKING:
+    from worktree_config import Pool
     from worktree_lifecycle import Lifecycle
+
+
+def trim_parked_setup(obj: Lifecycle) -> dict[str, Any]:
+    """Recover disk space for spares without retiring their parked neighbors."""
+    from worktree_pool import _file_lock
+
+    result: dict[str, Any] = {"roots_removed": 0, "trimmed": [], "skipped": 0, "skip_reasons": []}
+    for listed in obj.read_records():
+        if listed["state"] != "parked":
+            continue
+        disk = obj.disk()
+        if disk["free_percent"] > disk["floor_percent"]:
+            break
+        removed: list[str] = []
+        with _file_lock(obj.state / "claim.lock", blocking=True):
+            record = obj.get(listed["id"])
+            if record["state"] != "parked":
+                continue
+            try:
+                _trim_setup(obj, record, removed)
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                result["skipped"] += 1
+                if len(result["skip_reasons"]) < 20:
+                    result["skip_reasons"].append({"id": record["id"], "path": record["path"],
+                                                    "reason": str(exc)[:500]})
+        if removed:
+            result["roots_removed"] += len(removed)
+            if len(result["trimmed"]) < 20:
+                result["trimmed"].append({"id": record["id"], "path": record["path"], "outputs": removed[:20]})
+    return result
+
+
+def _trim_setup(obj: Lifecycle, record: dict[str, Any], removed: list[str]) -> None:
+    """Caller holds claim.lock through the evidence, journal write and removal."""
+    if record.get("holder") or migration.legacy_problem(obj, record):
+        return
+    path = obj.record_path(record)
+    marker = path / ".git"
+    if not marker.is_file() or marker.is_symlink():
+        return
+    identity = path_identity(path)
+    # Include inactive aliases if they still report a holder or uncertain worker.
+    for other in obj.read_records():
+        if other["id"] != record["id"] and path_identity(Path(other["path"])) == identity:
+            if other.get("holder") or (other.get("worker") and safety.process_state(other["worker"]) != "dead"):
+                return
+    config = obj.record_upstream(record).config.pool
+    trimmed = record.get("setup", {}).get("trimmed_steps", {})
+    definitions = validate_trimmed_setup(path, trimmed, config)
+    for step in config.setup:
+        if not any((path / name).exists() for name in step.recreate):
+            continue
+        roots = setup_roots(path, step.recreate)
+        for name in roots:
+            disk = obj.disk()
+            if disk["free_percent"] > disk["floor_percent"]:
+                return
+            obj.unheld_path(record)
+            migration.process_check([record])
+            steps = record.setdefault("setup", {}).setdefault("trimmed_steps", {})
+            if step.id not in steps:
+                # An interrupted or partial deletion also needs this setup step on adoption.
+                steps[step.id] = definitions[step.id]
+                obj.save(record)
+            remove_setup_root(path, name)
+            removed.append(name)
+
+
+def validate_trimmed_setup(path: Path, trimmed: dict[str, str], config: Pool) -> dict[str, str]:
+    """Restore only the replaceable scope recorded when space was reclaimed."""
+    current = preparation.definitions(config)
+    for step_id, definition in trimmed.items():
+        if current.get(step_id) != definition:
+            raise ValueError(f"Cannot restore trimmed setup step {step_id}: the setup definition changed or was removed")
+    # Pool validates overlap between declared roots. Check case aliases on this filesystem too.
+    if case_insensitive(path):
+        roots = [Path(name.casefold()) for step in config.setup for name in step.recreate]
+        if any(left.is_relative_to(right) or right.is_relative_to(left)
+               for index, left in enumerate(roots) for right in roots[:index]):
+            raise ValueError("Setup output roots overlap on this filesystem")
+    return current
+
+
+def setup_roots(path: Path, names: list[str]) -> list[str]:
+    """Validate every root of a step before replacing any of them."""
+    present = []
+    for name in names:
+        relative = Path(name)
+        if relative.parts[0].casefold() == ".git":
+            raise ValueError(f"Git metadata cannot be a setup output: {name}")
+        target = safety.output_path(path, relative)
+        if target.is_symlink() or target.is_junction():
+            raise ValueError(f"Setup output is linked: {target}")
+        # Case-insensitive pathspecs also protect tracked names on case-folding filesystems.
+        git_name = relative.as_posix()
+        scope = ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", f":(icase,literal){git_name}"]
+        if wt.git(path, *scope):
+            raise ValueError(f"Setup output contains tracked or unignored data: {target}")
+        if not target.exists():
+            continue
+        result = subprocess.run(["git", "-C", str(path), "check-ignore", "-q", "--", git_name],
+                                capture_output=True, text=True, encoding="utf-8", check=False, timeout=120)
+        if result.returncode == 1 or not (target.is_dir() or target.is_file()):
+            raise ValueError(f"Setup output is not an ignored file or directory: {target}")
+        result.check_returncode()
+        present.append(name)
+    return present
+
+
+def remove_setup_root(path: Path, name: str) -> None:
+    """Full retirement may collapse ignored ancestors. Replace only this root."""
+    target = safety.output_path(path, Path(name))
+    if target.is_symlink() or target.is_junction():
+        raise ValueError(f"Setup output is linked: {target}")
+    if target.is_dir():
+        safety.remove_directory(target)
+    else:
+        target.unlink()
 
 
 def retire_duplicates(obj: Lifecycle) -> int:
