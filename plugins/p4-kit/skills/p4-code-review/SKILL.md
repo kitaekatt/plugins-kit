@@ -66,7 +66,7 @@ technique_skill:
         - n: 3
           action: |
             Launch ONE background Agent with `subagent_type: general-purpose`, `run_in_background: true`
-            and no `model` override, using this fixed runner brief (fill in the CL and record, add nothing else):
+            and `model: sonnet`, using this fixed runner brief (fill in the CL and record, add nothing else):
               Invoke p4-kit:p4-code-review with `<CL> --runner --snapshot <record>` (no `--snapshot` for a
               submitted or other-client CL), then read the skill's references/full-review.md and follow
               `full_review` in runner mode. Run it against `prepare_review.py <CL> [--snapshot <record>]`.

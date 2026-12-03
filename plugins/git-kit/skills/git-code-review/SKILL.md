@@ -60,7 +60,7 @@ technique_skill:
         - n: 3
           action: |
             Launch ONE background Agent with `subagent_type: general-purpose`, `run_in_background: true`
-            and no `model` override, using this fixed runner brief (fill in the shas, add nothing else;
+            and `model: sonnet`, using this fixed runner brief (fill in the shas, add nothing else;
             <sha> is the snapshot, or a committed range's tip):
               Invoke git-kit:git-code-review with `--snapshot <sha> --runner` (add `--base <base>`: the previous
               snapshot for a delta review, a committed range's base), then read the skill's
