@@ -131,7 +131,7 @@ class TestAdd:
         assert len(seen) == 2
         assert ["gh", "auth", "setup-git", "--hostname", "github.com"] in tools.calls
         assert tools.config == {KEY: ["git@github.com:acme/"]}
-        assert OKLINE in ctx.oks
+        assert OKLINE in ctx.actions
         assert any("added" in a for a in ctx.actions)
 
     def test_ssh_url_style_gets_ssh_prefix(self, monkeypatch):
@@ -179,7 +179,7 @@ class TestAdd:
         ctx = _run(_entry(auth_help="run /git-setup"))
         assert len(seen) == 2 and len(ctx.failures) == 1
         assert "run /git-setup" in ctx.failures[0]["message"]
-        assert OKLINE not in ctx.oks
+        assert OKLINE not in ctx.actions
 
     @pytest.mark.parametrize("output", [NOT_FOUND, NETWORK])
     def test_other_causes_change_nothing(self, monkeypatch, output):
@@ -250,7 +250,7 @@ class TestRefresh:
         ctx, tools, calls = self._run(monkeypatch, [SSH, None])
         assert not ctx.failures and len(calls) == 2
         assert tools.config == {KEY: ["git@github.com:acme/"]}
-        assert OKLINE in ctx.oks
+        assert OKLINE in ctx.actions
         assert any("updated (alwaysUpdate)" in o for o in ctx.oks)
 
     def test_refresh_without_gh_login_is_plain_failure(self, monkeypatch):
@@ -277,3 +277,26 @@ class TestSourceParsing:
     ])
     def test_github_ssh_source(self, source, expected):
         assert ml.github_ssh_source(source) == expected
+
+
+class TestUnpinRefresh:
+    def test_unpin_update_falls_back_and_retries(self, monkeypatch):
+        tools = _tools(monkeypatch)
+        monkeypatch.setattr(ml, "load_pin_markers", lambda: {"gated": {}})
+        monkeypatch.setattr(ml, "release_marketplace_pin",
+                            lambda name: LifecycleResult(True, name, "released"))
+        seq = [SSH, None]
+        calls = []
+
+        def update(name=""):
+            calls.append(name)
+            out = seq.pop(0)
+            if out is None:
+                return LifecycleResult(True, name, "updated")
+            return ml._cli_failure("update", name, out)
+
+        monkeypatch.setattr(ml, "update_marketplace", update)
+        ctx = _run(_entry(auth_help="run /git-setup"))
+        assert not ctx.failures and len(calls) == 2
+        assert tools.config == {KEY: ["git@github.com:acme/"]}
+        assert OKLINE in ctx.actions

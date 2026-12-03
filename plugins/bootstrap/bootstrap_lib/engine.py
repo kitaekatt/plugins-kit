@@ -7445,7 +7445,7 @@ def _retry_over_https(ctx, mkt_def, mkt_name, result, retry):
         return result
     retried = retry()
     if retried.passed:
-        ctx.ok(
+        ctx.action(
             f"marketplace {mkt_name}: SSH unavailable; using HTTPS with the gh "
             f"login for github.com/{owner}/")
     else:
@@ -7623,6 +7623,10 @@ def _phase_marketplaces(ctx):
             rel = release_marketplace_pin(mkt_name)
             if rel.passed:
                 upd = update_marketplace(mkt_name)
+                if not upd.passed:
+                    upd = _retry_over_https(
+                        ctx, mkt_def, mkt_name, upd,
+                        lambda: update_marketplace(mkt_name))
                 if upd.passed:
                     ctx.action(f"marketplace {mkt_name}: unpinned, {rel.message} + updated")
                 else:
