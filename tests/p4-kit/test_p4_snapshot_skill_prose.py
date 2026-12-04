@@ -55,9 +55,19 @@ def test_background_is_the_default_mode():
 def test_main_thread_freezes_then_launches_one_background_runner():
     tech = _technique()
     assert LAUNCHER + " freeze <CL>" in tech
-    assert "`subagent_type: general-purpose`, `run_in_background: true`" in tech
+    assert "`subagent_type: p4-kit:review-lane-<effort>`, `run_in_background: true`" in tech
+    assert "and `model: <id>`, with <id> and <effort> from step 0" in _flat(tech)
     assert "`<CL> --runner --snapshot <record>`" in tech
     assert tech.index(" freeze <CL>") < tech.index("run_in_background: true") < tech.index("On hand-back")
+
+
+def test_runner_model_is_resolved_from_the_profiles_before_any_freeze():
+    tech = _technique()
+    assert "        - n: 0\n" in tech
+    assert "render_review_profiles.py\" --runner-model" in tech
+    # The literal model the runner used to be launched with is gone.
+    assert "`model: sonnet`" not in tech
+    assert tech.index("--runner-model") < tech.index("Resolve the CL number") < tech.index(" freeze <CL>")
 
 
 def test_main_thread_returns_to_work_without_waiting():

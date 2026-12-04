@@ -59,6 +59,7 @@ DEFAULTS: dict[str, Any] = {
         },
     ],
     "codex_validator_concurrency": 4,
+    "runner_model": [_e("sonnet", "medium")],
 }
 
 
@@ -540,6 +541,95 @@ def test_a_resolved_table_without_codex_validator_concurrency_is_refused(
         _resolved(tmp_path)
 
     assert "codex_validator_concurrency" in str(excinfo.value)
+
+
+# --------------------------------------------------------------------------
+# runner_model: the background runner's own top-level entry list
+# --------------------------------------------------------------------------
+
+
+def test_a_project_layer_overrides_the_runner_model(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _resolved(tmp_path)["runner_model"] == [_e("sonnet", "medium")]
+
+    resolved = _resolved(tmp_path, project={"runner_model": [_e("opus", "high")]})
+
+    assert resolved["runner_model"] == [_e("opus", "high")]
+    assert rp.select_runner_entry(resolved) == _e("opus", "high")
+    capsys.readouterr()
+    assert _main(tmp_path, "--runner-model") == 0
+    assert capsys.readouterr().out == "id: opus\neffort: high\n"
+
+
+def test_the_runner_model_list_replaces_the_lower_layer_outright(tmp_path: Path) -> None:
+    resolved = _resolved(
+        tmp_path,
+        user={"runner_model": [_e("opus", "low"), _e("haiku", "low")]},
+        project={"runner_model": [_e("haiku", "high")]},
+    )
+
+    assert resolved["runner_model"] == [_e("haiku", "high")]
+
+
+def test_an_incomplete_runner_model_entry_is_a_hard_error_naming_layer_and_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _home, _project_root, project_path = _layers(tmp_path)
+
+    findings = _findings(tmp_path, project={"runner_model": [{"id": "opus"}]})
+
+    assert findings == [f"project {project_path}: runner_model[0] (opus): missing effort"]
+    for extra in ((), ("--runner-model",)):
+        assert _main(tmp_path, *extra) == 1
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "runner_model[0] (opus): missing effort" in captured.err
+
+
+def test_a_bare_runner_model_id_is_a_finding_not_a_crash(tmp_path: Path) -> None:
+    findings = _findings(tmp_path, user={"runner_model": ["sonnet"]})
+
+    assert any("runner_model" in finding and "states no effort" in finding for finding in findings)
+
+
+def test_the_runner_takes_the_first_entry_an_agent_can_run(tmp_path: Path) -> None:
+    resolved = _resolved(
+        tmp_path,
+        project={"runner_model": [_e("luna", "high"), _e("haiku", "low"), _e("opus", "high")]},
+    )
+
+    assert rp.select_runner_entry(resolved) == _e("haiku", "low")
+
+
+@pytest.mark.parametrize("model", [[_e("luna", "high")], [_e("luna", "high"), _e("sol", "low")]])
+def test_a_runner_model_with_no_agent_runnable_entry_is_rejected(
+    tmp_path: Path, model: list[dict[str, str]]
+) -> None:
+    with pytest.raises(rp.ConfigError, match="runner_model: names no model an Agent can run"):
+        _resolved(tmp_path, project={"runner_model": model})
+
+
+@pytest.mark.parametrize("bad", [[], _e("opus", "high"), [_e("opus", "minimal")]])
+def test_an_invalid_runner_model_shape_is_rejected(tmp_path: Path, bad: Any) -> None:
+    with pytest.raises(rp.ConfigError, match="runner_model"):
+        _resolved(tmp_path, project={"runner_model": bad})
+
+
+def test_a_resolved_table_without_runner_model_is_refused(
+    tmp_path: Path, defaults_path: Path
+) -> None:
+    _write_yaml(defaults_path, {k: v for k, v in DEFAULTS.items() if k != "runner_model"})
+    with pytest.raises(rp.ConfigError, match="required field missing: runner_model"):
+        _resolved(tmp_path)
+
+
+def test_the_projection_carries_the_runner_model(tmp_path: Path) -> None:
+    resolved = rp.apply_model_priority(_resolved(tmp_path))
+
+    rendered = yaml.safe_load(rp.render_projection(resolved))
+
+    assert rendered["runner_model"] == [_e("sonnet", "medium")]
 
 
 @pytest.mark.parametrize(

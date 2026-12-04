@@ -172,8 +172,9 @@ name: review-lane-@EFFORT@
 description: >-
   @EFFORT_TITLE@-effort executor for one @KIT@ reviewer or validator lane.
   @SKILL_NAME@ steps 6 and 7 select this agent when the resolved review profile
-  states `effort: @EFFORT@` on the model entry that lane runs. It is not
-  auto-selected.
+  states `effort: @EFFORT@` on the model entry that lane runs, and technique
+  background_review selects it for the background runner when the top-level
+  `runner_model` entry states that effort. It is not auto-selected.
 effort: @EFFORT@
 ---
 
@@ -191,6 +192,8 @@ authoritative and complete:
 - Return exactly the output the lane's prompt specifies and nothing else -- no
   preamble, no summary, no commentary about your own effort level.
 - As a reviewer, report only issues in the files present in your assigned chunk.
+- As the background runner (technique background_review) you are not a lane: your
+  prompt's brief is the whole task, so run the review it names and return what it asks for.
 
 This agent exists solely to bind an effort level. It adds no review criteria of
 its own. The lane's model is supplied at the call site and overrides any model
@@ -1256,6 +1259,33 @@ PROFILE_ROOT = {
     ),
 }
 
+
+
+def _runner_model_step(vcs: str) -> str:
+    """Technique step 0 of background_review: resolve the runner's model first.
+
+    The runner is launched before any profile is chosen (it selects data_only or
+    code itself), so its model is the top-level `runner_model` entry list, not a
+    per-profile value. `--runner-model` prints only the entry the skill launches,
+    keeping the main thread's added cost to one short command. It runs before the
+    target is picked and before any freeze, so a configuration error stops the
+    review with nothing to clean up, as step 0 of full_review does.
+    """
+    return (
+        "        - n: 0\n"
+        "          action: |\n"
+        "            Resolve the runner's model FIRST, before the target or any freeze, so a configuration error\n"
+        "            stops the review before any work happens. Run " + RENDER_LAUNCHER_SKILL[vcs] + " --runner-model\n"
+        "            with `--project-root <root>`, where <root> is " + PROFILE_ROOT[vcs] + "\n"
+        "            It prints the entry the runner launches under as two lines, `id: <model>` and\n"
+        "            `effort: <level>`: the first entry of the top-level `runner_model` list that an Agent can\n"
+        "            run (`sonnet`, `opus`, `haiku` or `fable`), resolved from the review-profile layers\n"
+        "            (references/configuration.md). NEVER merge the layers yourself. A non-zero exit STOPS the\n"
+        "            review: print the renderer's stderr verbatim, launch nothing, and never guess or default a model.\n"
+        "          tool: Bash\n"
+    )
+
+
 GIT_STEP1 = """\
         - n: 1
           action: |
@@ -1449,6 +1479,7 @@ GIT_BACKGROUND_TECHNIQUE = (
     "        - The target is this session's uncommitted work or a committed range (a ref, `<a>..<b>`, `<a>...<b>`, the upstream range). A merge or rebase in progress is neither: run `full_review` inline.\n"
     "        - \"`--inline` runs `full_review` in the foreground and skips this technique. `--runner --snapshot <sha> [--base <sha>]` marks the background agent itself: it runs `full_review` in runner mode and never this technique. Both read the procedure from references/full-review.md.\"\n"
     "      steps:\n"
+    + _runner_model_step("git") +
     "        - n: 1\n"
     "          action: |\n"
     "            Pick the target. Uncommitted work (`--working`, `--staged`, or no argument while `git status\n"
@@ -1466,8 +1497,9 @@ GIT_BACKGROUND_TECHNIQUE = (
     "          tool: Bash\n"
     "        - n: 3\n"
     "          action: |\n"
-    "            Launch ONE background Agent with `subagent_type: general-purpose`, `run_in_background: true`\n"
-    "            and `model: sonnet`, using this fixed runner brief (fill in the shas, add nothing else;\n"
+    "            Launch ONE background Agent with `subagent_type: git-kit:review-lane-<effort>`, `run_in_background: true`\n"
+    "            and `model: <id>`, with <id> and <effort> from step 0 (the agent type binds the effort, as for a\n"
+    "            lane), using this fixed runner brief (fill in the shas, add nothing else;\n"
     "            <sha> is the snapshot, or a committed range's tip):\n"
     "              Invoke git-kit:git-code-review with `--snapshot <sha> --runner` (add `--base <base>`: the previous\n"
     "              snapshot for a delta review, a committed range's base), then read the skill's\n"
@@ -1508,7 +1540,7 @@ GIT_BACKGROUND_TECHNIQUE = (
     "          tool: Bash\n"
     "      checklist:\n"
     "        - Target chosen: this session's own paths (freeze run before editing resumed) or a committed range's tip and base\n"
-    "        - ONE runner launched with `run_in_background: true` and the fixed brief; the user told in one line; no waiting, polling or sleeping\n"
+    "        - Runner model resolved first with `--runner-model` (a non-zero exit stopped the review); ONE runner launched with `run_in_background: true`, on that model and effort, with the fixed brief; the user told in one line; no waiting, polling or sleeping\n"
     "        - Findings and every `?` gate presented in one turn\n"
     "        - Uncommitted fixes reviewed as a delta (`--snapshot <snap2> --base <snap1>`); superseded snapshots dropped\n"
     "        - Landed with `snapshot_review.py land` only on the user's request or a named CLAUDE.md requirement, with the landed sha reported; otherwise reported ready\n"
@@ -1540,6 +1572,7 @@ P4_BACKGROUND_TECHNIQUE = (
     "        - The CL is pending with its files open in THIS workspace (freeze it, steps 2-3), or it is submitted or belongs to another client: that CL has no workspace files to protect, so skip step 2 and launch the runner with `<CL> --runner` and no `--snapshot` (prepare reads `p4 describe`; there is no frozen view, `--claim` is refused, files are read from the workspace).\n"
     "        - \"`--inline` runs `full_review` in the foreground and skips this technique. `<CL> --runner [--snapshot <record>]` marks the background agent itself: it runs `full_review` in runner mode and never this technique. Both read the procedure from references/full-review.md.\"\n"
     "      steps:\n"
+    + _runner_model_step("p4") +
     "        - n: 1\n"
     "          action: |\n"
     "            Resolve the CL number. A CL given in the arguments is used as given. Without one, a\n"
@@ -1566,8 +1599,9 @@ P4_BACKGROUND_TECHNIQUE = (
     "          tool: Bash\n"
     "        - n: 3\n"
     "          action: |\n"
-    "            Launch ONE background Agent with `subagent_type: general-purpose`, `run_in_background: true`\n"
-    "            and `model: sonnet`, using this fixed runner brief (fill in the CL and record, add nothing else):\n"
+    "            Launch ONE background Agent with `subagent_type: p4-kit:review-lane-<effort>`, `run_in_background: true`\n"
+    "            and `model: <id>`, with <id> and <effort> from step 0 (the agent type binds the effort, as for a\n"
+    "            lane), using this fixed runner brief (fill in the CL and record, add nothing else):\n"
     "              Invoke p4-kit:p4-code-review with `<CL> --runner --snapshot <record>` (no `--snapshot` for a\n"
     "              submitted or other-client CL), then read the skill's references/full-review.md and follow\n"
     "              `full_review` in runner mode. Run it against `prepare_review.py <CL> [--snapshot <record>]`.\n"
@@ -1607,7 +1641,7 @@ P4_BACKGROUND_TECHNIQUE = (
     "      checklist:\n"
     "        - Invoker identified from the `<command-name>` tag; a Claude-invoked review asked no pre-launch question\n"
     "        - CL frozen before editing resumed; a shelf the review did not create never touched (the workspace files frozen instead, or the user's choice)\n"
-    "        - ONE runner launched with `run_in_background: true` and the fixed brief; the user told in one line; no waiting, polling or sleeping\n"
+    "        - Runner model resolved first with `--runner-model` (a non-zero exit stopped the review); ONE runner launched with `run_in_background: true`, on that model and effort, with the fixed brief; the user told in one line; no waiting, polling or sleeping\n"
     "        - verify run on hand-back; findings, every `?` gate, fold-in candidates and changed files presented in one turn\n"
     "        - Fixes and fold-ins reviewed again on a new freeze; superseded records dropped\n"
     "        - verify reported with the snapshot id before the CL is submitted; nothing submitted by the agent\n"
@@ -2836,6 +2870,9 @@ Three layers are merged from lowest to highest precedence:
   resolved table, not just its fields.
 - Top-level `codex_validator_concurrency` is a positive integer; a higher layer stating it
   replaces the lower value. See "How a validator declaration is routed" below.
+- Top-level `runner_model` is an ordered list of `{id, effort}` entries like a reviewer's
+  `model`, and a PLAIN list: a higher layer stating it replaces the lower one outright. See
+  "The background runner's model" below.
 - Every other list, such as `selection.data_only_extensions`, is also a PLAIN list that a higher
   layer replaces outright.
 
@@ -2851,6 +2888,9 @@ missing field from the layer below:
   must state a complete `model` list in THAT layer -- every entry with both `id` and `effort`.
 - Every `validator_models` reason a layer states must be complete in that layer: one or more
   entries, each with both `id` and `effort`.
+- A top-level `runner_model` a layer states must be complete in that layer: every entry with
+  both `id` and `effort`. An entry missing its effort reads
+  `<layer> <path>: runner_model[<i>] (<model id>): missing effort`.
 - Nothing under a profile the layer disables is checked.
 
 The resolver collects every finding across every layer and reports them all at once, one per
@@ -2876,6 +2916,34 @@ when there are findings, and 2 when a layer is malformed or invalid.
 ```yaml
 @SHIPPED_DEFAULTS@
 ```
+
+## The background runner's model
+
+The background review (technique `background_review`) launches ONE runner agent that
+coordinates the review -- prepare, lane dispatch, render -- while the main thread keeps working.
+Every reviewer and validator lane takes its own model from the profile, so the runner needs
+only a modest one. The runner is launched BEFORE a profile is selected (the runner itself picks
+`data_only` or `code`), so its model is the top-level `runner_model`, not a per-profile value. The
+shipped default is
+
+```yaml
+runner_model:
+- {id: sonnet, effort: medium}
+```
+
+It is an ordered list of `{id, effort}` entries with the same completeness and plain-list
+replacement rules as a reviewer's `model`. The runner is a background Agent, and an Agent runs
+only a Claude model, so the skill launches the FIRST entry whose id is `sonnet`, `opus`, `haiku`
+or `fable`; entries before it are skipped, and a list naming none of those is a configuration
+error at resolve time. The launch binds the effort the way a lane does:
+`subagent_type: @KIT@:review-lane-<effort>` with `model: <id>`. A project that wants a
+different runner states it in `<project_root>/.claude/review_profiles.yaml`; a plugin never
+changes it. To print the entry the skill will launch, run
+
+    @RENDER_TOOL@ --runner-model --project-root <project root>
+
+which prints `id: <model>` and `effort: <level>` and nothing else, with the exit codes of the
+plain renderer.
 
 ## What an `effort` value may name
 

@@ -106,6 +106,9 @@ review stops. It is the same root the prepare bundle later reports as
   resolved table, not just its fields.
 - Top-level `codex_validator_concurrency` is a positive integer; a higher layer stating it
   replaces the lower value. See "How a validator declaration is routed" below.
+- Top-level `runner_model` is an ordered list of `{id, effort}` entries like a reviewer's
+  `model`, and a PLAIN list: a higher layer stating it replaces the lower one outright. See
+  "The background runner's model" below.
 - Every other list, such as `selection.data_only_extensions`, is also a PLAIN list that a higher
   layer replaces outright.
 
@@ -121,6 +124,9 @@ missing field from the layer below:
   must state a complete `model` list in THAT layer -- every entry with both `id` and `effort`.
 - Every `validator_models` reason a layer states must be complete in that layer: one or more
   entries, each with both `id` and `effort`.
+- A top-level `runner_model` a layer states must be complete in that layer: every entry with
+  both `id` and `effort`. An entry missing its effort reads
+  `<layer> <path>: runner_model[<i>] (<model id>): missing effort`.
 - Nothing under a profile the layer disables is checked.
 
 The resolver collects every finding across every layer and reports them all at once, one per
@@ -192,7 +198,42 @@ profiles:
 # The most codex validators step 7 runs at once. `codex exec` documents no
 # concurrency control; set the limit your account sustains in a user or project layer.
 codex_validator_concurrency: 4
+# The model the background review runner launches under (technique background_review,
+# step 3). The runner only coordinates -- prepare, lane dispatch, render -- because every
+# reviewer and validator lane takes its own model from the profile above, so a modest
+# entry is enough. It is launched before a profile is chosen, hence top level. The skill
+# launches the first entry naming a model an Agent can run (sonnet, opus, haiku, fable).
+runner_model:
+- {id: sonnet, effort: medium}
 ```
+
+## The background runner's model
+
+The background review (technique `background_review`) launches ONE runner agent that
+coordinates the review -- prepare, lane dispatch, render -- while the main thread keeps working.
+Every reviewer and validator lane takes its own model from the profile, so the runner needs
+only a modest one. The runner is launched BEFORE a profile is selected (the runner itself picks
+`data_only` or `code`), so its model is the top-level `runner_model`, not a per-profile value. The
+shipped default is
+
+```yaml
+runner_model:
+- {id: sonnet, effort: medium}
+```
+
+It is an ordered list of `{id, effort}` entries with the same completeness and plain-list
+replacement rules as a reviewer's `model`. The runner is a background Agent, and an Agent runs
+only a Claude model, so the skill launches the FIRST entry whose id is `sonnet`, `opus`, `haiku`
+or `fable`; entries before it are skipped, and a list naming none of those is a configuration
+error at resolve time. The launch binds the effort the way a lane does:
+`subagent_type: git-kit:review-lane-<effort>` with `model: <id>`. A project that wants a
+different runner states it in `<project_root>/.claude/review_profiles.yaml`; a plugin never
+changes it. To print the entry the skill will launch, run
+
+    "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${GIT_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}/scripts/render_review_profiles.py" --runner-model --project-root <project root>
+
+which prints `id: <model>` and `effort: <level>` and nothing else, with the exit codes of the
+plain renderer.
 
 ## What an `effort` value may name
 

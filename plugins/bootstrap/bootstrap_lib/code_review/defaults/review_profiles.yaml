@@ -46,3 +46,10 @@ profiles:
 # The most codex validators step 7 runs at once. `codex exec` documents no
 # concurrency control; set the limit your account sustains in a user or project layer.
 codex_validator_concurrency: 4
+# The model the background review runner launches under (technique background_review,
+# step 3). The runner only coordinates -- prepare, lane dispatch, render -- because every
+# reviewer and validator lane takes its own model from the profile above, so a modest
+# entry is enough. It is launched before a profile is chosen, hence top level. The skill
+# launches the first entry naming a model an Agent can run (sonnet, opus, haiku, fable).
+runner_model:
+- {id: sonnet, effort: medium}

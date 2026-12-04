@@ -20,8 +20,10 @@ Every model a layer names is an ENTRY stating both an id and an effort:
     - {id: opus, effort: high}
 
 A reviewer's ``model`` is an ordered list of entries; a validator reason is a
-list like it, of one or more entries. A layer that states a reviewer or a validator reason
-must state it completely, in that layer. Each gap is a FINDING, and
+list like it, of one or more entries; so is the top-level ``runner_model``, the
+model the background review runner launches under. A layer that states a
+reviewer, a validator reason or ``runner_model`` must state it completely, in
+that layer. Each gap is a FINDING, and
 ``resolve_config`` raises one error listing every finding across every layer.
 ``main --check`` prints the findings without rendering a table.
 """
@@ -45,7 +47,13 @@ DEFAULTS_PATH = _SCRIPT_DIR / "defaults" / CONFIG_NAME
 PathLike = str | Path
 Provenance = tuple[str, Path, str]
 
-TOP_LEVEL_FIELDS = frozenset({"profiles", "codex_validator_concurrency"})
+TOP_LEVEL_FIELDS = frozenset({"profiles", "codex_validator_concurrency", "runner_model"})
+# The model of the BACKGROUND RUNNER agent (technique background_review, step 3).
+# The runner is launched before a profile is selected -- the runner itself picks
+# data_only or code -- so the entry is top-level, not per profile. It is an
+# ordered entry list like a reviewer's `model`; the skill launches the first
+# entry an Agent can run (`select_runner_entry`).
+RUNNER_MODEL = "runner_model"
 # The most codex validators step 7 runs at once. `codex exec` documents no
 # concurrency control, so the bound is a configurable default rather than a
 # measured limit; a user who has observed their own account's limit states it
@@ -333,6 +341,7 @@ def completeness_findings(layer_data: Mapping[str, Any], source: PathLike) -> li
     * every non-disabled reviewer record the layer states must state a
       ``model`` list in this layer, and every entry in it must state an effort;
     * every validator reason the layer states must state every entry's effort;
+    * a ``runner_model`` the layer states must state every entry's effort;
     * a lane-level ``effort`` is the removed shape and is reported with the
       form that replaced it.
 
@@ -341,6 +350,8 @@ def completeness_findings(layer_data: Mapping[str, Any], source: PathLike) -> li
     """
     label = str(source)
     findings: list[str] = []
+    if RUNNER_MODEL in layer_data:
+        findings.extend(_entry_findings(layer_data[RUNNER_MODEL], label, RUNNER_MODEL))
     for profile in layer_data.get("profiles", []):
         if profile.get("disabled") is True:
             continue
@@ -403,6 +414,29 @@ def _validate_concurrency(value: Any, source: Path | str) -> None:
             source,
             CODEX_VALIDATOR_CONCURRENCY,
             f"must be a positive integer, got {value!r}",
+        )
+
+
+def _runner_ids(entries: Any) -> list[str]:
+    """Return the stripped ids of an already-validated runner entry list."""
+    return [entry["id"].strip() for entry in entries if isinstance(entry, dict)]
+
+
+def _runnable_runner_entries(entries: Any, source: Path | str) -> None:
+    """Require at least one entry the background runner can launch.
+
+    The runner is an Agent subagent, and an Agent runs only a Claude model: one
+    of ``model_declaration.CORE_IDS``. A list naming none would resolve and then
+    fail at launch, so it is rejected here, beside the line that caused it.
+    """
+    ids = _runner_ids(entries)
+    if not any(model_id in model_declaration.CORE_IDS for model_id in ids):
+        core = ", ".join(sorted(model_declaration.CORE_IDS))
+        _fail(
+            source,
+            RUNNER_MODEL,
+            f"names no model an Agent can run: {ids!r}; the runner is a background "
+            f"Agent, so at least one entry must be one of {core}",
         )
 
 
@@ -529,6 +563,8 @@ def _validate_layer(
     _validate_known_fields(value, TOP_LEVEL_FIELDS, source, "top level")
     if CODEX_VALIDATOR_CONCURRENCY in value:
         _validate_concurrency(value[CODEX_VALIDATOR_CONCURRENCY], source)
+    if RUNNER_MODEL in value:
+        _validate_entries(value[RUNNER_MODEL], source, RUNNER_MODEL)
     if "profiles" not in value:
         return
     profiles = value["profiles"]
@@ -574,6 +610,9 @@ def _validate_resolved(
     if CODEX_VALIDATOR_CONCURRENCY not in value:
         _fail(source, "top level", f"required field missing: {CODEX_VALIDATOR_CONCURRENCY}")
     _validate_concurrency(value[CODEX_VALIDATOR_CONCURRENCY], source)
+    if RUNNER_MODEL not in value:
+        _fail(source, "top level", f"required field missing: {RUNNER_MODEL}")
+    _validate_entries(value[RUNNER_MODEL], source, RUNNER_MODEL)
     if require_runtime_coverage and not profiles:
         _fail(source, "profiles", "must contain at least one active review profile")
 
@@ -601,6 +640,7 @@ def _validate_resolved(
 
     if not require_runtime_coverage:
         return
+    _runnable_runner_entries(value[RUNNER_MODEL], source)
     supported = sorted(lane_prompts.KNOWN_LANES - {"validator"})
     for index, profile in enumerate(profiles):
         location = f"profiles[{index}]"
@@ -779,11 +819,13 @@ def _complete_entries(value: Any, location: str) -> list[dict[str, str]]:
 def apply_model_priority(config: Mapping[str, Any]) -> dict[str, Any]:
     """Normalize every reviewer's and validator's entries in a resolved table.
 
-    Each reviewer's ``model`` becomes its ordered ``[{id, effort}, ...]`` list
-    and each validator reason its ordered entry list, with ids stripped. An entry
-    that is not complete raises ``ConfigError``.
+    Each reviewer's ``model`` becomes its ordered ``[{id, effort}, ...]`` list,
+    each validator reason its ordered entry list, and ``runner_model`` its
+    ordered entry list, with ids stripped. An entry that is not complete raises
+    ``ConfigError``.
     """
     resolved = deepcopy(dict(config))
+    resolved[RUNNER_MODEL] = _complete_entries(resolved[RUNNER_MODEL], RUNNER_MODEL)
     for profile in resolved.get("profiles", []):
         profile_location = f"profile {str(profile.get('id'))!r}"
         profile["validator_models"] = {
@@ -838,8 +880,22 @@ def canonical_projection(value: Mapping[str, Any]) -> dict[str, Any]:
         )
     return {
         "profiles": profiles,
+        RUNNER_MODEL: _complete_entries(active[RUNNER_MODEL], RUNNER_MODEL),
         CODEX_VALIDATOR_CONCURRENCY: active[CODEX_VALIDATOR_CONCURRENCY],
     }
+
+
+def select_runner_entry(config: Mapping[str, Any]) -> dict[str, str]:
+    """Return the entry the background runner launches under.
+
+    ``config`` is a resolved table. The runner is a background Agent subagent,
+    so the choice is the FIRST entry naming a model an Agent can run (one of
+    ``model_declaration.CORE_IDS``); entries before it are skipped. No such
+    entry raises ``ConfigError``.
+    """
+    entries = _complete_entries(config[RUNNER_MODEL], RUNNER_MODEL)
+    _runnable_runner_entries(entries, RUNNER_MODEL)
+    return next(entry for entry in entries if entry["id"] in model_declaration.CORE_IDS)
 
 
 def render_projection(value: Mapping[str, Any]) -> str:
@@ -878,10 +934,11 @@ def render(value: Mapping[str, Any], provenance: Sequence[Provenance] | None = N
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point for resolving review profiles.
 
-    Both modes share one exit contract: 1 when the layers hold completeness
+    All modes share one exit contract: 1 when the layers hold completeness
     findings (every finding on stderr, one per line), 2 when a layer is
     malformed or invalid. Without ``--check`` a clean resolve prints the table
-    and its provenance; with ``--check`` it prints no table and exits 0.
+    and its provenance; with ``--check`` it prints no table and exits 0; with
+    ``--runner-model`` it prints only the background runner's selected entry.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -893,12 +950,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--home",
         help="Override the home root used for the user layer (for isolated callers/tests)",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--check",
         action="store_true",
         help=(
             "Report every incomplete entry across all layers on stderr and print "
             "no table. Exit 0 complete, 1 findings, 2 malformed or invalid layer."
+        ),
+    )
+    mode.add_argument(
+        "--runner-model",
+        action="store_true",
+        help=(
+            "Print only the entry the background review runner launches under, as "
+            "`id: <model>` and `effort: <level>` lines, and no table. The error "
+            "exit codes are the same as without the flag."
         ),
     )
     args = parser.parse_args(argv)
@@ -915,6 +982,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"review profiles config error: {exc}", file=sys.stderr)
         return 2
 
+    if args.runner_model:
+        entry = select_runner_entry(config)
+        sys.stdout.write(f"id: {entry['id']}\neffort: {entry['effort']}\n")
+        return 0
     if args.check:
         sys.stdout.write(
             "review profiles: complete. " + render_provenance(provenance).splitlines()[0] + "\n"

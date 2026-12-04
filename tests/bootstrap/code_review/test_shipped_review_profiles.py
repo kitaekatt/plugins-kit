@@ -22,3 +22,10 @@ def test_shipped_defaults_resolve_cleanly(tmp_path: Path) -> None:
     config, _provenance = rp.resolve_config(tmp_path / "project", home=home)
     resolved = rp.apply_model_priority(config)
     assert resolved["profiles"]
+
+
+def test_shipped_runner_model_is_sonnet_at_medium_effort(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    config, _provenance = rp.resolve_config(tmp_path / "project", home=home)
+    assert rp.select_runner_entry(config) == {"id": "sonnet", "effort": "medium"}

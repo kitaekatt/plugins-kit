@@ -42,6 +42,20 @@ technique_skill:
         - The target is this session's uncommitted work or a committed range (a ref, `<a>..<b>`, `<a>...<b>`, the upstream range). A merge or rebase in progress is neither: run `full_review` inline.
         - "`--inline` runs `full_review` in the foreground and skips this technique. `--runner --snapshot <sha> [--base <sha>]` marks the background agent itself: it runs `full_review` in runner mode and never this technique. Both read the procedure from references/full-review.md."
       steps:
+        - n: 0
+          action: |
+            Resolve the runner's model FIRST, before the target or any freeze, so a configuration error
+            stops the review before any work happens. Run "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${CLAUDE_PLUGIN_ROOT}/scripts/render_review_profiles.py" --runner-model
+            with `--project-root <root>`, where <root> is the output of
+            `git rev-parse --show-toplevel` -- the same root prepare_review.py later reports
+            as `bundle.project_root`. If that command fails, print its stderr and stop the
+            review: prepare_review.py needs the same repository.
+            It prints the entry the runner launches under as two lines, `id: <model>` and
+            `effort: <level>`: the first entry of the top-level `runner_model` list that an Agent can
+            run (`sonnet`, `opus`, `haiku` or `fable`), resolved from the review-profile layers
+            (references/configuration.md). NEVER merge the layers yourself. A non-zero exit STOPS the
+            review: print the renderer's stderr verbatim, launch nothing, and never guess or default a model.
+          tool: Bash
         - n: 1
           action: |
             Pick the target. Uncommitted work (`--working`, `--staged`, or no argument while `git status
@@ -59,8 +73,9 @@ technique_skill:
           tool: Bash
         - n: 3
           action: |
-            Launch ONE background Agent with `subagent_type: general-purpose`, `run_in_background: true`
-            and `model: sonnet`, using this fixed runner brief (fill in the shas, add nothing else;
+            Launch ONE background Agent with `subagent_type: git-kit:review-lane-<effort>`, `run_in_background: true`
+            and `model: <id>`, with <id> and <effort> from step 0 (the agent type binds the effort, as for a
+            lane), using this fixed runner brief (fill in the shas, add nothing else;
             <sha> is the snapshot, or a committed range's tip):
               Invoke git-kit:git-code-review with `--snapshot <sha> --runner` (add `--base <base>`: the previous
               snapshot for a delta review, a committed range's base), then read the skill's
@@ -101,7 +116,7 @@ technique_skill:
           tool: Bash
       checklist:
         - Target chosen: this session's own paths (freeze run before editing resumed) or a committed range's tip and base
-        - ONE runner launched with `run_in_background: true` and the fixed brief; the user told in one line; no waiting, polling or sleeping
+        - Runner model resolved first with `--runner-model` (a non-zero exit stopped the review); ONE runner launched with `run_in_background: true`, on that model and effort, with the fixed brief; the user told in one line; no waiting, polling or sleeping
         - Findings and every `?` gate presented in one turn
         - Uncommitted fixes reviewed as a delta (`--snapshot <snap2> --base <snap1>`); superseded snapshots dropped
         - Landed with `snapshot_review.py land` only on the user's request or a named CLAUDE.md requirement, with the landed sha reported; otherwise reported ready
