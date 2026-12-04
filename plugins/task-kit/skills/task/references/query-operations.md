@@ -97,6 +97,8 @@ Operation signatures:
 - `task.py sessions [list] [--scope project|all] [--format text|json]
   [--root PATH]`
 - `task.py sessions release <ref> [--all-local] [--root PATH]`
+- `task.py sessions handoff <ref> [--handoff-ref REF --handoff-sha SHA]
+  [--root PATH]`
 - `task.py sessions publish [--root PATH]`
 
 Work creates a registration; release or a `/clear` ends it. Harness exit, resume
@@ -115,7 +117,13 @@ calling session's registration and needs the Claude Code session; outside a
 session, pass `--all-local` to remove every registration this machine holds
 for the task. Both release forms publish. `publish` drains committed but
 unpushed session files. A `not published` line means other machines cannot see
-the change; when it names outside commits, commit and push the task root first.
+the change. When it names outside commits, commit and push the task root first.
+
+Use `handoff` for a user-requested hand-off. If the project sets
+`task_kit.pre_handoff` to `"git-kit"` in `.claude/bootstrap.json`, give the
+published continuation branch and exact commit. The task folder must match
+its remote branch. The registration stays if Git Kit reports a blocker. See
+[hand-off](work-and-hand-off.md#hand_off).
 
 Release another session's registration only when the user asks. Work keeps a
 not-running registration from another session and names the release command.

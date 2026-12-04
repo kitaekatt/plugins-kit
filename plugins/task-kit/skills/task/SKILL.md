@@ -84,7 +84,7 @@ capability_skill:
     - id: hand_off
       keywords: [hand-off, hand off, package for a fresh session, resume in a new session, baton, continue in a new session]
       user_objective: "Package the folder so a fresh session resumes with one paste -- ONLY when the user invokes /task hand-off or /restart hand-off."
-      operation: "/task hand-off <ref> or /restart hand-off [<ref>] -- user-invoked; no CLI verb. Dispatches onto task.py update <ref> and task.py sessions release <ref> plus the agent-side packaging in the steps."
+      operation: "/task hand-off <ref> or /restart hand-off [<ref>] -- user-invoked. Dispatches onto task.py update <ref> and task.py sessions handoff <ref> plus the agent-side packaging in the steps."
       details: references/work-and-hand-off.md#hand_off
       steps:
         - n: 1
@@ -178,7 +178,7 @@ capability_skill:
     - id: sessions
       keywords: [who is working on, is anyone working on, working sessions, registered session, which session, release registration, unregister, stale registration, publish session records]
       user_objective: "See which Claude Code sessions are registered as working which tasks, release a registration, or publish this machine's pending records."
-      operation: task.py sessions [list] [--scope project|all] [--format text|json] [--root PATH] | task.py sessions release <ref> [--all-local] [--root PATH] | task.py sessions publish [--root PATH]
+      operation: task.py sessions [list] [--scope project|all] [--format text|json] [--root PATH] | task.py sessions release <ref> [--all-local] [--root PATH] | task.py sessions handoff <ref> [--handoff-ref REF --handoff-sha SHA] [--root PATH] | task.py sessions publish [--root PATH]
       details: references/query-operations.md#sessions
   gotchas:
     - "Never infer task status from a task_list reference; resolve the folder through list, show, or validate."

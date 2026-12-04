@@ -76,8 +76,8 @@ State-op conventions (Step 4):
   re-validation classification (exit 0 iff no findings, like ``update``).
 
 Working-session conventions:
-- A registration lasts from ``work`` until the hand-off step runs
-  ``sessions release <ref>``; harness exit, crash and resume do not end it.
+- A registration lasts from ``work`` until hand-off or explicit release.
+  Harness exit, crash and resume do not end it.
   The record lives in ``<task root>/.sessions/<host id>.yaml`` and is committed
   and pushed with the tasks' own repository. ``list``, ``show``, ``status``
   and ``sessions`` only READ it (offline, no writes).
@@ -86,7 +86,8 @@ Working-session conventions:
   that wrote them, ``unverified`` on any other) and this machine's pending
   files. ``sessions release <ref> [--all-local]`` removes this machine's
   registration of the caller's session (every local one with ``--all-local``)
-  and publishes. ``sessions publish`` publishes pending session files.
+  and publishes. ``sessions handoff <ref>`` runs the project's configured
+  hand-off check before release. ``sessions publish`` publishes pending files.
 - ``list`` appends `` [working: <host> <state> <age>; ...]`` to a task line that
   has registrations and gains ``sessions`` per task in ``--format json|yaml``.
 - ``~/.claude/task.local.yaml`` ``sessions:`` takes ``record`` (false turns
@@ -144,6 +145,7 @@ Usage:
     task.py move <ref> <dest> [--root PATH]
     task.py sessions [list] [--scope project|all] [--format text|json] [--root PATH]
     task.py sessions release <ref> [--all-local] [--root PATH]
+    task.py sessions handoff <ref> [--handoff-ref REF --handoff-sha SHA] [--root PATH]
     task.py sessions publish [--root PATH]
     task.py answers refresh|status|prune --format json --protocol N [--parent DIR ...] [...]
 """
@@ -747,6 +749,9 @@ def _cmd_sessions(args: argparse.Namespace) -> int:
     action = getattr(args, "sessions_action", None) or "list"
     if action == "release":
         return sessions_cli.release_command(root, args.ref, all_local=args.all_local)
+    if action == "handoff":
+        proof = sessions_cli.HandoffProof(args.handoff_ref, args.handoff_sha)
+        return sessions_cli.release_command(root, args.ref, all_local=False, handoff=proof)
     if action == "publish":
         return sessions_cli.publish_command(root)
     return sessions_cli.list_command(
@@ -1154,7 +1159,7 @@ def main(argv: list[str] | None = None) -> int:
     p_sessions = sub.add_parser(
         "sessions",
         help="Working-session registrations: list them (default), release this "
-        "machine's registration of a task, or publish pending session files. A "
+        "machine's registration of a task, hand off work, or publish pending session files. A "
         "registration is made by `work` and ends at hand-off.",
     )
     # A flag declared on the parser AND a subparser is overwritten by the subparser's default, so every subparser
@@ -1174,7 +1179,7 @@ def main(argv: list[str] | None = None) -> int:
                                  help="Output format (default: text).")
     p_sessions_release = sessions_sub.add_parser(
         "release",
-        help="Remove this machine's registration of the calling session on <ref> (the hand-off step), then publish. "
+        help="Remove this machine's registration of the calling session on <ref>, then publish. "
         "--all-local removes every registration this machine holds for the task.",
     )
     p_sessions_release.add_argument(
@@ -1184,6 +1189,13 @@ def main(argv: list[str] | None = None) -> int:
         help="Release every registration this machine holds for the task (the human's explicit cleanup).")
     p_sessions_release.add_argument("--root", type=Path, default=argparse.SUPPRESS,
                                     help="Project root the ref is relative to (default: cwd).")
+    p_sessions_handoff = sessions_sub.add_parser(
+        "handoff", help="Check that work can move to another machine, then release the calling session.")
+    p_sessions_handoff.add_argument("ref", help="Task path or bare task stub.")
+    p_sessions_handoff.add_argument("--handoff-ref", help="Published continuation branch, for example origin/feature.")
+    p_sessions_handoff.add_argument("--handoff-sha", help="Exact published continuation commit.")
+    p_sessions_handoff.add_argument("--root", type=Path, default=argparse.SUPPRESS,
+                                    help="Stable project checkout the ref is relative to (default: cwd).")
     p_sessions_publish = sessions_sub.add_parser(
         "publish", help="Commit and publish this machine's pending session files (drains an offline registration).")
     p_sessions_publish.add_argument("--root", type=Path, default=argparse.SUPPRESS,

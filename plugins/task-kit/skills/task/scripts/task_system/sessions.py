@@ -38,7 +38,7 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Mapping
+from typing import Callable, Iterable, Mapping
 
 import yaml
 
@@ -832,7 +832,8 @@ def register(identity: harness.Identity, machine: Machine, project_root: Path, r
 
 
 def release(identity: harness.Identity | None, machine: Machine, project_root: Path, ref: str, *,
-            all_local: bool = False, data_dir: Path | None = None) -> ReleaseResult:
+            all_local: bool = False, data_dir: Path | None = None,
+            before_handoff: Callable[[], None] | None = None) -> ReleaseResult:
     """Remove this machine's registrations of ``ref``: the caller's (its session id or process stamp), or with
     ``all_local`` every one this machine holds for the task (the human's explicit cleanup; no identity needed).
     Everything is read from, and written to, the root's file.
@@ -840,6 +841,8 @@ def release(identity: harness.Identity | None, machine: Machine, project_root: P
     if identity is None and not all_local:
         raise SessionsError("releasing the caller's registration needs the caller's session identity "
                             "(run it inside the Claude Code session, or pass --all-local)")
+    if before_handoff is not None and (identity is None or all_local):
+        raise SessionsError("hand-off requires the caller's registration")
     root, stub = _resolve_task_for_release(project_root, ref, machine)
     local = _sessions_dir(data_dir)
     notes: list[str] = []
@@ -847,7 +850,13 @@ def release(identity: harness.Identity | None, machine: Machine, project_root: P
     def matches(record: Record) -> bool:
         if all_local:
             return True
-        return record.session_id == identity.session_id or procstamp.same_process(record.stamp, identity.stamp)
+        if record.session_id == identity.session_id:
+            return True
+        if before_handoff is not None and (
+            record.harness == harness.CODEX_HARNESS or identity.harness == harness.CODEX_HARNESS
+        ):
+            return False
+        return procstamp.same_process(record.stamp, identity.stamp)
 
     prior = [r for item in _scan_root(root) if _owns(item, machine) for r in item.data.records
              if r.task == stub and matches(r)]
@@ -856,11 +865,14 @@ def release(identity: harness.Identity | None, machine: Machine, project_root: P
         with _locked(local, (), (root,)):
             edit = _RootEdit(root, machine)
             notes.extend(edit.notes)
-            removed = []
-            for path, record in edit.own_records():
-                if record.task == stub and matches(record):
-                    edit.remove(path, record)
-                    removed.append((path, record))
+            removed = [(path, record) for path, record in edit.own_records()
+                       if record.task == stub and matches(record)]
+            if before_handoff is not None:
+                if not removed:
+                    raise SessionsError(f"no registration for this session on {ref}; cannot hand off")
+                before_handoff()
+            for path, record in removed:
+                edit.remove(path, record)
             dropped = edit.sweep()
             _checkpoint("before_write")
             changed = edit.commit()
