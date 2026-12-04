@@ -47,11 +47,21 @@ def _technique(body: str) -> str:
 def test_main_thread_freezes_then_launches_one_background_runner() -> None:
     tech = _technique(_git())
     assert "snapshot_review.py\" freeze --paths" in tech
-    assert "`subagent_type: general-purpose`, `run_in_background: true`" in tech
+    assert "`subagent_type: git-kit:review-lane-<effort>`, `run_in_background: true`" in tech
+    assert "and `model: <id>`, with <id> and <effort> from step 0" in " ".join(tech.split())
     assert "--snapshot <sha> --runner" in tech
     # Freeze precedes the launch, which precedes the hand-back.
     assert tech.index("freeze --paths") < tech.index("run_in_background: true")
     assert tech.index("run_in_background: true") < tech.index("On hand-back")
+
+
+def test_runner_model_is_resolved_from_the_profiles_before_any_freeze() -> None:
+    tech = _technique(_git())
+    assert "        - n: 0\n" in tech
+    assert "render_review_profiles.py\" --runner-model" in tech
+    # The literal model the runner used to be launched with is gone.
+    assert "`model: sonnet`" not in tech
+    assert tech.index("--runner-model") < tech.index("Pick the target") < tech.index("freeze --paths")
 
 
 def test_main_thread_returns_to_work_without_waiting() -> None:

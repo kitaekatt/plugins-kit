@@ -7,6 +7,8 @@ An id with no harness there fails loudly.
 
 Named exemptions (a NEW Claude-only declaration is not exempt and fails):
   - workflow-kit EXECUTOR_MODELS: a Claude subagent running one shell command.
+  - review_profiles `runner_model`: the background runner is an Agent subagent, which
+    runs only a Claude model; the resolver rejects a list naming none.
 """
 
 from pathlib import Path

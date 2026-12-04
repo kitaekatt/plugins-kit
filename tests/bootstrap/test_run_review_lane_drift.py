@@ -66,11 +66,13 @@ class TestWrapperCopiesMatch:
         # git-kit and p4-kit require 0.175.0, which supplies
         # bootstrap_lib.code_review.validator_lane (imported by
         # run_validator_lane.py) and the resolved codex_validator_concurrency.
+        # git-kit and p4-kit require 0.180.0, which supplies the top-level
+        # runner_model entry and render_review_profiles.py --runner-model.
         # llm-kit's describe/run call bootstrap_lib.model_declaration (parse,
         # CORE_IDS), first shipped in bootstrap 0.129.0.
         expected = {
-            "git-kit": "0.175.0",
-            "p4-kit": "0.175.0",
+            "git-kit": "0.180.0",
+            "p4-kit": "0.180.0",
             "llm-kit": "0.160.0",
         }
         minimum = {"git-kit": "0.113.0", "p4-kit": "0.113.0",

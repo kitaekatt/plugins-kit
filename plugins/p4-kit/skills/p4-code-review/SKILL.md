@@ -39,6 +39,21 @@ technique_skill:
         - The CL is pending with its files open in THIS workspace (freeze it, steps 2-3), or it is submitted or belongs to another client: that CL has no workspace files to protect, so skip step 2 and launch the runner with `<CL> --runner` and no `--snapshot` (prepare reads `p4 describe`; there is no frozen view, `--claim` is refused, files are read from the workspace).
         - "`--inline` runs `full_review` in the foreground and skips this technique. `<CL> --runner [--snapshot <record>]` marks the background agent itself: it runs `full_review` in runner mode and never this technique. Both read the procedure from references/full-review.md."
       steps:
+        - n: 0
+          action: |
+            Resolve the runner's model FIRST, before the target or any freeze, so a configuration error
+            stops the review before any work happens. Run "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${CLAUDE_PLUGIN_ROOT}/scripts/render_review_profiles.py" --runner-model
+            with `--project-root <root>`, where <root> is the output of
+            `p4 -ztag -F %clientRoot% info` -- the same root prepare_review.py later reports
+            as `bundle.project_root`. When it prints nothing, no client workspace resolves:
+            omit `--project-root`, as prepare's `bundle.project_root` is then null too and
+            the resolver reads the project layer from the process working directory.
+            It prints the entry the runner launches under as two lines, `id: <model>` and
+            `effort: <level>`: the first entry of the top-level `runner_model` list that an Agent can
+            run (`sonnet`, `opus`, `haiku` or `fable`), resolved from the review-profile layers
+            (references/configuration.md). NEVER merge the layers yourself. A non-zero exit STOPS the
+            review: print the renderer's stderr verbatim, launch nothing, and never guess or default a model.
+          tool: Bash
         - n: 1
           action: |
             Resolve the CL number. A CL given in the arguments is used as given. Without one, a
@@ -65,8 +80,9 @@ technique_skill:
           tool: Bash
         - n: 3
           action: |
-            Launch ONE background Agent with `subagent_type: general-purpose`, `run_in_background: true`
-            and `model: sonnet`, using this fixed runner brief (fill in the CL and record, add nothing else):
+            Launch ONE background Agent with `subagent_type: p4-kit:review-lane-<effort>`, `run_in_background: true`
+            and `model: <id>`, with <id> and <effort> from step 0 (the agent type binds the effort, as for a
+            lane), using this fixed runner brief (fill in the CL and record, add nothing else):
               Invoke p4-kit:p4-code-review with `<CL> --runner --snapshot <record>` (no `--snapshot` for a
               submitted or other-client CL), then read the skill's references/full-review.md and follow
               `full_review` in runner mode. Run it against `prepare_review.py <CL> [--snapshot <record>]`.
@@ -106,7 +122,7 @@ technique_skill:
       checklist:
         - Invoker identified from the `<command-name>` tag; a Claude-invoked review asked no pre-launch question
         - CL frozen before editing resumed; a shelf the review did not create never touched (the workspace files frozen instead, or the user's choice)
-        - ONE runner launched with `run_in_background: true` and the fixed brief; the user told in one line; no waiting, polling or sleeping
+        - Runner model resolved first with `--runner-model` (a non-zero exit stopped the review); ONE runner launched with `run_in_background: true`, on that model and effort, with the fixed brief; the user told in one line; no waiting, polling or sleeping
         - verify run on hand-back; findings, every `?` gate, fold-in candidates and changed files presented in one turn
         - Fixes and fold-ins reviewed again on a new freeze; superseded records dropped
         - verify reported with the snapshot id before the CL is submitted; nothing submitted by the agent
