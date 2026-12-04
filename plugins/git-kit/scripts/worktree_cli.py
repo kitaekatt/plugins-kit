@@ -12,6 +12,7 @@ from worktree_config import read_object
 from worktree_lifecycle import Lifecycle, claim_for_agent, configure_repository
 from worktree_pool import remote_url
 from worktree_safety import process_identity
+import worktree_closeout as closeout
 import worktrees as wt
 
 
@@ -39,6 +40,8 @@ def main(argv: list[str]) -> int:
     take.add_argument("--agent", required=True, help=agent_help)
     take.add_argument("--session", required=True)
     take.add_argument("--task")
+    take.add_argument("--work-id")
+    take.add_argument("--purpose", default="development", choices=closeout.PURPOSES)
     take.add_argument("--holder-pid", type=int, help="Explicit holder fallback when no Claude session ancestor exists")
     take.add_argument("--wait", type=int, metavar="SECONDS",
                       help="Wait for a prepared spare (default: 120 in stable pools, 0 otherwise)")
@@ -65,6 +68,31 @@ def main(argv: list[str]) -> int:
     named = release.add_mutually_exclusive_group(required=True)
     named.add_argument("--claim")
     named.add_argument("--agent", help="the take --agent value")
+    prepare = commands.add_parser("prepare-finish", help="Record the expected delivery before publishing")
+    prepare.add_argument("--work-id", required=True)
+    prepare.add_argument("--ref", required=True)
+    prepare.add_argument("--sha", required=True)
+    prepare.add_argument("--claim", required=True)
+    reconcile_finish = commands.add_parser("reconcile-finish", help="Check delivery and retry the prepared group")
+    reconcile_finish.add_argument("--work-id", required=True)
+    finish = commands.add_parser("finish", help="Close eligible worktrees and preserve their commits")
+    selection = finish.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--work-id")
+    selection.add_argument("--task")
+    selection.add_argument("--id")
+    finish.add_argument("--handoff-ref")
+    finish.add_argument("--handoff-sha")
+    finish.add_argument("--claim", help="Token of the current checkout claim")
+    renew = commands.add_parser("renew", help="Renew an unexpired claim")
+    renew.add_argument("--claim", required=True)
+    commands.add_parser("identify", help="Read the claim for this checkout")
+    resource = commands.add_parser("register-resource", help="Record an exact preview resource receipt")
+    resource.add_argument("--claim", required=True)
+    resource.add_argument("--name", required=True)
+    resource.add_argument("--receipt", required=True)
+    schedule = commands.add_parser("schedule", help="Manage periodic maintenance on macOS")
+    schedule.add_argument("action", choices=("install", "status", "remove"))
+    schedule.add_argument("--interval", type=int)
     status = commands.add_parser("status")
     status.add_argument("--json", action="store_true")
     commands.add_parser("config", help="Read effective lifecycle settings")
@@ -77,7 +105,8 @@ def main(argv: list[str]) -> int:
     pool.add_argument("--background", action="store_true")
     pool.add_argument("--log", action="store_true")
     pool.add_argument("--quiet-if-off", action="store_true")
-    commands.add_parser("maintenance", help=argparse.SUPPRESS)
+    maintenance = commands.add_parser("maintenance", help=argparse.SUPPRESS)
+    maintenance.add_argument("--closeouts-only", action="store_true")
     migration_help = ("Inventory or apply legacy worktree cutover; exit Claude sessions whose cwd or open files "
                       "are inside candidate worktrees. Sessions elsewhere are reported as ignored_claude_processes; "
                       "uncertain process evidence blocks migration.")
@@ -109,6 +138,9 @@ def main(argv: list[str]) -> int:
         if args.command == "check-task-close" and lifecycle_off(args.repo):
             print(json.dumps({"allowed": True, "parked": []}))
             return 0
+        if args.command == "identify" and lifecycle_off(args.repo):
+            print(json.dumps({"outcome": "unmanaged"}))
+            return 0
         obj = Lifecycle(args.repo)
         if args.command in {"new", "remove"}:
             raise ValueError("Raw lifecycle mutation is unavailable; configure --propose, then take --agent --session or release --claim; legacy worktrees require migration")
@@ -116,6 +148,7 @@ def main(argv: list[str]) -> int:
             result = obj.take(args.agent, args.session, args.task,
                               process=process_identity(args.holder_pid) if args.holder_pid is not None else None,
                               wait_seconds=args.wait,
+                              work_id=args.work_id, purpose=args.purpose,
                               progress=lambda message: print(f"git-kit worktrees: {message}", file=sys.stderr, flush=True))
         elif args.command == "adopt":
             result = obj.adopt(args.id, args.agent, args.session,
@@ -129,6 +162,26 @@ def main(argv: list[str]) -> int:
             result = obj.discard(args.id, approved=read_object(args.apply) if args.apply else None, force=args.force)
         elif args.command == "release":
             result = obj.release(args.claim or claim_for_agent(obj, args.agent))
+        elif args.command == "prepare-finish":
+            result = obj.prepare_finish(args.work_id, args.ref, args.sha, args.claim)
+        elif args.command == "reconcile-finish":
+            result = obj.reconcile_finish(args.work_id)
+        elif args.command == "finish":
+            result = obj.finish(work_id=args.work_id, task=args.task, checkout=args.id,
+                                handoff_ref=args.handoff_ref, handoff_sha=args.handoff_sha, claim=args.claim)
+        elif args.command == "renew":
+            result = closeout.renew(obj, args.claim)
+        elif args.command == "identify":
+            result = closeout.identify(obj, args.repo)
+        elif args.command == "register-resource":
+            receipt = json.loads(args.receipt)
+            if not isinstance(receipt, dict):
+                raise ValueError("Resource receipt must be a JSON object")
+            result = closeout.register_resource(obj, args.repo, args.claim, args.name, receipt)
+        elif args.command == "schedule":
+            from worktree_schedule import schedule
+
+            result = schedule(obj, args.action, interval_seconds=args.interval)
         elif args.command == "migrate":
             result = obj.migrate(apply=args.apply, clones=args.clone)
         elif args.command in {"status", "list", "config"}:
@@ -141,9 +194,9 @@ def main(argv: list[str]) -> int:
             else:
                 result = obj.maintain()
         else:
-            result = obj.maintain()
+            result = obj.maintain(closeouts_only=args.closeouts_only)
         print(json.dumps(result, indent=2))
-        return 2 if result.get("outcome") == "failed" else 0
+        return 2 if result.get("outcome") in {"failed", "pending"} else 0
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         detail = exc.stderr if isinstance(exc, subprocess.CalledProcessError) else str(exc)
         if obj is not None and args.command in {"new", "remove"}:

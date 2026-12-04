@@ -27,6 +27,7 @@ import worktree_extensions as extensions
 import worktree_discard as discard_work
 import worktree_cow as cow
 import worktree_preparation as preparation
+import worktree_closeout as closeout
 
 ERRORS = (OSError, ValueError, subprocess.SubprocessError)
 TEXT_LIMIT = 500  # Characters of one stored text that status output keeps.
@@ -694,6 +695,7 @@ class Lifecycle:
             record = self.get(identifier)
             if record["state"] != "parked" or record.get("holder"):
                 raise ValueError(f"Adopt requires parked unheld work; winner/holder: {record.get('holder')}")
+            closeout.check_adoptable(self, record)
             require_free_agent(self.read_records(), agent)
             path = self.unheld_path(record)
             config = self.record_upstream(record).config
@@ -710,6 +712,9 @@ class Lifecycle:
             record.update(holder={"agent": agent, "session": session, "claim": f"c-{uuid.uuid4().hex}",
                                   "since": time.time(), **identity}, worker=safety.process_identity(os.getpid()),
                           state="taken", last_waiting=record.get("waiting"), waiting=None)
+            if record.get("closeout"):
+                record["closeout"].update(claim=record["holder"]["claim"], session=session,
+                                          generation=uuid.uuid4().hex)
             self.transition(record, "adopt", "reserved")
             try:
                 if destination != path:
@@ -749,9 +754,23 @@ class Lifecycle:
         return result
 
     @operation
+    def prepare_finish(self, work_id: str, ref: str, sha: str, claim: str) -> dict[str, Any]:
+        return closeout.prepare(self, work_id, ref, sha, claim)
+
+    @operation
+    def reconcile_finish(self, work_id: str) -> dict[str, Any]:
+        return closeout.reconcile_delivery(self, work_id)
+
+    @operation
+    def finish(self, **selection: Any) -> dict[str, Any]:
+        return closeout.finish(self, **selection)
+
+    @operation
     def take(self, agent: str, session: str, task: str | None = None, *, process: dict[str, Any] | None = None,
-             wait_seconds: int | None = None, progress: Callable[[str], None] | None = None) -> dict[str, Any]:
+             wait_seconds: int | None = None, progress: Callable[[str], None] | None = None,
+             work_id: str | None = None, purpose: str = "development") -> dict[str, Any]:
         config = load(self.repo).config
+        policy = closeout.claim_policy(config.pool.closeout_hours if config and config.pool else None, work_id, purpose)
         stable_paths = bool(config and config.pool and config.pool.stable_paths)
         if wait_seconds is None:
             wait_seconds = STABLE_POOL_WAIT_SECONDS if stable_paths else 0
@@ -760,13 +779,13 @@ class Lifecycle:
         deadline = time.monotonic() + wait_seconds
         while True:
             try:
-                return self.take_ready(agent, session, task, process=process, stable_paths=stable_paths)
+                return self.take_ready(agent, session, task, process=process, stable_paths=stable_paths, policy=policy)
             except (PoolEmpty, SparePreparationFailed):
                 if time.monotonic() >= deadline:
                     raise
                 if not self.wait_for_spare(deadline, progress):
                     # Refresh the final diagnostic, or claim a spare that became ready in the meantime.
-                    return self.take_ready(agent, session, task, process=process, stable_paths=stable_paths)
+                    return self.take_ready(agent, session, task, process=process, stable_paths=stable_paths, policy=policy)
 
     def wait_for_spare(self, deadline: float, progress: Callable[[str], None] | None) -> bool:
         launched = self.request_maintenance()
@@ -795,7 +814,7 @@ class Lifecycle:
         return False
 
     def take_ready(self, agent: str, session: str, task: str | None, *, process: dict[str, Any] | None,
-                   stable_paths: bool) -> dict[str, Any]:
+                   stable_paths: bool, policy: dict[str, Any] | None = None) -> dict[str, Any]:
         timings: dict[str, float] = {}
         phase_started = time.perf_counter()
 
@@ -815,6 +834,8 @@ class Lifecycle:
         record = None
         with _file_lock(self.state / "claim.lock", blocking=True):
             rows = self.read_records()
+            if policy:
+                closeout.check_group_open(self, policy["work_id"])
             # Historical hints only. Inspecting parked paths belongs to maintenance
             # and the explicit parked/status commands, never the take fast path.
             parked = [{**r, "session": (r.get("last_holder") or {}).get("session")}
@@ -840,6 +861,10 @@ class Lifecycle:
             record["holder"] = {"agent": agent, "session": session, "claim": f"c-{uuid.uuid4().hex}", "since": time.time(), **identity}
             record["worker"] = safety.process_identity(os.getpid())
             record["task"] = task
+            if policy:
+                record["closeout"] = {**policy, "claim": record["holder"]["claim"], "session": session}
+            else:
+                record.pop("closeout", None)
             # Reserve before rename; a crash leaves a holder and a journal.
             try:
                 record["state"] = "taken"
@@ -894,9 +919,12 @@ class Lifecycle:
             self.transition(record, "take", "complete")
             disk = self.disk()
             mark("finalize")
-            return {"id": record["id"], "path": record["path"], "claim": record["holder"]["claim"],
-                    "branch": branch, "head": oid, "disk": disk, "setup": record["setup"], "timings": timings,
-                    "parked": own_parked, "other_parked_count": len(parked) - len(own_parked)}
+            result = {"id": record["id"], "path": record["path"], "claim": record["holder"]["claim"],
+                      "branch": branch, "head": oid, "disk": disk, "setup": record["setup"], "timings": timings,
+                      "parked": own_parked, "other_parked_count": len(parked) - len(own_parked)}
+            if policy:
+                result["closeout"] = record["closeout"]
+            return result
         except ERRORS as exc:
             record["worker"] = None
             if stable and not handoff:
@@ -919,6 +947,8 @@ class Lifecycle:
             record = matches[0]
             if not record["holder"]:
                 return {"id": record["id"], "state": record["state"]}
+            if record.get("closeout"):
+                raise ValueError(f"Use finish --id {record['id']} for a closeout claim")
             if record.get("worker") and safety.process_state(record["worker"]) != "dead":
                 raise ValueError("Release blocked by a live or uncertain builder worker")
             self.record_path(record)
@@ -1006,6 +1036,8 @@ class Lifecycle:
         for record in self.read_records():
             if record["state"] in {"removed", "retired-duplicate"}:
                 continue
+            if record.get("closeout", {}).get("removing"):
+                continue  # Closeout checks its recovery ref before marking removal complete.
             pending_discard = (record["operation"].get("name") == "discard"
                                and (record.get("discard") or {}).get("outcome") == "applying")
             if record["state"] == "parked" and (record.get("holder") or not pending_discard):
@@ -1059,7 +1091,7 @@ class Lifecycle:
                     record["state"] = "parked"
                     record["waiting"] = "Holder ended; inspect preserved work before adoption"
                     self.fail(record, ValueError("Interrupted claim or dead holder; files preserved"))
-                elif not worker and safety.claim_idle(path, self.settings.config.pool.idle_claim_hours
+                elif not worker and not record.get("closeout") and safety.claim_idle(path, self.settings.config.pool.idle_claim_hours
                                                       if self.settings.config else 0):
                     # A live session that never released: nothing uses the worktree.
                     # Parking keeps the files; removal still needs full safety. last_claim
@@ -1160,7 +1192,7 @@ class Lifecycle:
             self.fail(record, exc)
             raise ValueError(f"prepare {record['id']} kept {record['path']}: {exc}; log: {record['error']['log']}") from exc
 
-    def maintain(self) -> dict[str, Any]:
+    def maintain(self, *, closeouts_only: bool = False) -> dict[str, Any]:
         self.initialize()
         from worktree_migration import legacy_problem
         from worktree_enforcement import maintenance_lock
@@ -1179,12 +1211,18 @@ class Lifecycle:
                 self._operation_upstreams = {}
             try:
                 config = self.clone_upstream(self.source()).config.pool
+                if closeouts_only:
+                    result["closeouts"] = closeout.run_due(self, config)
+                    atomic_json(self.state / "maintenance.json", {**worker, **result, "finished": time.time()})
+                    return result
                 with _file_lock(self.state / "claim.lock", blocking=True):
                     from worktree_retirement import retire_duplicates
                     result["duplicates_retired"] = retire_duplicates(self)
                     self.reconcile()
                     from worktree_retirement import recheck_parked
                     parked_ids = {r["id"] for r in self.read_records() if r["state"] == "parked"}
+                if config.closeout_hours is not None:
+                    result["closeouts"] = closeout.run_due(self, config)
                 # Each parked tree takes claim.lock itself, so take, release and status wait for one tree, not all.
                 result["parked_recheck"] = recheck_parked(self, lock_each=True)
                 result["removed"] = [r["id"] for r in self.read_records() if r["id"] in parked_ids and r["state"] == "removed"]
@@ -1194,6 +1232,8 @@ class Lifecycle:
                         result.setdefault("failures", []).extend(missing)
                 for record in self.read_records():
                     if record["state"] in {"ready", "taken", "removed", "retired-duplicate", "building", "recycled", "parked"}:
+                        continue
+                    if record.get("closeout"):
                         continue
                     with _file_lock(self.state / "claim.lock", blocking=True):
                         record = self.get(record["id"])

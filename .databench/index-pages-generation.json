@@ -3,18 +3,20 @@
   "state": "in-progress",
   "finished": {
     "plugins/skills-kit/skills/md-domain/references/skill-domain": "ec8ebfc072e57998c9a2d05c5cfcf61d8f3e6a510cf90beda8c3001bfd593b33",
-    "plugins/task-kit/skills/task/scripts/task_system": "e12c1aba32a21ed3c7481ebbbb86d108860310a9004cc2ab0d78f9b7cb726d87",
+    "plugins/task-kit/skills/task/scripts/task_system": "6370f2d35d020f7b23ef0ba1173ce6c2e03baa8482c64854e8240c9c7cadaf7e",
+    "plugins/skills-kit/skills/md-domain/references": "1f86ab4ffd6c79433f915a0b132b361a48dc13e2b74c63061afa7becb4ebcf4e",
     "plugins/skills-kit/skills/md-domain/scripts": "9b67c7c52b057ac990d53d01c99fd42a03a0771abf317329638f06c2148574d2",
     "plugins/unreal-kit/skills/fix-up-redirectors/scripts": "b52b0ce51f6de48e4e956d38950bcfae3706e788a0781a2a2a6eef963d34bda9",
     "plugins/yaml-data-editor-kit/lib/yaml_data_editor_kit/comments": "5827be4558f31b34178408511a5fc483d465ca6d70400924477cba39883762f6",
     "plugins/awesome-kit/skills/orchestrate": "d2a83e17b0a8c9a82094d862add369cc4f353270d8305dd7dcc909438babdc22",
-    "plugins/git-kit/skills/git-code-review": "22a6c98f87b444bb6abe79a3925c7796a5505dbce1ba48e5ec875eced575bc38",
+    "plugins/bootstrap/skills/bootstrap": "d7247c1477e019e17009211327483271e5f464a9986fbceb980db9528cd9eb3e",
+    "plugins/git-kit/skills/git-code-review": "1842dfdee37eb2379284b241bac698dd939d31d4d76baf8158a7396829bdd958",
     "plugins/secrets-kit/lib/secrets_kit": "123a443a0206148e053f9eafad9ab90829a2c69a05f5891d6ce0f91538d1cd3b",
-    "plugins/task-kit/skills/task": "14581e2b87c534f27f093fa7508f52b4ce1499f74bc0a55da2f7649d443e7b01",
+    "plugins/task-kit/skills/task": "983017c9372dbc95ca2def9cdfc151eaad3a3d04ead8b9612d5a17e3ab730ac6",
     "plugins/yaml-data-editor-kit/lib/yaml_data_editor_kit": "dfa5e2f0af92b4211404c7468fd3173c0b6c77d6dec3d86f76345b41c33ab1ff",
     "docs/planning/md-domain-coverage-lane": "643430ad260d90d81863881a7f46e0f47fd350765e6c249e2edc3fe221a8afdf",
     "docs/planning/task-kit-dashboard": "8431c543efad6dbbd41e9eb1bac451a2a73366494c0f40f19790156e6c75000c",
-    "plugins/bootstrap/bootstrap_lib": "70f6ef6684e730e701cdb4028c206c20443c7fa5f4370c1bc4b9db12204b92bd",
+    "plugins/bootstrap/bootstrap_lib": "ea4d507154253f8b91782801af14a7a054e2dffc2ede921ea108f3608c2ccb84",
     "plugins/p4-kit/scripts": "4215094526320883d26aa62a3dacb2288b5afd43b5c22fb85e8fa6db7b3b3034",
     "plugins/skills-kit/scripts": "5465a7c0c008b5593b266f2d1400d42052856a26c70cbb317bd2ce002307db73",
     "plugins/skills-kit/skills_kit_lib": "aba42347fc5c45e0e29c60812d3dfadecda1798f8240e3a2beecf27e44ad068c",
@@ -22,6 +24,6 @@
     "docs/planning": "e6a3d628070340420e10563432bb1f75ebe3a3b49c382114e8379bd06d750ad9",
     "plugins/workflow-kit": "06d58e0af92bf07c13404834ad1831cde233c941feef005ddfeb3c3e733d631e",
     "tests/secrets-kit": "98de990f398f55641f4a69b3b7d581d3fa5b37cadc4a9a4232050c73e23e5175",
-    "scripts": "cec11d973cd7d59ea49fef95f91e78db49c2b7f70b29a3bd15aa71e29a5f3db7"
+    "scripts": "c25b6ac7c111963037e059922d20c0b7ac56287abdcf0e749c6937f7f3922dff"
   }
 }
