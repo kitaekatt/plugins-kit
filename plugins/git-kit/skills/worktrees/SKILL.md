@@ -70,7 +70,12 @@ technique_skill:
           action: |
             Work in the returned path. Commit with plain git commit.
             Apply the repository's review and delivery rules.
+            If pool.closeout_hours is set, use the closeout procedure in references/pool.md#closeout.
+            For a delivery, record the work ID and planned remote revision before pushing.
+            For scratch work, run finish --id <worktree-id> --claim <claim> when the check ends.
+            On resume after compaction, identify reports the worktree and claim IDs for comparison with the saved IDs.
             After a full push, run release --claim <claim-id> or release --agent <agent-id>; it can run from inside that path.
+            Use release only for claims that do not have closeout settings.
             Report push and release outcomes separately; retain the claim after partial delivery.
             Repository after_take and before_release scripts retain ownership on failure.
         - n: 4

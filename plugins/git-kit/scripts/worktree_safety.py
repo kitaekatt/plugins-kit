@@ -428,7 +428,8 @@ def delivered_refs(path: Path, patterns: Sequence[str]) -> list[str]:
 
 
 def inspect(record: dict[str, Any], upstream: str, declared: list[str], rebuildable: Sequence[str] = (),
-            callers: Sequence[dict[str, Any]] = (), delivery: Sequence[str] = ()) -> dict[str, Any]:
+            callers: Sequence[dict[str, Any]] = (), delivery: Sequence[str] = (),
+            recovered_head: str | None = None) -> dict[str, Any]:
     """``callers`` (from ``release_callers``) do not block; a caller that changed does.
 
     A commit outside upstream still counts as delivered when a ref that ``delivery`` names reaches it.
@@ -454,7 +455,7 @@ def inspect(record: dict[str, Any], upstream: str, declared: list[str], rebuilda
     if refs:
         undelivered = set(wt.git(path, "rev-list", "HEAD", "--not", *refs).splitlines())
         outside = [commit for commit in outside if commit in undelivered]
-    if outside:
+    if outside and (recovered_head is None or recovered_head != wt.git(path, "rev-parse", "HEAD")):
         blockers.append("commits outside fresh upstream")
     if dirty or "commits outside fresh upstream" in blockers:
         # Local work already blocks removal. The ignored-file and process scans

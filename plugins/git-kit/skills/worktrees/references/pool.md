@@ -77,6 +77,66 @@ A disabled repository creates no lifecycle state or worktrees.
 An existing legacy namespace blocks mutation until migration.
 For migration prerequisites, discovery, and recovery, read [Cutover](migration.md).
 
+## Closeout
+
+Set `git_kit.worktrees.pool.closeout_hours` to an integer from 1 to 720 to
+enable closeout for new claims. Existing claims keep their release procedure.
+Choose a period that covers normal work and review in this repository. On macOS
+run `schedule install` from the source checkout. Use `schedule status` to
+check the job and `schedule remove` to remove it. The job runs every 15 minutes
+and runs an overdue check when the Mac wakes. On other platforms, run
+`maintenance --closeouts-only --repo <source-checkout>` from an existing
+periodic job. The timer checks only closeout claims.
+
+1. Save the worktree ID, claim token and work ID from `take`. Git Kit supplies
+   a work ID if you omit `--work-id`. For a separate review checkout, take
+   `--purpose preview --work-id <delivery-work-id>`. For a temporary test,
+   take `--purpose scratch` and finish it when the test ends.
+2. On resume after compaction, run `identify --repo <checkout>` and compare
+   its ID and claim to the values you saved. Renew an open claim with
+   `renew --claim <claim>` when the work needs more time.
+3. When the work is approved for delivery, run
+   `prepare-finish --work-id <work-id> --claim <claim> --ref origin/main --sha <full-push-sha>`
+   before the push. Use the configured upstream or a branch allowed by
+   `pool.delivery_refs`. The SHA must contain
+   the current HEAD of each development checkout in the group. Maintenance
+   closes the prepared group when the remote branch contains that SHA. A
+   failed push does not trigger delivery closeout. A retry may push a
+   descendant of the prepared SHA. If a failed check requires another
+   commit, prepare again before pushing. Git Kit checks that the earlier
+   revision was not delivered before replacing its receipt.
+4. Report the push result and run `reconcile-finish --work-id <work-id>` from
+   outside the checkouts. The manual closeout commands are `finish --id
+   <worktree-id> --claim <claim>` and `finish --work-id <work-id> --claim <claim>`.
+   Inspect blockers when a closeout is pending. For a handoff, use `finish
+   --task <task-id> --handoff-ref <remote/branch> --handoff-sha <full-sha>`.
+   It verifies the remote and requires all selected checkout commits to be
+   reachable from the handoff SHA. If a holder runs outside the current
+   session, its owner must finish the checkout before the handoff can complete.
+
+Maintenance retries blocked closeout after 15 minutes. It reports an
+escalation when a blocker lasts 24 hours. A checkout with uncommitted files,
+unique ignored data, or a live process needs attention. Remove or preserve
+those items through the repository's normal procedure, then run `finish`
+again. A prepared HEAD that changed needs an explicit decision before
+closeout. A live holder blocks closeout on expiry. A session that still
+requires its checkout must renew before expiry.
+
+Clean commits remain in the source clone at
+`refs/git-kit/recovery/<worktree-id>/<full-sha>`. The removed record has the
+exact ref. Use it to recover the commit into a new claim in that clone. The
+ref stays local and has no automatic deletion date.
+
+Repositories with preview services can add `git_kit.worktrees.before_finish`
+commands. Register the service's identity after allocating it with
+`register-resource --repo <checkout> --claim <claim> --name <resource>
+--receipt <json-object>`. A preview handler receives `GIT_KIT_WORKTREE_PATH`,
+`GIT_KIT_WORKTREE_ID`, `GIT_KIT_WORKTREE_CLAIM`, and
+`GIT_KIT_WORKTREE_RESOURCES`. It must check the service assignment before
+stopping it and succeed when that exact assignment is already gone. It runs
+under the claim lock and must not invoke the lifecycle CLI. An error preserves
+the checkout for a retry.
+
 ## Creation enforcement
 
 For an enabled repository, the PreToolUse hook blocks these creation requests:
@@ -559,7 +619,7 @@ The worker runs the installed git-kit (`installed_plugins.json`), not the caller
 
 Disabled and unconfigured repositories perform no pass.
 One OS lock coordinates all clones of a remote.
-Internal steps continue the same pass. No timers exist.
+Internal steps continue the same pass without starting another timer.
 
 Maintenance resolves interrupted journals and dead holders first.
 A holder is dead when its process ended and no live Claude process names its

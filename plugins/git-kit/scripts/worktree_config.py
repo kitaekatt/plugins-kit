@@ -97,6 +97,7 @@ class Pool(BaseModel):
     rerun_files: dict[str, list[str]] = Field(default_factory=dict)
     rebuildable: list[str] = Field(default_factory=list)
     idle_claim_hours: StrictInt = Field(default=12, ge=0)  # 0 keeps every live session's claim.
+    closeout_hours: StrictInt | None = Field(default=None, ge=1, le=720)
     copy_on_write: StrictBool = True  # Clone unchanged setup outputs from the source clone.
 
     @field_validator("upstream")
@@ -146,8 +147,9 @@ class RepositoryConfig(BaseModel):
     pool: Pool | None = None
     after_take: list[list[str]] = Field(default_factory=list)
     before_release: list[list[str]] = Field(default_factory=list)
+    before_finish: list[list[str]] = Field(default_factory=list)
 
-    @field_validator("after_take", "before_release")
+    @field_validator("after_take", "before_release", "before_finish")
     @classmethod
     def check_commands(cls, commands: list[list[str]]) -> list[list[str]]:
         if any(not argv or any(not arg or "\0" in arg for arg in argv) for argv in commands):

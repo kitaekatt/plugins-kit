@@ -232,7 +232,7 @@ def recheck_parked(obj: Lifecycle, *, exclude: set[str] | None = None, lock_each
     journal_path = obj.state / "migration.json"
     journal = read_object(journal_path)
     for listed in obj.read_records():
-        if listed["state"] != "parked":
+        if listed["state"] != "parked" or listed.get("closeout"):
             continue
         first = _unlocked_evidence(obj, listed, exclude, journal) if lock_each else None
         with _file_lock(obj.state / "claim.lock", blocking=True) if lock_each else nullcontext():
