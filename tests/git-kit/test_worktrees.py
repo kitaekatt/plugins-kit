@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -134,6 +135,21 @@ def test_bad_manifest_is_loud(wt):
     (folder / "bootstrap.json").write_text("{bad", encoding="utf-8")
     with pytest.raises(ValueError, match="bootstrap.json"):
         wt.resolve_settings(None)
+
+
+@pytest.mark.parametrize("include_pool", [False, True])
+def test_closeout_settings_allow_before_finish(wt: ModuleType, tmp_path: Path, include_pool: bool) -> None:
+    project = tmp_path / "project"
+    manifest(project, {"git_kit": {"worktrees": {
+        "enabled": True,
+        "before_finish": [["node", "tools/close-preview.mjs"]],
+        "pool": {"closeout_hours": 168, "setup": [{"id": "deps", "argv": ["true"]}]},
+    }}})
+
+    settings = wt.resolve_settings(project, include_pool=include_pool)
+
+    assert settings.enabled
+    assert (settings.pool is not None) == include_pool
 
 
 @pytest.mark.parametrize("selection,profiles", [
