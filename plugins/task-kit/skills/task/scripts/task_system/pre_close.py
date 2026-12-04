@@ -20,13 +20,16 @@ class PreCloseError(ValueError):
     """The configured command refused closure or could not establish safety."""
 
 
-def _git_kit_command(root: Path) -> list[str]:
-    from bootstrap_lib.plugin_resolve import list_enabled_plugins
+def git_kit_argv(root: Path, operation: str) -> list[str]:
+    try:
+        from bootstrap_lib.plugin_resolve import list_enabled_plugins
+    except ImportError as exc:
+        raise PreCloseError(f"{operation}: cannot load the Git Kit resolver. Run bootstrap run: {exc}") from exc
 
     ref = "git-kit@plugins-kit"
     interpreter = os.environ.get("BOOTSTRAP_PYTHON")
     if not interpreter:
-        raise PreCloseError("pre-close: the required Git Kit checker needs BOOTSTRAP_PYTHON")
+        raise PreCloseError(f"{operation}: the required Git Kit checker needs BOOTSTRAP_PYTHON")
     config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
     plugins = config / "plugins"
     try:
@@ -44,35 +47,40 @@ def _git_kit_command(root: Path) -> list[str]:
         installs, _ = list_enabled_plugins({}, str(plugins / "installed_plugins.json"), str(plugins),
                                            enabled_refs={ref}, fallback_enabled_refs={ref} if enabled.get(ref) is True else set())
     except (OSError, ValueError) as exc:
-        raise PreCloseError(f"pre-close: cannot resolve the installed Git Kit checker: {exc}") from exc
+        raise PreCloseError(f"{operation}: cannot resolve the installed Git Kit checker: {exc}") from exc
     if len(installs) != 1:
-        raise PreCloseError("pre-close: this project requires the Git Kit checker, but no installation was found")
+        raise PreCloseError(f"{operation}: this project requires the Git Kit checker, but no installation was found")
     script = Path(installs[0].install_path) / "scripts/worktrees.py"
     if not script.is_file():
-        raise PreCloseError(f"pre-close: the installed Git Kit checker is missing: {script}")
-    return [interpreter, str(script), "check-task-close", "--task", "{task_id}",
-            "--task-ref", "{task}", "--json", "--repo", "{repo}"]
+        raise PreCloseError(f"{operation}: the installed Git Kit checker is missing: {script}")
+    return [interpreter, str(script)]
+
+
+def read_task_kit_config(root: Path, operation: str) -> dict[str, Any]:
+    config_path = root / ".claude/bootstrap.json"
+    try:
+        config: Any = json.loads(config_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise PreCloseError(f"{operation}: cannot read {config_path}: {exc}") from exc
+    if not isinstance(config, dict) or not isinstance(config.get("task_kit", {}), dict):
+        raise PreCloseError(f"{operation}: {config_path}: task_kit must be an object")
+    return config.get("task_kit", {})
 
 
 def check_pre_close(project_root: Path, canonical: str, task_id: str) -> None:
     """Run the configured checker before mutation; absent capability is disclosed."""
     root = project_root.resolve()
     config_path = root / ".claude/bootstrap.json"
-    if not config_path.exists():
-        return
-    try:
-        config: Any = json.loads(config_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise PreCloseError(f"pre-close: cannot read {config_path}: {exc}") from exc
-    if not isinstance(config, dict) or not isinstance(config.get("task_kit", {}), dict):
-        raise PreCloseError(f"pre-close: {config_path}: task_kit must be an object")
-    section = config.get("task_kit", {})
+    section = read_task_kit_config(root, "pre-close")
     if "pre_close" not in section:
         return
     command = section["pre_close"]
     git_kit = command == "git-kit"
     if git_kit:
-        command = _git_kit_command(root)
+        command = [*git_kit_argv(root, "pre-close"), "check-task-close", "--task", "{task_id}",
+                   "--task-ref", "{task}", "--json", "--repo", "{repo}"]
     required_paths: Any = []
     if isinstance(command, dict):
         unknown = set(command) - {"argv", "required_paths"}

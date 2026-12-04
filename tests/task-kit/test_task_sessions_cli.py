@@ -9,7 +9,9 @@ revert is named in the test's docstring.
 from __future__ import annotations
 
 import json
+import shlex
 import subprocess
+import sys
 
 import pytest
 import yaml
@@ -417,14 +419,13 @@ def test_work_again_in_the_same_session_refreshes_instead_of_duplicating(alpha):
 # -- sessions release ----------------------------------------------------------------------------------------
 
 
-def test_release_at_hand_off_removes_the_registration_and_publishes(alpha):
-    """Revert: make release_command skip sessions.release -> the record stays (red)."""
+def test_handoff_without_a_checker_removes_the_registration_and_publishes(alpha):
     rig = alpha
     harness = rig.harness(SID_A)
     work(rig, harness)
     assert len(rig.records()) == 1
 
-    result = rig.cli(harness, ["sessions", "release", "dev/tasks/alpha"])
+    result = rig.cli(harness, ["sessions", "handoff", "dev/tasks/alpha"])
 
     assert result.returncode == 0, result.stderr
     assert result.stdout == (f"session: released {HOST} from dev/tasks/alpha "
@@ -432,6 +433,96 @@ def test_release_at_hand_off_removes_the_registration_and_publishes(alpha):
     assert rig.records() == []
     assert yaml.safe_load(rig.remote_text(f".sessions/{HOST}.yaml"))["sessions"] == []
     assert rig.local_files() == []
+
+
+@pytest.mark.parametrize("outcome", [
+    "unavailable", "pending", "dirty-task", "unpushed-task", "local-remote", "loopback-remote",
+    "local-task-remote", "loopback-task-remote", "wrong-owner", "complete",
+])
+def test_handoff_waits_for_the_git_kit_finish_check(alpha, outcome):
+    rig = alpha
+    git(rig.project, "init", "-q")
+    url = {
+        "local-remote": str(rig.remote),
+        "loopback-remote": "ssh://git@[::1]/afterplay.git",
+    }.get(outcome, "https://example.invalid/afterplay.git")
+    git(rig.project, "remote", "add", "origin", url)
+    config = rig.project / ".claude/bootstrap.json"
+    config.parent.mkdir()
+    config.write_text('{"task_kit":{"pre_handoff":"git-kit"}}', encoding="utf-8")
+    claude = rig.home / ".claude"
+    plugins = claude / "plugins"
+    install = plugins / "cache/plugins-kit/git-kit/0.67.2"
+    checker = install / "scripts/worktrees.py"
+    checker.parent.mkdir(parents=True)
+    (install / "bootstrap.json").write_text("{}", encoding="utf-8")
+    registry = {"git-kit@plugins-kit": [{"installPath": str(install), "version": "0.67.2"}]}
+    (plugins / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": registry}), encoding="utf-8")
+    selector = ["--task", "dev/tasks/alpha"]
+    proof = ["--handoff-ref", "origin/continue-alpha", "--handoff-sha", "a" * 40]
+    checker_output = json.dumps({"outcome": outcome, "worktrees": []})
+    checker.write_text(
+        "import sys\nfrom pathlib import Path\n"
+        f"assert sys.argv[1:] == {['finish', *selector, *proof, '--repo', str(rig.project)]!r}\n"
+        f"assert {SID_A!r} in Path({str(rig.session_file())!r}).read_text()\n"
+        + ("sys.exit('Git Kit: private local files remain')\n" if outcome == "unavailable" else
+           f"print({checker_output!r})\n"),
+        encoding="utf-8",
+    )
+    ssh = rig.base / "fixture_ssh.py"
+    ssh.write_text(
+        "import os, shlex, sys\n"
+        "assert len(sys.argv) == 3 and sys.argv[1] == 'git@example.invalid'\n"
+        "command, path = shlex.split(sys.argv[2])\n"
+        "assert command in {'git-upload-pack', 'git-receive-pack'} and path == '/tasks.git'\n"
+        f"os.execvp('git', ['git', command.removeprefix('git-'), {str(rig.remote)!r}])\n",
+        encoding="utf-8",
+    )
+    environment = {
+        "CLAUDE_CONFIG_DIR": str(claude),
+        "BOOTSTRAP_PYTHON": sys.executable,
+        "GIT_SSH_COMMAND": shlex.join([sys.executable, str(ssh)]),
+        "GIT_SSH_VARIANT": "simple",
+    }
+    start_session = rig.codex_harness if outcome == "wrong-owner" else rig.harness
+    harness = start_session(SID_A, extra_env=environment)
+    assert work(rig, harness).returncode == 0
+    before = rig.remote_text(f".sessions/{HOST}.yaml")
+    if outcome in {"dirty-task", "unpushed-task"}:
+        context = rig.tasks / "alpha/context.txt"
+        context.write_text("The next session needs this.\n", encoding="utf-8")
+        if outcome == "unpushed-task":
+            git(rig.tasks, "add", "--", "alpha/context.txt")
+            git(rig.tasks, "commit", "-m", "Add continuation context")
+    if outcome != "local-task-remote":
+        task_remote = ("git@localhost:/tasks.git" if outcome == "loopback-task-remote" else
+                       "ssh://git@example.invalid/tasks.git")
+        git(rig.tasks, "remote", "set-url", "origin", task_remote)
+
+    if outcome == "wrong-owner":
+        rig.codex_transcript(SID_B)
+        harness.clear(SID_B)
+    result = rig.cli(harness, ["sessions", "handoff", "alpha", *proof])
+
+    if outcome != "complete":
+        expected = {
+            "unavailable": "private local files remain",
+            "pending": "did not complete closeout",
+            "dirty-task": "uncommitted changes",
+            "unpushed-task": "differs from the published folder",
+            "local-remote": "needs a network remote",
+            "loopback-remote": "needs a network remote",
+            "local-task-remote": "task repository upstream needs a network remote",
+            "loopback-task-remote": "task repository upstream needs a network remote",
+            "wrong-owner": "no registration for this session",
+        }[outcome]
+        assert result.returncode == 1 and expected in result.stderr
+        assert [record["session_id"] for record in rig.records()] == [SID_A]
+        assert rig.remote_text(f".sessions/{HOST}.yaml") == before
+    else:
+        assert result.returncode == 0, result.stderr
+        assert rig.records() == []
+        assert yaml.safe_load(rig.remote_text(f".sessions/{HOST}.yaml"))["sessions"] == []
 
 
 def test_release_removes_only_the_callers_registration(alpha):

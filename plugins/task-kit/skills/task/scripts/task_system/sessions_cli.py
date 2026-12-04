@@ -27,6 +27,8 @@ from typing import Mapping
 
 from . import datadir, discovery, harness, oslock, resolve, session_publish, sessions, statusline_pointer
 from . import machine as machine_module
+from .pre_close import PreCloseError
+from .pre_handoff import HandoffProof, check_pre_handoff
 from .sessions_config import SessionsConfig, SessionsConfigError, load_sessions_config
 
 PREFIX = "session: "
@@ -301,8 +303,9 @@ def _error(message: str) -> int:
 
 
 def release_command(project_root: Path, ref: str, *, all_local: bool, env: Mapping[str, str] | None = None,
-                    config_path: Path | None = None, data_dir: Path | None = None) -> int:
-    """``task.py sessions release <ref> [--all-local]``: remove this machine's registration(s), then publish."""
+                    config_path: Path | None = None, data_dir: Path | None = None,
+                    handoff: HandoffProof | None = None) -> int:
+    """Remove this machine's registration(s), after the pre-handoff check when requested."""
     environ = os.environ if env is None else env
     try:
         config = load_sessions_config(config_path)
@@ -316,9 +319,11 @@ def release_command(project_root: Path, ref: str, *, all_local: bool, env: Mappi
                               f"Code session that worked the task, or pass --all-local to release every "
                               f"registration this machine holds for it")
         base = datadir.resolve_data_dir() if data_dir is None else Path(data_dir)
-        result = sessions.release(identity, machine, Path(project_root), ref, all_local=all_local, data_dir=base)
+        check = None if handoff is None else lambda: check_pre_handoff(project_root, ref, handoff)
+        result = sessions.release(identity, machine, Path(project_root), ref, all_local=all_local, data_dir=base,
+                                  before_handoff=check)
     except (SessionsConfigError, machine_module.MachineError, datadir.DataDirError, sessions.SessionsError,
-            oslock.LockTimeout, OSError) as exc:
+            PreCloseError, resolve.RefResolutionError, oslock.LockTimeout, OSError) as exc:
         return _error(str(exc))
     for gone in result.removed:
         statusline_pointer.remove(base, gone.session_id, result.root / gone.task)

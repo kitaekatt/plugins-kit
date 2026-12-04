@@ -37,14 +37,17 @@ The data directory keeps only the per-repository lock file (information-free), n
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import os
 import re
 import signal
+import socket
 import subprocess
 import time
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Sequence
+from urllib.parse import urlsplit
 
 from . import procspawn
 from .datadir import resolve_data_dir
@@ -90,6 +93,7 @@ _TIMED_OUT = -9999
 # A hook's "[remote rejected] ... declined" is neither.
 _RACE = re.compile(r"^\s*!\s*\[rejected\]|incorrect old value provided|cannot lock ref", re.MULTILINE)
 _REPO_ENV_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR")
+_SSH_REMOTE = re.compile(r"(?:[^@\s/\\:]+@)?(?P<host>\[[^\s/\[\]]+\]|[^@\s/\\:]+):(?!:)[^\s]+")
 
 
 @dataclass(frozen=True)
@@ -271,6 +275,44 @@ def _upstream(top: Path) -> tuple[_Upstream | None, str]:
     return _Upstream(remote, merge, tracking), ""
 
 
+def _network_remote_url(url: str) -> bool:
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return False
+    host = parsed.hostname if parsed.scheme in {"https", "http", "ssh", "git"} else None
+    if not host:
+        if parsed.scheme == "file" or "://" in url or PureWindowsPath(url).drive:
+            return False
+        match = _SSH_REMOTE.fullmatch(url)
+        if match is None:
+            return False
+        host = match["host"].strip("[]")
+    host = host.casefold().rstrip(".")
+    if not host or host == "localhost" or host.endswith(".localhost"):
+        return False
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        try:
+            address = ipaddress.IPv4Address(socket.inet_aton(host))
+        except OSError:
+            return True
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    return not (address.is_loopback or address.is_unspecified)
+
+
+def network_remote_problem(top: Path, remote: str, label: str) -> str | None:
+    """Reject fixed local paths and loopback URLs as portable Git remotes."""
+    url = _git(["remote", "get-url", "--", remote], top, optional_locks=False)
+    if not url.ok:
+        return f"cannot resolve the {label} remote {remote}"
+    if not _network_remote_url(url.stdout.strip()):
+        return f"{label} needs a network remote"
+    return None
+
+
 # --------------------------------------------------------------------------- ownership of a changed path
 
 
@@ -398,6 +440,42 @@ def preflight(task_root: Path, *, machine=None, location: str | None = None, rec
     if upstream is None:
         return Preflight(False, KIND_DURABLE, top, reason)
     return Preflight(True, KIND_DURABLE, top)
+
+
+def unpublished_task_reason(task_folder: Path) -> str | None:
+    """Check the folder against the current upstream branch without changing it."""
+    folder = task_folder.resolve()
+    top = _toplevel(folder)
+    if top is None:
+        return "task folder is outside Git"
+    changes = _git(["status", "--porcelain", "--untracked-files=all", "--", "."], folder, optional_locks=False)
+    if not changes.ok:
+        return f"cannot read task folder changes: {_last_line(changes)}"
+    if changes.stdout:
+        return "task folder has uncommitted changes"
+    tracked = _git(["ls-files", "--error-unmatch", "--", "task.yaml"], folder, optional_locks=False)
+    if not tracked.ok:
+        return "task.yaml is not tracked"
+    upstream, reason = _upstream(top)
+    if upstream is None:
+        return reason
+    problem = network_remote_problem(top, upstream.remote, "task repository upstream")
+    if problem is not None:
+        return problem
+    remote = _git(["ls-remote", "--exit-code", "--refs", "--", upstream.remote, upstream.branch_ref],
+                  top, timeout=NETWORK_TIMEOUT_S)
+    if not remote.ok:
+        return f"cannot verify the task repository's upstream branch: {_last_line(remote)}"
+    published = next((sha for sha, ref in (line.split("\t", 1) for line in remote.stdout.splitlines())
+                      if ref == upstream.branch_ref), None)
+    if published is None:
+        return "task repository's upstream branch is absent"
+    diff = _git(["diff", "--quiet", "--no-ext-diff", published, "HEAD", "--", "."], folder, optional_locks=False)
+    if diff.returncode == 1:
+        return "task folder differs from the published folder"
+    if not diff.ok:
+        return f"cannot compare the published task folder. Fetch its upstream branch and retry: {_last_line(diff)}"
+    return None
 
 
 # --------------------------------------------------------------------------- publishing

@@ -35,6 +35,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = REPO_ROOT / "plugins" / "task-kit" / "skills" / "task" / "scripts"
 TASK_CLI = SCRIPTS / "task.py"
 SKILLS_KIT = REPO_ROOT / "plugins" / "skills-kit"
+BOOTSTRAP = REPO_ROOT / "plugins" / "bootstrap"
 
 
 @dataclass(frozen=True)
@@ -178,7 +179,7 @@ class Rig:
             "USERPROFILE": str(self.home),
             "CLAUDE_BOOTSTRAP_DATA_ROOT": str(self.data_root),
             "_BOOTSTRAP_GUARD_SKIP_REEXEC": "1",
-            "PYTHONPATH": str(SKILLS_KIT),
+            "PYTHONPATH": os.pathsep.join(map(str, (SKILLS_KIT, BOOTSTRAP))),
             "GIT_CONFIG_GLOBAL": str(self.empty_gitconfig),
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_TERMINAL_PROMPT": "0",
