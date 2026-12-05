@@ -1210,7 +1210,13 @@ class Lifecycle:
             if previous_upstreams is None:
                 self._operation_upstreams = {}
             try:
-                config = self.clone_upstream(self.source()).config.pool
+                approved = self.clone_upstream(self.source()).config
+                config = approved.pool
+                if config.max_checkout_hours is not None:
+                    from worktree_age import retire_due
+                    result["age_retirement"] = retire_due(self, config.max_checkout_hours, approved.before_finish)
+                    if any(row["state"] == "blocked" for row in result["age_retirement"]):
+                        result["outcome"] = "failed"
                 if closeouts_only:
                     result["closeouts"] = closeout.run_due(self, config)
                     atomic_json(self.state / "maintenance.json", {**worker, **result, "finished": time.time()})

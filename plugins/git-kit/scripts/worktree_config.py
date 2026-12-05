@@ -98,6 +98,7 @@ class Pool(BaseModel):
     rebuildable: list[str] = Field(default_factory=list)
     idle_claim_hours: StrictInt = Field(default=12, ge=0)  # 0 keeps every live session's claim.
     closeout_hours: StrictInt | None = Field(default=None, ge=1, le=720)
+    max_checkout_hours: StrictInt | None = Field(default=None, ge=1, le=720)
     copy_on_write: StrictBool = True  # Clone unchanged setup outputs from the source clone.
 
     @field_validator("upstream")
