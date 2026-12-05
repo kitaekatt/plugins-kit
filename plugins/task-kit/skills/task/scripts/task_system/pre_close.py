@@ -124,4 +124,12 @@ def check_pre_close(project_root: Path, canonical: str, task_id: str) -> None:
             or not all(isinstance(entry, dict) for entry in response["parked"])):
         raise PreCloseError(f"pre-close: checker must return {{allowed: boolean, parked: [objects]}} for {canonical}")
     if not response["allowed"] or response["parked"] or (git_kit and response.get("claimed")):
-        raise PreCloseError(f"pre-close: {canonical} is blocked: {json.dumps(response)}")
+        detail = f"pre-close: {canonical} is blocked: {json.dumps(response)}"
+        if git_kit:
+            detail += (
+                "\nUse the Git Kit worktrees skill to clear the listed blockers, then retry this task operation. "
+                "Check the work against upstream and preserve any unique commits and data before retiring a checkout. "
+                "If another session holds the checkout, coordinate with its owner. "
+                "Ask the user only when a specific decision or authorization blocks safe cleanup."
+            )
+        raise PreCloseError(detail)
