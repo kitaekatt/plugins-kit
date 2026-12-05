@@ -109,8 +109,12 @@ def test_git_kit_pre_close_resolves_current_install_and_blocks_claims(
     )
     configure(project, "git-kit")
     before = snapshot(project)
-    with pytest.raises(StateOpError, match="w-claimed"):
+    with pytest.raises(StateOpError, match="w-claimed") as blocked:
         operation("dev/tasks/recover", project)
+    message = str(blocked.value)
+    assert "Use the Git Kit worktrees skill" in message
+    assert "retry this task operation" in message
+    assert "Ask the user only when" in message
     assert snapshot(project) == before
 
 
