@@ -79,6 +79,22 @@ For migration prerequisites, discovery, and recovery, read [Cutover](migration.m
 
 ## Closeout
 
+### Hard checkout age
+
+For a repository that approves time-based deletion, set
+`git_kit.worktrees.pool.max_checkout_hours` on its approved upstream. Each
+maintenance pass checks the linked checkouts in the source clone. The limit
+starts at Git registration. Renewing a claim or taking a prepared spare
+keeps that registration age.
+
+After the limit, Git Kit pins the current commit and removes the checkout
+even if it has a claim, local changes, ignored files or a Git lock. Save
+local changes and private data that you need before the limit. Recovery
+refs preserve committed Git objects. The timer also applies the limit to
+legacy and unclaimed checkouts.
+
+### Claim-based closeout
+
 Set `git_kit.worktrees.pool.closeout_hours` to an integer from 1 to 720 to
 enable closeout for new claims. Existing claims keep their release procedure.
 Choose a period that covers normal work and review in this repository. On macOS

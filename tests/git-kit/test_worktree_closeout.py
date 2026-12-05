@@ -1,13 +1,16 @@
 """Run pytest tests/git-kit/test_worktree_closeout.py for Git Kit-only closeout."""
 
 from pathlib import Path
+import re
+import time
 
 import pytest
 
 from test_worktree_lifecycle import deliver, git, holder, lifecycle
 from worktree_lifecycle import Lifecycle
 import worktree_safety as safety
-from worktree_closeout import identify, register_resource
+import worktree_age
+from worktree_closeout import identify, register_resource, renew
 
 
 @pytest.fixture
@@ -25,6 +28,145 @@ def local_commit(path, text):
     (Path(path) / "lock.txt").write_text(text, encoding="utf-8")
     git(path, "commit", "-qam", text)
     return git(path, "rev-parse", "HEAD")
+
+
+def backdate_checkout(path: Path, hours: int) -> None:
+    admin = Path(git(path, "rev-parse", "--absolute-git-dir"))
+    log = admin / "logs/HEAD"
+    first, *rest = log.read_text(encoding="utf-8").splitlines()
+    earlier = int(time.time()) - hours * 3600
+    event, separator, message = first.partition("\t")
+    event, count = re.subn(r" \d+ ([+-]\d{4})$", rf" {earlier} \1", event, count=1)
+    assert count == 1
+    log.write_text("\n".join((event + separator + message, *rest)) + "\n", encoding="utf-8")
+
+
+def test_checkout_max_age_retires_legacy_and_renewed_claims(closeouts, tmp_path, monkeypatch):
+    obj = closeouts
+    settings = obj.settings.raw
+    settings["pool"]["max_checkout_hours"] = 168
+    deliver(obj, settings)
+    obj = Lifecycle(obj.repo)
+
+    legacy = tmp_path / "legacy"
+    young = tmp_path / "young"
+    for path in (legacy, young):
+        git(obj.repo, "worktree", "add", "--detach", str(path), "HEAD")
+    backdate_checkout(young, 169)
+    git(obj.repo, "worktree", "lock", str(legacy))
+    legacy_head = local_commit(legacy, "legacy private patch")
+    (legacy / "local.secret").write_text("expired preview", encoding="utf-8")
+
+    claimed = obj.take("renewed", "session", process=holder())
+    claimed_path = Path(claimed["path"])
+    claimed_head = local_commit(claimed_path, "recent activity and committed work")
+    renew(obj, claimed["claim"])
+    (claimed_path / "uncommitted.txt").write_text("expired scratch file", encoding="utf-8")
+    old_admin = {Path(git(path, "rev-parse", "--absolute-git-dir")) for path in (legacy, claimed_path)}
+    real_birth = worktree_age.checkout_created_at
+    expired_at = time.time() - 169 * 3600
+    monkeypatch.setattr(worktree_age, "checkout_created_at",
+                        lambda admin: expired_at if admin in old_admin else real_birth(admin))
+
+    result = obj.maintain(closeouts_only=True)["age_retirement"]
+    removed = {row["head"]: row["recovery"] for row in result if row["state"] == "removed"}
+    assert set(removed) == {legacy_head, claimed_head}
+    assert not legacy.exists() and not claimed_path.exists()
+    assert young.is_dir() and obj.repo.is_dir()
+    assert obj.get(claimed["id"])["state"] == "removed"
+    for head, ref in removed.items():
+        assert git(obj.repo, "rev-parse", ref) == head
+
+
+def test_checkout_max_age_requires_explicit_opt_in(closeouts, tmp_path, monkeypatch):
+    legacy = tmp_path / "legacy"
+    git(closeouts.repo, "worktree", "add", "--detach", str(legacy), "HEAD")
+    monkeypatch.setattr(worktree_age, "checkout_created_at", lambda _: time.time() - 169 * 3600)
+    result = closeouts.maintain(closeouts_only=True)
+    assert "age_retirement" not in result
+    assert legacy.is_dir()
+
+
+def test_checkout_max_age_recovers_record_after_removal_interrupts(closeouts, monkeypatch):
+    settings = closeouts.settings.raw
+    settings["pool"]["max_checkout_hours"] = 168
+    deliver(closeouts, settings)
+    obj = Lifecycle(closeouts.repo)
+    checkout = obj.take("interrupted", "session", process=holder())
+    path = Path(checkout["path"])
+    head = local_commit(path, "checkpoint")
+    old_admin = Path(git(path, "rev-parse", "--absolute-git-dir"))
+    real_birth = worktree_age.checkout_created_at
+    expired_at = time.time() - 169 * 3600
+    monkeypatch.setattr(worktree_age, "checkout_created_at",
+                        lambda admin: expired_at if admin == old_admin else real_birth(admin))
+    finish = worktree_age._finish
+
+    def interrupted(*_args):
+        raise OSError("interrupted record write")
+
+    monkeypatch.setattr(worktree_age, "_finish", interrupted)
+    assert obj.maintain(closeouts_only=True)["age_retirement"][0]["state"] == "blocked"
+    assert not path.exists()
+    assert obj.get(checkout["id"])["state"] != "removed"
+    monkeypatch.setattr(worktree_age, "_finish", finish)
+    removed, = obj.maintain(closeouts_only=True)["age_retirement"]
+    assert removed["state"] == "removed"
+    assert git(obj.repo, "rev-parse", removed["recovery"]) == head
+    assert obj.get(checkout["id"])["state"] == "removed"
+
+
+def test_checkout_max_age_preserves_replacement_at_same_head(closeouts, tmp_path, monkeypatch):
+    settings = closeouts.settings.raw
+    settings["pool"]["max_checkout_hours"] = 168
+    deliver(closeouts, settings)
+    obj = Lifecycle(closeouts.repo)
+    claim = obj.take("replaced", "session", process=holder())
+    path = Path(claim["path"])
+    head = git(path, "rev-parse", "HEAD")
+    old_admin = Path(git(path, "rev-parse", "--absolute-git-dir"))
+    expired_at = time.time() - 169 * 3600
+    real_birth = worktree_age.checkout_created_at
+    monkeypatch.setattr(worktree_age, "checkout_created_at",
+                        lambda admin: expired_at if admin == old_admin else real_birth(admin))
+    moved = tmp_path / "moved-old"
+
+    def replace(*_args):
+        git(obj.repo, "worktree", "move", str(path), str(moved))
+        git(obj.repo, "worktree", "add", "--detach", str(path), head)
+
+    monkeypatch.setattr(worktree_age, "_resource_closeout", replace)
+    retired, = obj.maintain(closeouts_only=True)["age_retirement"]
+    assert retired["state"] == "blocked"
+    assert path.is_dir() and moved.is_dir()
+
+
+@pytest.mark.parametrize("nested_source", ["same repository", "other repository", "unavailable"])
+def test_checkout_max_age_preserves_nested_young_registration(closeouts, tmp_path, monkeypatch, nested_source):
+    settings = closeouts.settings.raw
+    settings["pool"]["max_checkout_hours"] = 168
+    deliver(closeouts, settings)
+    obj = Lifecycle(closeouts.repo)
+    outer = tmp_path / "outer"
+    inner = outer / "inner"
+    git(obj.repo, "worktree", "add", "--detach", str(outer), "HEAD")
+    source = obj.repo
+    if nested_source != "same repository":
+        source = tmp_path / "another-clone"
+        git(obj.repo, "clone", "--local", str(obj.repo), str(source))
+    git(source, "worktree", "add", "--detach", str(inner), "HEAD")
+    if nested_source == "unavailable":
+        source.rename(tmp_path / "offline-clone")
+    old_admin = Path(git(outer, "rev-parse", "--absolute-git-dir"))
+    expired_at = time.time() - 169 * 3600
+    real_birth = worktree_age.checkout_created_at
+    monkeypatch.setattr(worktree_age, "checkout_created_at",
+                        lambda admin: expired_at if admin == old_admin else real_birth(admin))
+    retired, = obj.maintain(closeouts_only=True)["age_retirement"]
+    assert retired["state"] == "blocked"
+    expected = "another registered worktree" if nested_source == "same repository" else "nested Git checkout"
+    assert expected in retired["reason"]
+    assert outer.is_dir() and inner.is_dir()
 
 
 def test_delivery_crash_reconciles_two_checkouts_and_keeps_preview_commit(closeouts):
