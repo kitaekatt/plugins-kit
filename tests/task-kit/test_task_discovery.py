@@ -22,6 +22,7 @@ import pytest
 import yaml
 
 from bootstrap_guard import _REEXEC_SKIP_ENV
+from task_system import validate as validate_module
 from task_system.discovery import DiscoveryError, discover, read_task_updates
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -641,7 +642,7 @@ class TestListCLI:
             "| 0h | - | - | tmp/done | A task |",
         ]
 
-    def test_default_lists_open_tasks_and_only_counts_closed(self, tmp_path):
+    def test_default_lists_open_tasks_without_closed_count(self, tmp_path):
         import os
         import time
 
@@ -660,9 +661,21 @@ class TestListCLI:
             "|---|---|---|---|---|",
             "| 0h | - | - | tmp/open | A task |",
             "| 0h | - | - | tmp/stuck | A task |",
-            "",
-            "(1) Closed Tasks",
         ]
+
+    def test_default_discovery_skips_closed_before_schema_validation(
+        self, tmp_path, monkeypatch
+    ):
+        make_task(tmp_path, "tmp/done", status="closed")
+
+        def fail_validation(*args, **kwargs):
+            pytest.fail("closed tasks must not reach schema validation")
+
+        monkeypatch.setattr(validate_module.schema_engine, "validate", fail_validation)
+
+        records = discover("project", tmp_path, skip_closed=True, local_host=LOCAL)
+
+        assert records == []
 
     def test_priority_filter_flag(self, tmp_path):
         make_task(tmp_path, "tmp/p1", priority="P1")

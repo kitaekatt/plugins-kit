@@ -518,8 +518,9 @@ Two crawl modes, both script-driven:
    `last_update` is the latest ISO date in dated `log.md` entries, or `-` when no dated entry
    exists; the structured projection also carries `last_activity`, the latest entry's
    `YYYY-MM-DD HH:MM`, which orders tasks and projects. Folderless-non-tmp refs read as `archived`. With no
-   `--status`, active/blocked, deferred, and closed classifications are emitted; the CLI presents
-   Open tasks and Deferred tasks sections, then only a `(N) Closed Tasks` count line. An explicit `--status` lists that classification,
+   `--status`, active/blocked, deferred, and other non-closed classifications are emitted; the CLI presents
+   Open tasks and Deferred tasks sections. The default list skips local closed tasks after reading their
+   `task.yaml` status; `--status closed` validates and lists them. An explicit `--status` lists that classification,
     including archived and other non-working states. The shared projection also reads `task.summary`,
     computes summary freshness from a source fingerprint, reads the orientation answer (which takes precedence over `task.summary`), and reports missing/stale/invalid/unavailable
     summaries and answers as non-blocking diagnostics. `review` groups the projection into collapsible HTML and

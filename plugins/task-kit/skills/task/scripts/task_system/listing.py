@@ -297,12 +297,14 @@ def collect_listing(
     catalog: Catalog | None = None,
     now: datetime.datetime | None = None,
     include_hidden: bool = False,
+    skip_closed: bool = False,
 ) -> TaskListing:
     """Discover tasks and project them, with their answers.
 
     ``catalog`` defaults to the shipped questions plus the fleet layer; a catalog that cannot load is a note
     (``answers: ...``) and the listing carries no answers. ``now`` is the naive local time scripts read; its
     date decides which tasks are hidden (``hidden_until``) unless ``include_hidden``.
+    ``skip_closed`` passes the default list's closed-task fast path to discovery.
     """
     notes: list[str] = []
     now = now if now is not None else datetime.datetime.now()
@@ -331,6 +333,7 @@ def collect_listing(
         devroot=devroot,
         today=now.date(),
         include_hidden=include_hidden,
+        skip_closed=skip_closed,
     )
     views = tuple(
         sorted(
