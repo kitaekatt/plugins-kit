@@ -3,7 +3,7 @@
   "state": "in-progress",
   "finished": {
     "plugins/skills-kit/skills/md-domain/references/skill-domain": "ec8ebfc072e57998c9a2d05c5cfcf61d8f3e6a510cf90beda8c3001bfd593b33",
-    "plugins/task-kit/skills/task/scripts/task_system": "f9d3ef52039bfed4f8e1e1b6fb449f12f214ba50147eaa2d236f9dfc59eb4907",
+    "plugins/task-kit/skills/task/scripts/task_system": "076a48d4ca56321549fb3fcb3c6b1086a68eed608127694c91bb13d5a495f558",
     "plugins/skills-kit/skills/md-domain/references": "1f86ab4ffd6c79433f915a0b132b361a48dc13e2b74c63061afa7becb4ebcf4e",
     "plugins/skills-kit/skills/md-domain/scripts": "9b67c7c52b057ac990d53d01c99fd42a03a0771abf317329638f06c2148574d2",
     "plugins/unreal-kit/skills/fix-up-redirectors/scripts": "b52b0ce51f6de48e4e956d38950bcfae3706e788a0781a2a2a6eef963d34bda9",
@@ -12,7 +12,7 @@
     "plugins/bootstrap/skills/bootstrap": "d7247c1477e019e17009211327483271e5f464a9986fbceb980db9528cd9eb3e",
     "plugins/git-kit/skills/git-code-review": "545bf4f978f2eec1c357ff7abce22ceb0d9f3c6f3a85e3526f655d28e83606a3",
     "plugins/secrets-kit/lib/secrets_kit": "123a443a0206148e053f9eafad9ab90829a2c69a05f5891d6ce0f91538d1cd3b",
-    "plugins/task-kit/skills/task": "0c5d4ba4a72be4e8f970a41b2f90582a49db4e4d6c843cd6bc3cc6a4fa35780d",
+    "plugins/task-kit/skills/task": "22e876907bf8a308c5ebb2a2c96f3590c0cca6b6025616412ce60e7ebbe8d3dd",
     "plugins/yaml-data-editor-kit/lib/yaml_data_editor_kit": "dfa5e2f0af92b4211404c7468fd3173c0b6c77d6dec3d86f76345b41c33ab1ff",
     "docs/planning/md-domain-coverage-lane": "643430ad260d90d81863881a7f46e0f47fd350765e6c249e2edc3fe221a8afdf",
     "docs/planning/task-kit-dashboard": "8431c543efad6dbbd41e9eb1bac451a2a73366494c0f40f19790156e6c75000c",
