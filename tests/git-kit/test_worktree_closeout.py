@@ -41,7 +41,7 @@ def backdate_checkout(path: Path, hours: int) -> None:
     log.write_text("\n".join((event + separator + message, *rest)) + "\n", encoding="utf-8")
 
 
-def test_checkout_max_age_retires_legacy_and_renewed_claims(closeouts, tmp_path, monkeypatch):
+def test_checkout_max_age_preserves_locked_and_dirty_claims(closeouts, tmp_path, monkeypatch):
     obj = closeouts
     settings = obj.settings.raw
     settings["pool"]["max_checkout_hours"] = 168
@@ -69,13 +69,13 @@ def test_checkout_max_age_retires_legacy_and_renewed_claims(closeouts, tmp_path,
                         lambda admin: expired_at if admin in old_admin else real_birth(admin))
 
     result = obj.maintain(closeouts_only=True)["age_retirement"]
-    removed = {row["head"]: row["recovery"] for row in result if row["state"] == "removed"}
-    assert set(removed) == {legacy_head, claimed_head}
-    assert not legacy.exists() and not claimed_path.exists()
+    assert len(result) == 2 and all(row["state"] == "blocked" for row in result)
+    assert (legacy / "local.secret").read_text() == "expired preview"
+    assert (claimed_path / "uncommitted.txt").read_text() == "expired scratch file"
+    assert git(legacy, "rev-parse", "HEAD") == legacy_head
+    assert git(claimed_path, "rev-parse", "HEAD") == claimed_head
     assert young.is_dir() and obj.repo.is_dir()
-    assert obj.get(claimed["id"])["state"] == "removed"
-    for head, ref in removed.items():
-        assert git(obj.repo, "rev-parse", ref) == head
+    assert obj.get(claimed["id"])["state"] != "removed"
 
 
 def test_checkout_max_age_requires_explicit_opt_in(closeouts, tmp_path, monkeypatch):
