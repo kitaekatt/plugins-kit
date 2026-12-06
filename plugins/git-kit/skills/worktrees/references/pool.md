@@ -87,11 +87,18 @@ maintenance pass checks the linked checkouts in the source clone. The limit
 starts at Git registration. Renewing a claim or taking a prepared spare
 keeps that registration age.
 
-After the limit, Git Kit pins the current commit and removes the checkout
-even if it has a claim, local changes, ignored files or a Git lock. Save
-local changes and private data that you need before the limit. Recovery
-refs preserve committed Git objects. The timer also applies the limit to
-legacy and unclaimed checkouts.
+After the limit, Git Kit pins the current commit and attempts ordinary Git
+worktree removal without force. A Git preservation lock blocks retirement
+before recovery refs or preview cleanup, and is checked again before removal.
+Git also rejects a lock added during the final removal call and refuses
+tracked or untracked changes. These blocked checkouts remain in place.
+
+Ignored files do not make a checkout dirty to Git. Preserve private ignored
+data before allowing an unlocked checkout to retire; lock unfinished work
+with `git worktree lock --reason "unfinished work" <path>`. Review completion
+and data preservation before deliberately unlocking it. Recovery refs preserve
+committed Git objects only. The timer also applies to legacy and unclaimed
+checkouts; claim renewal does not reset the registration age.
 
 ### Claim-based closeout
 

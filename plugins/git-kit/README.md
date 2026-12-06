@@ -149,6 +149,10 @@ The legacy `new`, positional `take <task-name>`, and raw `remove` paths refuse m
 The supported `take --agent ... --session ... --task ...` form accepts task metadata.
 Existing namespaces require migration before lifecycle mutation.
 
+Age-based retirement respects Git preservation locks and uses non-forced Git
+removal. A locked or dirty checkout remains in place; ignored private data
+still needs preservation before an unlocked checkout can retire.
+
 For an enabled repository, a PreToolUse hook refuses Agent requests with
 `isolation: "worktree"` and Bash commands that invoke Git's raw `worktree add`.
 This includes `git -C` and common command wrappers.

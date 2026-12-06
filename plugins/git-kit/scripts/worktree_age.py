@@ -64,6 +64,8 @@ def _retire(obj: Lifecycle, source: Path, entry: dict, admin: Path, created: flo
             records: list[dict], commands: list[list[str]]) -> dict[str, Any]:
     from worktree_lifecycle import atomic_json
 
+    if "locked" in entry or (admin / "locked").exists():
+        raise ValueError("locked worktree is preserved; age does not override its lock")
     path = Path(entry["worktree"])
     checkout_identity = path_identity(path)
     registration_identity = path_identity(admin / "commondir")
@@ -101,7 +103,9 @@ def _retire(obj: Lifecycle, source: Path, entry: dict, admin: Path, created: flo
             raise ValueError("checkout registration or HEAD changed after pinning")
     receipt = obj.state / "age-retirements" / f"{key}.json"
     atomic_json(receipt, result)
-    wt.git(source, "worktree", "remove", "--force", "--force", "--", str(path))
+    if (admin / "locked").exists():
+        raise ValueError("worktree locked before removal; preserved")
+    wt.git(source, "worktree", "remove", "--", str(path))
     return _finish(obj, receipt, result, records)
 
 
