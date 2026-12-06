@@ -132,6 +132,7 @@ class TestTaskListingAndReview:
         payload = json.loads(json_result.stdout)
         missing = next(item for item in payload["tasks"] if item["id"] == "tmp/missing")
         assert missing["summary_missing"] is True
+        assert all(item["id"] != "dev/tasks/closed" for item in payload["tasks"])
         assert any(
             item["code"] == "missing_summary" for item in payload["diagnostics"]
         )
@@ -140,10 +141,12 @@ class TestTaskListingAndReview:
         yaml_result = run_cli(
             ["list", "--format", "yaml", "--root", str(tmp_path)], tmp_path
         )
-        assert yaml.safe_load(yaml_result.stdout)["schema_version"] == "2"
+        yaml_payload = yaml.safe_load(yaml_result.stdout)
+        assert yaml_payload["schema_version"] == "2"
+        assert all(item["id"] != "dev/tasks/closed" for item in yaml_payload["tasks"])
         assert "missing task.summary" in yaml_result.stderr
 
-    def test_list_text_has_deferred_section_between_open_and_closed_count(
+    def test_list_text_has_deferred_section_and_omits_closed_tasks(
         self, tmp_path: Path
     ) -> None:
         make_task(tmp_path, "tmp/open-one", title="Open one", date="2026-09-20")
@@ -169,13 +172,11 @@ class TestTaskListingAndReview:
         stdout = result.stdout
         assert "Open tasks:" in stdout
         assert "Deferred tasks:" in stdout
-        assert "(1) Closed Tasks" in stdout
-        # Section ordering: Open, then Deferred, then the closed count.
-        assert stdout.index("Open tasks:") < stdout.index("Deferred tasks:")
-        assert stdout.index("Deferred tasks:") < stdout.index("(1) Closed Tasks")
-        assert "| 0h | - | - | tmp/on-hold | Deferred summary. |" in stdout
-        # Closed rows stay out of the default listing.
+        assert "Closed Tasks" not in stdout
         assert "dev/tasks/closed" not in stdout
+        # Section ordering: Open, then Deferred.
+        assert stdout.index("Open tasks:") < stdout.index("Deferred tasks:")
+        assert "| 0h | - | - | tmp/on-hold | Deferred summary. |" in stdout
 
     def test_review_is_collapsible_sorted_escaped_and_excludes_archived(
         self, tmp_path: Path

@@ -384,6 +384,7 @@ def _discover_local(
     notes: list[str] | None = None,
     today: datetime.date | None = None,
     include_hidden: bool = False,
+    skip_closed: bool = False,
 ) -> list[TaskRecord]:
     """Enumerate the tasks in a scope (spec 8). Returns records sorted by id.
 
@@ -392,6 +393,8 @@ def _discover_local(
     ``status`` values list any classification, including ``archived``.
     ``local_host`` overrides host detection (injectable for tests);
     ``notes``, when given, accumulates skip-with-note findings.
+    ``skip_closed`` skips local tasks after reading task.yaml, before other
+    validation and projection work.
 
     A task hidden on ``today`` (``hidden.is_hidden``; default: the local date) is left out unless
     ``include_hidden``. This is the one place the crawl applies the rule, so every view built on discovery
@@ -426,8 +429,14 @@ def _discover_local(
     records: list[TaskRecord] = []
     for canonical, host in sorted(candidates.items()):
         result = validate_ref(
-            canonical, effective_root, ref_host=host, local_host=local_host
+            canonical,
+            effective_root,
+            ref_host=host,
+            local_host=local_host,
+            skip_closed=skip_closed,
         )
+        if result.skipped:
+            continue
         title: str | None = None
         prio: str | None = None
         last_update: str | None = None
@@ -573,6 +582,7 @@ def discover(
     devroot: Path | None = None,
     today: datetime.date | None = None,
     include_hidden: bool = False,
+    skip_closed: bool = False,
 ) -> list[TaskRecord]:
     """Enumerate one project or projects under configured parent directories.
 
@@ -589,6 +599,7 @@ def discover(
             notes=notes,
             today=today,
             include_hidden=include_hidden,
+            skip_closed=skip_closed,
             project_name=(
                 (user_root if user_root is not None else DEFAULT_USER_ROOT).name
                 if scope == "user"
@@ -615,6 +626,7 @@ def discover(
                 notes=project_notes,
                 today=today,
                 include_hidden=include_hidden,
+                skip_closed=skip_closed,
                 project_name=project.name,
             )
         )

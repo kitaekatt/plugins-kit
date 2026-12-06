@@ -9,11 +9,12 @@ Operation signature: `task.py list [--scope all|user|project|skill|file]
 [--target X] [--status S] [--priority P] [--format text|json|yaml]
 [--include-hidden] [--root PATH]`.
 
-Default output has two sections in order, Open tasks and Deferred tasks, then
-one line `(N) Closed Tasks` that counts closed tasks and lists none, so closed
-tasks do not fill the agent's context; `--status closed` lists them. Open
-means active or blocked. Deferred means purposefully on hold and intended to
-resume. Each section is a Markdown table
+Default output has Open tasks and Deferred tasks sections. Open means active
+or blocked. Deferred means purposefully on hold and intended to resume. A
+local task with stored status `closed` is skipped after its `task.yaml` status
+is read; the list does not validate or read its other files, and it does not
+count closed tasks. Use `--status closed` to validate and list them. Each
+section is a Markdown table
 `| Stale | Pri | Session | Task | Summary |`, freshest task first:
 - Stale: the newest file mtime in the task folder (`answers/` ignored; the
   system regenerates it), as hours under a day (`5h`) and whole days from 24
@@ -25,8 +26,8 @@ resume. Each section is a Markdown table
 Absent fields are `-`. Explicit `--status` prints one such table of the
 matching tasks, including archived and other classifications. Invalid tasks
 keep the one-line form with their first error.
-List deduplicates by canonical path, validates each task, and exits 0 when
-empty. Notes and summary warnings use stderr.
+List deduplicates by canonical path, validates each included task, and exits 0
+when empty. Notes and summary warnings use stderr.
 
 A task hidden until a later date (`task.hidden_until`, see core-contracts.md,
 "Hidden until") is left out of every list and of review, the dashboard export

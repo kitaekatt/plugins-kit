@@ -108,6 +108,22 @@ After applying a ruling, verify the task repository state and report any open
 defect that the ruling leaves unowned. In particular, archiving a task can
 leave live work without an owner; name that work so it can be re-homed.
 
+### Continue a multi-task triage
+
+Keep the selected order and the tasks already presented across turns. A
+triage becomes multi-task once you have presented two distinct tasks for a
+ruling in the same pass, including the current task.
+
+After you verify and report a successful close or archive in a multi-task
+triage, advance in the same turn. Select the next eligible, unpresented task
+in the agreed order. If you need to rebuild the list, use the same scope and
+order and skip the tasks already presented. Audit the next task if needed,
+then present it for its own ruling. The current ruling applies only to the
+current task.
+
+Respect a request to pause or to stop after a named task or count. The queue
+is complete when it has no eligible tasks left.
+
 ## Gotchas
 
 - An edit brief for an existing task must say: **do not modify existing log or

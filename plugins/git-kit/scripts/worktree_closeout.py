@@ -438,7 +438,20 @@ def _claimed_checkout(obj: Lifecycle, checkout: Path) -> dict[str, Any] | None:
                  and record.get("closeout") and Path(record["path"]).resolve() == path), None)
 
 
+def opted_in(obj: Lifecycle) -> bool:
+    """This user has started the lifecycle for this repository: initialized it or begun migrating to it.
+
+    Repository settings enable the lifecycle for every clone, but each user opts in by taking a
+    checkout or migrating. Until then no claim can exist, so read-only checks have nothing to find.
+    """
+    return (obj.state / "namespace.json").exists() or (obj.state / "migration.json").exists()
+
+
 def identify(obj: Lifecycle, checkout: Path) -> dict[str, Any]:
+    # A push hook runs this for everyone who pushes. A user who never opted in has no claim, and
+    # legacy worktrees under their namespace are theirs to keep, not a reason to refuse the push.
+    if not opted_in(obj):
+        return {"outcome": "unmanaged"}
     obj.gate()
     record = _claimed_checkout(obj, checkout)
     if record is None:

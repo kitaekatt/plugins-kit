@@ -342,3 +342,21 @@ def test_registration_requires_matching_claim_and_finish_refuses_unknown_group(c
     assert register_resource(preview, path, claim["claim"], "replacement", {"slot": "B"})["outcome"] == "registered"
     with pytest.raises(ValueError, match="receipt changed"):
         register_resource(preview, path, claim["claim"], "replacement", {"slot": "C"})
+
+
+def test_identify_is_unmanaged_for_a_user_who_never_opted_in(lifecycle):
+    obj = lifecycle
+    # A legacy worktree folder from before the lifecycle, never migrated.
+    (obj.namespace / "old-checkout").mkdir(parents=True)
+    with pytest.raises(ValueError, match="Legacy namespace requires migration"):
+        obj.gate()
+    assert identify(obj, obj.repo) == {"outcome": "unmanaged"}
+    assert not (obj.state / "namespace.json").exists()
+
+
+def test_identify_still_refuses_an_unfinished_migration(lifecycle):
+    obj = lifecycle
+    obj.state.mkdir(parents=True, exist_ok=True)
+    (obj.state / "migration.json").write_text('{"phase": "moving"}', encoding="utf-8")
+    with pytest.raises(ValueError, match="Legacy migration is incomplete"):
+        identify(obj, obj.repo)

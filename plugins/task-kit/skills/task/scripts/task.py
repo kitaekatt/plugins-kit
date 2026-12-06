@@ -16,9 +16,10 @@ stderr (and no partial folder is left behind).
 
 Read-op conventions (Step 3):
 - ``list`` prints stable, parseable task lines in two default sections:
-  ``Open tasks:`` (active/blocked), ``Deferred tasks:`` (purposefully put on
-  hold, intended to be resumed later), and a ``(N) Closed Tasks`` count with
-  no rows, so closed tasks cost no context. Each task line
+  ``Open tasks:`` (active/blocked) and ``Deferred tasks:`` (purposefully put
+  on hold, intended to be resumed later). By default, a local closed task is
+  skipped after reading its task.yaml status; ``--status closed`` validates
+  and lists it. Each task line
   is ``id  status  priority  last_update  title`` (two-space separated;
   absent fields ``-``; ``last_update`` is the latest ISO date in dated
   ``log.md`` entries). Explicit ``--status`` prints only matching task lines.
@@ -305,7 +306,9 @@ def _print_listing_diagnostics(listing: TaskListing) -> None:
         print(f"warning: {warning}", file=sys.stderr)
 
 
-def _collect_listing(args: argparse.Namespace, root: Path) -> TaskListing | None:
+def _collect_listing(
+    args: argparse.Namespace, root: Path, *, skip_closed: bool = False
+) -> TaskListing | None:
     try:
         listing = collect_listing(
             args.scope,
@@ -315,6 +318,7 @@ def _collect_listing(args: argparse.Namespace, root: Path) -> TaskListing | None
             priority=getattr(args, "priority", None),
             devroot=getattr(args, "devroot", None),
             include_hidden=args.include_hidden,
+            skip_closed=skip_closed,
         )
     except DiscoveryError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -333,7 +337,6 @@ def _print_task_sections(
     for heading, section, format_line in (
         ("Open tasks:", sections["open"], None),
         ("Deferred tasks:", sections["deferred"], None),
-        ("Closed Tasks", sections["closed"], "count"),
         ("Invalid tasks:", invalid, _format_invalid_line),
     ):
         if not section:
@@ -341,10 +344,6 @@ def _print_task_sections(
         if printed:
             print()
         printed = True
-        if format_line == "count":
-            # Closed rows are only counted; `--status closed` lists them.
-            print(f"{indent}({len(section)}) {heading}")
-            continue
         print(indent + heading)
         if format_line is None:
             for line in list_table.format_table(section):
@@ -357,7 +356,7 @@ def _print_task_sections(
 
 def _cmd_list(args: argparse.Namespace) -> int:
     root = (args.root if args.root is not None else Path.cwd()).resolve()
-    listing = _collect_listing(args, root)
+    listing = _collect_listing(args, root, skip_closed=args.status is None)
     if listing is None:
         return 1
     if args.format != "text":
@@ -889,9 +888,8 @@ def main(argv: list[str] | None = None) -> int:
     p_list.add_argument(
         "--status",
         default=None,
-        help="Only tasks with this status/classification. Default: open and "
-        "closed tasks in separate sections; pass an explicit status to list "
-        "another classification.",
+        help="Only tasks with this status/classification. Without a status "
+        "filter, closed tasks are skipped; use --status closed to list them.",
     )
     p_list.add_argument(
         "--priority", default=None, help="Only tasks with this priority."

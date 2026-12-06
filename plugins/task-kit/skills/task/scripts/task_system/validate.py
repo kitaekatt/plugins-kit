@@ -110,6 +110,8 @@ class ValidationResult:
     ref: str
     classification: str
     canonical: str | None = None
+    # Discovery can skip a locally closed task after reading task.yaml only.
+    skipped: bool = False
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     # Advisory only -- NOT findings. Notes never gate work and never affect
@@ -374,11 +376,14 @@ def validate_ref(
     *,
     ref_host: str | None = None,
     local_host: str | None = None,
+    skip_closed: bool = False,
 ) -> ValidationResult:
     """Validate one task reference. See the module docstring for the contract.
 
     ``ref_host`` is the optional host field carried by the reference;
     ``local_host`` overrides host detection (injectable for tests).
+    ``skip_closed`` stops after reading task.yaml when the stored status is
+    closed; discovery drops that result without checking the rest of the task.
     """
     host = local_host if local_host is not None else resolve.short_hostname()
 
@@ -453,6 +458,11 @@ def validate_ref(
         block = data.get("task")
         if isinstance(block, dict):
             task_block = block
+
+        if skip_closed and task_block.get("status") == "closed":
+            result.classification = "closed"
+            result.skipped = True
+            return result
 
         type_name = task_block.get("type")
         if isinstance(type_name, str):
