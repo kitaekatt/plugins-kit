@@ -1,7 +1,7 @@
 {
   "name": "claude-ui-kit",
-  "version": "0.12.9",
-  "description": "Claude Code status line with context-window and rate-limit threshold colors, plus the /statusline skill to inspect and customize it.",
+  "version": "0.13.0",
+  "description": "Claude Code status line with context-window and rate-limit threshold colors, the /statusline skill to inspect and customize it, and a per-repo desktop background color from .claude/ui-kit.json.",
   "codex-kit": {
     "wrap": false,
     "reason": "Claude UI/statusline plugin; it has no Codex skill surface."

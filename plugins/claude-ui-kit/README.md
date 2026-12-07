@@ -3,7 +3,8 @@
 Your status line shows how much context and rate-limit headroom you have
 left, in color, before you hit a wall -- plus a skill to customize it.
 Ships the **statusline** (the bar at the bottom of the prompt) with
-threshold-aware default colors and a `/statusline` skill for customizing it.
+threshold-aware default colors and a `/statusline` skill for customizing it,
+and a **per-repo desktop theme** (a background color per repository).
 The home for UI tweaks (notifications, output formatting, etc.) in this
 marketplace.
 
@@ -59,7 +60,7 @@ The model + effort segment is on by default; disable it the same way:
 
 ## On/off
 
-The plugin's installation is the on/off switch. To use it, add it to your project or user `bootstrap.json`:
+The plugin's installation is the on/off switch for the whole plugin. To use it, add it to your project or user `bootstrap.json`:
 
 ```json
 {
@@ -70,6 +71,22 @@ The plugin's installation is the on/off switch. To use it, add it to your projec
 ```
 
 To opt out, set `"enabled": false` (or just don't list it).
+
+To keep the plugin (and its per-repo themes) but turn the status line off, set `CLAUDE_UI_KIT_STATUSLINE` to `0` in the `env` of `~/.claude/settings.json`. The next bootstrap pass removes claude-ui-kit's `statusLine` from that file and installs nothing; a foreign `statusLine` is left alone. Any other value, or no value, keeps it on. Set it in that shared file, not per machine: turning it off edits the shared file, so machines that disagree would rewrite it back and forth.
+
+## Per-repo desktop theme
+
+In the Claude desktop app, each repository can have its own background color. Commit `.claude/ui-kit.json` at the repository root:
+
+```json
+{"theme": {"hue": 240}}
+```
+
+At session start the plugin's hooks module (`hooks/register.ts`) reads that file from the session's repository root (a linked worktree reads its own checkout) and sets a dark look tinted to that hue. A repo without the file, a file with no `theme`, or a session outside a repo keeps the app's own look. A malformed file shows a toast naming the fault.
+
+`hue` is in HSL degrees (0 to under 360), the same numbers as `~/.claude/config/terminal-colors.yaml`. Only the hue changes between repos; lightness and saturation are fixed, held at one OKLCH lightness and chroma (`hooks/repo-theme.ts`) so every hue looks equally bright and passes the desktop app's contrast check. The look is dark-only and overrides the app's light/dark setting while it stands. The terminal and editors draw no theme.
+
+The theme is one per session, so a second theme plugin (such as theme-examples) would replace it or be replaced; keep only one installed.
 
 ## Conflict avoidance
 
@@ -106,6 +123,12 @@ claude-ui-kit/
   .claude-plugin/
     plugin.json
   bootstrap.json              # sync_to_data + script entry-point
+  hooks/
+    hooks.json                # names the hooks module
+    register.ts               # session.start: applies the repo's theme
+    repo-theme.ts             # config parser + hue palette (pure)
+    make-colors.js, .d.ts     # design-system color builder (copied from plugin-authoring;
+                              # one em-dash in an error message made ASCII for the repo rule)
   scripts/
     statusline.sh             # the default status line script (synced to data dir)
     install_statusline.py     # bootstrap script: writes settings.json conditionally
