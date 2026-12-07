@@ -218,6 +218,24 @@ class TestMalformedLayerFailsLoud:
         config, _ = og.resolve_config(layered.project_root)
         assert config["backends"] == [{"id": "codex", "label": "Codex (renamed)"}]
 
+    def test_codex_auto_compact_is_validated_per_layer(self, layered):
+        layered("shipped", {"backends": [{"id": "codex", "auto_compact": {"token_limit": 400000, "scope": "body_after_prefix"}}]})
+        layered("user", {"backends": [{"id": "codex", "auto_compact": {"token_limit": 150000}}]})
+        layered("project", {"backends": [{"id": "codex", "auto_compact": {"token_limit": True}}]})
+        with pytest.raises(ValueError, match=r"project layer.*orchestration.yaml.*token_limit"):
+            og.resolve_config(layered.project_root)
+
+    @pytest.mark.parametrize("compact", [
+        {"scope": 'body"x'},
+        {"scope": "bogus"},
+        {"token_limit": 12, "extra": 1},
+    ])
+    def test_bad_scope_and_unknown_keys_name_the_layer(self, layered, compact):
+        layered("shipped", {"backends": [{"id": "codex", "auto_compact": {"token_limit": 400000, "scope": "body_after_prefix"}}]})
+        layered("user", {"backends": [{"id": "codex", "auto_compact": compact}]})
+        with pytest.raises(ValueError, match=r"user layer.*user.yaml.*auto_compact"):
+            og.resolve_config(layered.project_root)
+
 
 def shipped():
     return yaml.safe_load(og.DEFAULTS_PATH.read_text(encoding="utf-8"))
@@ -1966,6 +1984,28 @@ class TestSelectionRendersForAnOverrideSuppliedBackend:
         text = "\n".join(out)
         assert "**Selection.**" in text
         assert "ON EXPLICIT USER REQUEST ONLY." in text
+
+
+def test_codex_backend_renders_auto_compact_policy():
+    backend = {"id": "codex", "auto_compact": {"token_limit": 150000, "scope": "body_after_prefix"}}
+    out: list = []
+    og.render_backends(
+        {"backends": [backend]},
+        [(backend, True, "detected")],
+        out,
+        command_text_provider=lambda _b: None,
+    )
+    assert "- auto-compact: 150000 tokens, scope body_after_prefix" in "\n".join(out)
+
+    backend["auto_compact"]["token_limit"] = None
+    out.clear()
+    og.render_backends(
+        {"backends": [backend]},
+        [(backend, True, "detected")],
+        out,
+        command_text_provider=lambda _b: None,
+    )
+    assert "- auto-compact: off" in "\n".join(out)
 
 
 class TestRenderedCodexCommandKeepsItsSilentFailureFlags:

@@ -109,6 +109,125 @@ def _run_args(tmp_path: Path, brief: Path, cache: Path, *extra: str) -> list[str
     ]
 
 
+def test_auto_compact_policy_ignores_disabled_codex_flag(tmp_path, monkeypatch):
+    import orchestration_guidance as guidance
+
+    user = tmp_path / "user.yaml"
+    user.write_text(
+        "schema_version: 3\nbackends:\n  - id: codex\n    disabled: true\n",
+        encoding="utf-8",
+    )
+
+    def paths(project_root):
+        return [
+            ("shipped", guidance.DEFAULTS_PATH),
+            ("machine", tmp_path / "absent-machine.yaml"),
+            ("user", user),
+            ("project", tmp_path / "absent-project.yaml"),
+        ]
+
+    monkeypatch.setattr(guidance, "layer_paths", paths)
+    assert dispatch._auto_compact_policy(tmp_path) == (400000, "body_after_prefix")
+
+
+def test_print_only_uses_layered_auto_compact_policy(tmp_path, monkeypatch, capsys):
+    import orchestration_guidance as guidance
+
+    brief = _brief(tmp_path)
+    cache = tmp_path / "cache"
+    policy = tmp_path / "user.yaml"
+
+    def paths(project_root):
+        return [
+            ("shipped", guidance.DEFAULTS_PATH),
+            ("machine", tmp_path / "absent-machine.yaml"),
+            ("user", policy),
+            ("project", tmp_path / "absent-project.yaml"),
+        ]
+
+    monkeypatch.setattr(guidance, "layer_paths", paths)
+    args = _run_args(tmp_path, brief, cache, "--print-only")
+    assert dispatch.main(args) == 0
+    output = capsys.readouterr().out
+    assert "-c model_auto_compact_token_limit=400000" in output
+    assert '-c \'model_auto_compact_token_limit_scope="body_after_prefix"\'' in output
+
+    policy.write_text(
+        "schema_version: 3\nbackends:\n  - id: codex\n    auto_compact:\n      token_limit: 150000\n",
+        encoding="utf-8",
+    )
+    assert dispatch.main(args) == 0
+    output = capsys.readouterr().out
+    assert "-c model_auto_compact_token_limit=150000" in output
+    assert '-c \'model_auto_compact_token_limit_scope="body_after_prefix"\'' in output
+
+    policy.write_text(
+        "schema_version: 3\nbackends:\n  - id: codex\n    auto_compact:\n      token_limit: null\n",
+        encoding="utf-8",
+    )
+    assert dispatch.main(_run_args(tmp_path, brief, cache, "--print-only", "--no-cache")) == 0
+    output = capsys.readouterr().out
+    assert "model_auto_compact_token_limit" not in output
+    assert "model_auto_compact_token_limit_scope" not in output
+
+    policy.write_text(
+        "schema_version: 3\nbackends:\n  - id: codex\n    auto_compact:\n      token_limit: 0\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit) as exit_info:
+        dispatch.main(_run_args(tmp_path, brief, cache, "--print-only", "--no-cache"))
+    assert exit_info.value.code == 2
+    assert "user layer" in capsys.readouterr().err
+
+    policy.write_text(
+        "schema_version: 3\nbackends:\n  - id: codex\n    auto_compact:\n      token_limit: 1\n      scope: ' ' \n",
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit) as exit_info:
+        dispatch.main(_run_args(tmp_path, brief, cache, "--print-only", "--no-cache"))
+    assert exit_info.value.code == 2
+    assert "auto_compact.scope" in capsys.readouterr().err
+
+    policy.write_text(
+        'schema_version: 3\nbackends:\n  - id: codex\n    auto_compact:\n      scope: \'body"x\'\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit) as exit_info:
+        dispatch.main(_run_args(tmp_path, brief, cache, "--print-only", "--no-cache"))
+    assert exit_info.value.code == 2
+    error = capsys.readouterr().err
+    assert "user layer" in error and str(policy) in error
+
+    policy.write_text(
+        "schema_version: 3\nbackends:\n  - id: codex\n    auto_compact:\n      token_limit: 150000\n",
+        encoding="utf-8",
+    )
+    project_policy = tmp_path / "project.yaml"
+    project_policy.write_text(
+        "schema_version: 3\nbackends:\n  - id: codex\n    auto_compact:\n      token_limit: true\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        guidance, "layer_paths",
+        lambda project_root: [
+            ("shipped", guidance.DEFAULTS_PATH),
+            ("machine", tmp_path / "absent-machine.yaml"),
+            ("user", policy),
+            ("project", project_policy),
+        ],
+    )
+    with pytest.raises(SystemExit) as exit_info:
+        dispatch.main(_run_args(tmp_path, brief, cache, "--print-only", "--no-cache"))
+    assert exit_info.value.code == 2
+    error = capsys.readouterr().err
+    assert "project layer" in error and str(project_policy) in error
+
+    base = ("m", "e", "s", tmp_path, [], b"b", False)
+    assert dispatch._cache_key(*base, 150000, "body_after_prefix") != dispatch._cache_key(
+        *base, 400000, "body_after_prefix"
+    )
+
+
 @pytest.mark.skipif(os.name != "nt", reason="requires Windows on-disk path casing")
 def test_windows_wrong_case_roots_are_canonical_in_argv_and_cache(tmp_path, monkeypatch, capsys):
     root = tmp_path / "MixedCaseWorkspace"

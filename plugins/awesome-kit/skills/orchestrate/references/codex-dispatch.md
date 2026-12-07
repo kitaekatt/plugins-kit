@@ -99,7 +99,7 @@ for an output-path casing bug.
 
 The backend record's one-line command is:
 
-  codex exec -s workspace-write -c 'windows.sandbox="unelevated"' -c 'sandbox_workspace_write.network_access=true' -C <ABSOLUTE root> --add-dir <ABSOLUTE session scratchpad> --skip-git-repo-check --color never -o <ABSOLUTE result file> -
+  codex exec -s workspace-write -c 'windows.sandbox="unelevated"' -c 'sandbox_workspace_write.network_access=true' -c model_auto_compact_token_limit=400000 -c 'model_auto_compact_token_limit_scope="body_after_prefix"' -C <ABSOLUTE root> --add-dir <ABSOLUTE session scratchpad> --skip-git-repo-check --color never -o <ABSOLUTE result file> -
 
 That argv is the whole of what the adapter builds -- the YAML `command:`
 slot is an ARGV TEMPLATE, and a `-c`/flag list has no way to express a shell
@@ -132,6 +132,12 @@ Every element is present because a probe showed its absence fails silently:
   `sandbox_workspace_write.network_access=true`
                  Without it, egress fails with no error text at all -- `curl`
                  returns HTTP 000 and exit 1.
+  `model_auto_compact_token_limit` and
+  `model_auto_compact_token_limit_scope`
+                 Keep long Codex agent histories within the configured
+                 orchestration budget. The policy default is 400000 tokens
+                 with `body_after_prefix`; dispatch reads the merged policy
+                 and emits neither setting when `token_limit: null`.
   `--add-dir <session scratchpad>`
                  `%TEMP%` is not writable under workspace-write, and the
                  session scratchpad lives there. Naming that one directory is
