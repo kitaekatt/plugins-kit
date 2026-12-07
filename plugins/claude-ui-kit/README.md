@@ -76,13 +76,23 @@ To keep the plugin (and its per-repo themes) but turn the status line off, set `
 
 ## Per-repo desktop theme
 
-In the Claude desktop app, each repository can have its own background color. Commit `.claude/ui-kit.json` at the repository root:
+In the Claude desktop app, each repository can have its own background color. Set it in either of two files; the project file wins when both set a theme.
+
+User level, `~/.claude/ui-kit.json` (or `$CLAUDE_CONFIG_DIR/ui-kit.json`), keyed by the repository's `owner/name`:
+
+```json
+{"repos": {"kitaekatt/plugins-kit": {"theme": {"hue": 240}}}}
+```
+
+The key comes from the repo's `origin` remote URL (scp-style, `ssh://` or `https://`, `.git` optional), lowercased, so one entry matches the repo on every machine and in every worktree. A repo with no `origin` remote can only use the project file.
+
+Project level, `.claude/ui-kit.json` committed at the repository root:
 
 ```json
 {"theme": {"hue": 240}}
 ```
 
-At session start the plugin's hooks module (`hooks/register.ts`) reads that file from the session's repository root (a linked worktree reads its own checkout) and sets a dark look tinted to that hue. A repo without the file, a file with no `theme`, or a session outside a repo keeps the app's own look. A malformed file shows a toast naming the fault.
+At session start the plugin's hooks module (`hooks/register.ts`) reads the project file from the session's repository root (for a linked worktree, the main working tree), then the user file, and sets a dark look tinted to the hue. A repo set in neither, a project file with no `theme` (the user entry then applies), or a session outside a repo keeps the app's own look. A malformed file shows a toast naming the fault.
 
 `hue` is in HSL degrees (0 to under 360), the same numbers as `~/.claude/config/terminal-colors.yaml`. Only the hue changes between repos; lightness and saturation are fixed, held at one OKLCH lightness and chroma (`hooks/repo-theme.ts`) so every hue looks equally bright and passes the desktop app's contrast check. The look is dark-only and overrides the app's light/dark setting while it stands. The terminal and editors draw no theme.
 
@@ -125,8 +135,8 @@ claude-ui-kit/
   bootstrap.json              # sync_to_data + script entry-point
   hooks/
     hooks.json                # names the hooks module
-    register.ts               # session.start: applies the repo's theme
-    repo-theme.ts             # config parser + hue palette (pure)
+    register.ts               # session.start: applies the repo's theme (project, then user file)
+    repo-theme.ts             # config parsers, precedence, repo key, hue palette (pure)
     make-colors.js, .d.ts     # design-system color builder (copied from plugin-authoring;
                               # one em-dash in an error message made ASCII for the repo rule)
   scripts/

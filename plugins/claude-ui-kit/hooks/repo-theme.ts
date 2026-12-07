@@ -8,8 +8,11 @@
 // bright (HSL lightness 20% makes green and yellow far brighter than blue,
 // and Desktop then refuses to paint them).
 
-/** The config file, relative to the repository root. */
+/** The project config file, relative to the repository root. Wins over the user file. */
 export const CONFIG_PATH = '.claude/ui-kit.json'
+/** The user config file, in the Claude config directory, keyed by repository `owner/name`. */
+export const USER_CONFIG_NAME = 'ui-kit.json'
+const USER_LABEL = '~/.claude/ui-kit.json'
 
 /** OKLCH lightness of the page (surface-0); each later surface is a step lighter. */
 export const SURFACE_LIGHTNESS = [0.26, 0.29, 0.32, 0.34] as const
@@ -18,30 +21,78 @@ export const SURFACE_CHROMA = 0.12
 
 export type RepoTheme = { hue: number }
 
-/**
- * Parses the config text. Answers the theme, or undefined when the file sets
- * none. Throws with a message naming the fault for anything malformed.
- */
-export function parseConfig(text: string): RepoTheme | undefined {
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+
+function parseJsonObject(text: string, label: string): Record<string, unknown> {
   let data: unknown
   try {
     data = JSON.parse(text)
   } catch (error) {
-    throw new Error(`${CONFIG_PATH} is not valid JSON: ${(error as Error).message}`)
+    throw new Error(`${label} is not valid JSON: ${(error as Error).message}`)
   }
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
-    throw new Error(`${CONFIG_PATH} must hold a JSON object`)
-  }
-  const theme = (data as Record<string, unknown>).theme
+  if (!isObject(data)) throw new Error(`${label} must hold a JSON object`)
+  return data
+}
+
+/** A `{"theme": {"hue": N}}` block's theme, or undefined when it sets none. */
+function themeOf(block: Record<string, unknown>, label: string): RepoTheme | undefined {
+  const theme = block.theme
   if (theme === undefined) return undefined
-  if (typeof theme !== 'object' || theme === null || Array.isArray(theme)) {
-    throw new Error(`${CONFIG_PATH}: "theme" must be an object such as {"hue": 240}`)
-  }
-  const hue = (theme as Record<string, unknown>).hue
+  if (!isObject(theme)) throw new Error(`${label}: "theme" must be an object such as {"hue": 240}`)
+  const hue = theme.hue
   if (typeof hue !== 'number' || !Number.isFinite(hue) || hue < 0 || hue >= 360) {
-    throw new Error(`${CONFIG_PATH}: "theme.hue" must be a number from 0 to under 360, got ${JSON.stringify(hue)}`)
+    throw new Error(`${label}: "theme.hue" must be a number from 0 to under 360, got ${JSON.stringify(hue)}`)
   }
   return { hue }
+}
+
+/**
+ * Parses the project config text. Answers the theme, or undefined when the file
+ * sets none. Throws with a message naming the fault for anything malformed.
+ */
+export function parseConfig(text: string): RepoTheme | undefined {
+  return themeOf(parseJsonObject(text, CONFIG_PATH), CONFIG_PATH)
+}
+
+/** The theme the user config gives the repository `key`, or undefined. */
+export function parseUserConfig(text: string, key: string): RepoTheme | undefined {
+  const data = parseJsonObject(text, USER_LABEL)
+  const repos = data.repos
+  if (repos === undefined) return undefined
+  if (!isObject(repos)) throw new Error(`${USER_LABEL}: "repos" must be an object keyed by "owner/name"`)
+  const entry = repos[key]
+  if (entry === undefined) return undefined
+  if (!isObject(entry)) throw new Error(`${USER_LABEL}: "repos.${key}" must be an object such as {"theme": {"hue": 240}}`)
+  return themeOf(entry, `${USER_LABEL} repos.${key}`)
+}
+
+/**
+ * The repository's `owner/name`, lowercased, from its origin remote URL (scp-style,
+ * ssh:// or https://, with or without .git). Undefined when the URL has no two
+ * trailing path segments. This key is the same on every machine and worktree.
+ */
+export function repoKey(remote: string | null | undefined): string | undefined {
+  if (!remote) return undefined
+  const path = remote.trim().replace(/\/+$/, '').replace(/\.git$/i, '')
+  const match = /[:/]([^/:]+)\/([^/:]+)$/.exec(path)
+  if (match === null) return undefined
+  return `${match[1]}/${match[2]}`.toLowerCase()
+}
+
+/**
+ * The theme a session shows: the project file's when it sets one, else the user
+ * file's entry for this repository. Undefined text means the file is absent.
+ */
+export function resolveTheme(
+  projectText: string | undefined,
+  userText: string | undefined,
+  key: string | undefined,
+): RepoTheme | undefined {
+  const project = projectText === undefined ? undefined : parseConfig(projectText)
+  if (project !== undefined) return project
+  if (userText === undefined || key === undefined) return undefined
+  return parseUserConfig(userText, key)
 }
 
 const toLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)

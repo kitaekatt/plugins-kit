@@ -83,8 +83,8 @@
     },
     {
       "name": "claude-ui-kit",
-      "description": "Claude Code status line with context-window and rate-limit threshold colors, the /statusline skill to inspect and customize it, and a per-repo desktop background color from .claude/ui-kit.json.",
-      "version": "0.13.0",
+      "description": "Claude Code status line with context-window and rate-limit threshold colors, the /statusline skill to inspect and customize it, and a per-repo desktop background color set per repo in ~/.claude/ui-kit.json or the repo's .claude/ui-kit.json.",
+      "version": "0.14.0",
       "author": {
         "name": "Christina"
       },

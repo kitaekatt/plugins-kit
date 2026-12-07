@@ -100,3 +100,59 @@ class TestPalette:
             "console.log(JSON.stringify(out))"
         )
         assert max(lums) / min(lums) < 1.6
+
+
+class TestRepoKey:
+    @pytest.mark.parametrize("remote, key", [
+        ("git@github.com:kitaekatt/plugins-kit.git", "kitaekatt/plugins-kit"),
+        ("git@github.com:kitaekatt/codex-settings", "kitaekatt/codex-settings"),
+        ("https://github.com/afterplayai/afterplay.git", "afterplayai/afterplay"),
+        ("https://github.com/SpryFox/Woodworking-Game/", "spryfox/woodworking-game"),
+        ("ssh://git@github.com/kitaekatt/tasks.git", "kitaekatt/tasks"),
+    ])
+    def test_owner_name_from_remote(self, remote, key):
+        assert _node(f"console.log(JSON.stringify(rt.repoKey({json.dumps(remote)})))") == key
+
+    @pytest.mark.parametrize("remote", [None, "", "not-a-url"])
+    def test_no_key_without_an_owner_and_name(self, remote):
+        assert _node(f"console.log(JSON.stringify(rt.repoKey({json.dumps(remote)}) ?? null))") is None
+
+
+def _resolve(project, user, key):
+    return _node(
+        "try { console.log(JSON.stringify({ ok: rt.resolveTheme("
+        f"{json.dumps(project)} ?? undefined, {json.dumps(user)} ?? undefined, {json.dumps(key)} ?? undefined) ?? null }})) }}"
+        " catch (e) { console.log(JSON.stringify({ error: e.message })) }"
+    )
+
+
+USER = '{"repos": {"kitaekatt/plugins-kit": {"theme": {"hue": 240}}}}'
+
+
+class TestResolveTheme:
+    def test_user_level_entry_applies(self):
+        assert _resolve(None, USER, "kitaekatt/plugins-kit") == {"ok": {"hue": 240}}
+
+    def test_project_file_wins_over_user_level(self):
+        assert _resolve('{"theme": {"hue": 10}}', USER, "kitaekatt/plugins-kit") == {"ok": {"hue": 10}}
+
+    def test_project_file_without_theme_falls_back_to_user_level(self):
+        assert _resolve('{"other": 1}', USER, "kitaekatt/plugins-kit") == {"ok": {"hue": 240}}
+
+    def test_repo_missing_from_user_level_gets_no_theme(self):
+        assert _resolve(None, USER, "kitaekatt/env-config") == {"ok": None}
+
+    def test_no_key_gets_no_user_level_theme(self):
+        assert _resolve(None, USER, None) == {"ok": None}
+
+    def test_neither_file_gets_no_theme(self):
+        assert _resolve(None, None, "kitaekatt/plugins-kit") == {"ok": None}
+
+    @pytest.mark.parametrize("user, fragment", [
+        ('{"repos": []}', '"repos" must be an object'),
+        ('{"repos": {"kitaekatt/plugins-kit": {"theme": {"hue": 400}}}}', '"theme.hue" must be a number'),
+    ])
+    def test_malformed_user_config_names_the_fault(self, user, fragment):
+        result = _resolve(None, user, "kitaekatt/plugins-kit")
+        assert fragment in result["error"]
+        assert "~/.claude/ui-kit.json" in result["error"]
