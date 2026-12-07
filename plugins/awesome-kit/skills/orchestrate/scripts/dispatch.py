@@ -278,44 +278,28 @@ def _argv(
 
 
 def _auto_compact_policy(project_root: Path) -> tuple[int | None, str | None]:
-    """Read and validate the merged Codex auto-compaction settings."""
+    """Read the merged Codex auto-compaction settings validated by the loader."""
     config, _provenance = orchestration_guidance.resolve_config(project_root)
     backend = next(
-        (record for record in orchestration_guidance.active(config.get("backends") or [])
-         if record.get("id") == "codex"),
+        (record for record in config.get("backends") or []
+         if isinstance(record, dict) and record.get("id") == "codex"),
         {},
     )
-    settings = backend.get("auto_compact", {})
-    source = "merged policy"
-    for layer, path in reversed(orchestration_guidance.layer_paths(project_root)):
-        layer_data = orchestration_guidance.load_layer(path)
-        records = (layer_data or {}).get("backends", [])
-        codex_record = next(
-            (record for record in records if isinstance(record, dict) and record.get("id") == "codex"),
-            None,
-        ) if isinstance(records, list) else None
-        if isinstance(codex_record, dict) and "auto_compact" in codex_record:
-            source = f"{layer} layer ({path})"
-            break
-    if not isinstance(settings, dict):
+    settings = backend.get("auto_compact")
+    if not isinstance(settings, dict) or "token_limit" not in settings:
         raise ValueError(
-            f"{source} backends[codex].auto_compact value must be a mapping, got {settings!r}"
+            f"shipped defaults file ({orchestration_guidance.DEFAULTS_PATH}): "
+            "merged backends[codex].auto_compact is missing token_limit"
         )
-    token_limit = settings.get("token_limit", 400000)
-    if token_limit is not None and (
-        isinstance(token_limit, bool) or not isinstance(token_limit, int) or token_limit <= 0
-    ):
+    token_limit = settings["token_limit"]
+    if token_limit is None:
+        return None, None
+    if "scope" not in settings:
         raise ValueError(
-            f"{source} backends[codex].auto_compact.token_limit value must be "
-            f"a positive integer or null, got {token_limit!r}"
+            f"shipped defaults file ({orchestration_guidance.DEFAULTS_PATH}): "
+            "merged backends[codex].auto_compact is missing scope"
         )
-    scope = settings.get("scope", "body_after_prefix")
-    if not isinstance(scope, str) or not scope.strip():
-        raise ValueError(
-            f"{source} backends[codex].auto_compact.scope value must be a "
-            f"non-empty string, got {scope!r}"
-        )
-    return token_limit, scope if token_limit is not None else None
+    return token_limit, settings["scope"]
 
 
 # --- Sandbox preflight --------------------------------------------------------

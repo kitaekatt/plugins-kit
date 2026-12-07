@@ -121,6 +121,8 @@ DECISION_KEYS = frozenset(
 # below and TestCapabilityRendering in tests/awesome-kit/test_orchestration_guidance.py.
 CAPABILITY_KEYS = ("isolation", "effort", "network", "concurrency", "returns")
 
+AUTO_COMPACT_SCOPES = frozenset(("total", "body_after_prefix"))
+
 _NEWER_COPY_REEXEC_MARKER = "_AWESOME_KIT_NEWER_COPY_REEXEC"
 MODEL_OVERRIDES_RETIRED = (
     "`model_overrides` is no longer supported in orchestration.yaml; move it to "
@@ -370,8 +372,55 @@ def validate_layer(layer: str, path: Path, data: Dict[str, Any]) -> None:
                 f"{layer} layer ({path}): `{key}` must be a list, got "
                 f"{type(value).__name__} ({value!r})"
             )
+    backends = data.get("backends")
+    if isinstance(backends, list):
+        for backend in backends:
+            if isinstance(backend, dict) and backend.get("id") == "codex" and "auto_compact" in backend:
+                _validate_auto_compact(layer, path, backend["auto_compact"])
     if "model_overrides" in data:
         raise ValueError(f"{layer} layer ({path}): {MODEL_OVERRIDES_RETIRED}")
+
+
+def _validate_auto_compact(layer: str, path: Path, value: Any) -> None:
+    prefix = f"{layer} layer ({path}): `backends[codex].auto_compact`"
+    if not isinstance(value, dict):
+        raise ValueError(f"{prefix} must be a mapping, got {value!r}")
+    unknown = set(value) - {"token_limit", "scope"}
+    if unknown:
+        raise ValueError(f"{prefix} has unknown key(s): {', '.join(sorted(unknown))}")
+    if "token_limit" in value:
+        token_limit = value["token_limit"]
+        if token_limit is not None and (
+            isinstance(token_limit, bool) or not isinstance(token_limit, int) or token_limit <= 0
+        ):
+            raise ValueError(
+                f"{layer} layer ({path}): `backends[codex].auto_compact.token_limit` "
+                f"must be a positive integer or null, got {token_limit!r}"
+            )
+    if "scope" in value and (
+        not isinstance(value["scope"], str) or value["scope"] not in AUTO_COMPACT_SCOPES
+    ):
+        raise ValueError(
+            f"{layer} layer ({path}): `backends[codex].auto_compact.scope` must be "
+            f"one of {', '.join(sorted(AUTO_COMPACT_SCOPES))}, got {value['scope']!r}"
+        )
+
+
+def _validate_merged_auto_compact(config: Dict[str, Any]) -> None:
+    for backend in config.get("backends", []):
+        if not isinstance(backend, dict) or backend.get("id") != "codex" or "auto_compact" not in backend:
+            continue
+        settings = backend["auto_compact"]
+        if not isinstance(settings, dict):
+            continue  # Already caught at its source layer.
+        missing = {"token_limit"} - set(settings)
+        if settings.get("token_limit") is not None:
+            missing |= {"scope"} - set(settings)
+        if missing:
+            raise ValueError(
+                f"shipped defaults file ({DEFAULTS_PATH}): merged `backends[codex].auto_compact` "
+                f"is missing required key(s): {', '.join(sorted(missing))}"
+            )
 
 
 def resolve_config(project_root: Path) -> Tuple[Dict[str, Any], List[Tuple[str, Path, str]]]:
@@ -399,6 +448,7 @@ def resolve_config(project_root: Path) -> Tuple[Dict[str, Any], List[Tuple[str, 
                 status = f"applied ({len(removed)} executable field(s) ignored: {', '.join(removed)})"
         config = deep_merge(config, data)
         provenance.append((layer, path, status))
+    _validate_merged_auto_compact(config)
     return config, provenance
 
 
