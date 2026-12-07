@@ -2075,6 +2075,16 @@ def render_backends(
         out.append("")
         out.append(f"*Detected: {reason}.*")
         out.append("")
+        if bid == "codex" and isinstance(backend.get("auto_compact"), dict):
+            compact = backend["auto_compact"]
+            limit = compact.get("token_limit", 400000)
+            if limit is None:
+                out.append("- auto-compact: off")
+            else:
+                out.append(
+                    f"- auto-compact: {limit} tokens, scope {compact.get('scope', 'body_after_prefix')}"
+                )
+            out.append("")
         # Rendered BEFORE the mechanics, because it decides whether the reader
         # should be composing a launch at all. A backend that is present but
         # must not be chosen by the decision tree has no other way to say so:

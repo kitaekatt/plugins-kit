@@ -528,6 +528,9 @@ backends:
     name: Codex CLI
     detect:
       command: [codex, --version]
+    auto_compact:
+      token_limit: 400000
+      scope: body_after_prefix
     capabilities:
       isolation: >-
         WRITES only, and only while every flag below is present. READS are
@@ -558,7 +561,10 @@ backends:
         Schema.
     command: >-
       codex exec -s workspace-write -c 'windows.sandbox="unelevated"'
-      -c 'sandbox_workspace_write.network_access=true' -C <ABSOLUTE root>
+      -c 'sandbox_workspace_write.network_access=true'
+      -c model_auto_compact_token_limit=400000
+      -c 'model_auto_compact_token_limit_scope="body_after_prefix"'
+      -C <ABSOLUTE root>
       --add-dir <ABSOLUTE session scratchpad> --skip-git-repo-check
       --color never -o <ABSOLUTE result file> -
     dispatch: |

@@ -33,6 +33,8 @@ from bootstrap_guard import (  # noqa: E402
 
 reexec_under_plugin_venv("awesome-kit")
 
+import orchestration_guidance
+
 # Launching Codex is dispatch.py's entire job, so llm_kit.adapters.codex_command
 # -- "the ONE sanctioned codex exec invocation" -- is a REQUIRED dependency, not
 # an optional DEGRADE: there is no fallback command to hand-roll if it is
@@ -190,12 +192,16 @@ def _cache_key(
     add_dirs: Sequence[Path],
     brief: bytes,
     no_commit: bool = False,
+    auto_compact_token_limit: int | None = None,
+    auto_compact_scope: str | None = None,
 ) -> str:
     components = [
         model.encode("utf-8"),
         effort.encode("utf-8"),
         sandbox.encode("utf-8"),
         str(no_commit).encode("ascii"),
+        repr(auto_compact_token_limit).encode("ascii"),
+        (auto_compact_scope or "").encode("utf-8"),
         str(cwd).encode("utf-8"),
         *[str(path).encode("utf-8") for path in sorted(add_dirs)],
         brief,
@@ -247,9 +253,19 @@ def _argv(
     cwd: Path,
     add_dirs: Sequence[Path],
     result: Path,
+    auto_compact_token_limit: int | None = None,
+    auto_compact_scope: str | None = None,
 ) -> list[str]:
     """Build the codex argv through the shared builder -- see the module-level
     comment on why this is REQUIRED rather than a fallback-capable import."""
+    extra_config = []
+    if auto_compact_token_limit is not None:
+        extra_config.extend(
+            (
+                f"model_auto_compact_token_limit={auto_compact_token_limit}",
+                f'model_auto_compact_token_limit_scope="{auto_compact_scope}"',
+            )
+        )
     return codex_lib.build_codex_exec_argv(
         root=cwd,
         model=model,
@@ -257,7 +273,49 @@ def _argv(
         output_file=result,
         add_dirs=add_dirs,
         sandbox=sandbox,
+        extra_config=extra_config,
     )
+
+
+def _auto_compact_policy(project_root: Path) -> tuple[int | None, str | None]:
+    """Read and validate the merged Codex auto-compaction settings."""
+    config, _provenance = orchestration_guidance.resolve_config(project_root)
+    backend = next(
+        (record for record in orchestration_guidance.active(config.get("backends") or [])
+         if record.get("id") == "codex"),
+        {},
+    )
+    settings = backend.get("auto_compact", {})
+    source = "merged policy"
+    for layer, path in reversed(orchestration_guidance.layer_paths(project_root)):
+        layer_data = orchestration_guidance.load_layer(path)
+        records = (layer_data or {}).get("backends", [])
+        codex_record = next(
+            (record for record in records if isinstance(record, dict) and record.get("id") == "codex"),
+            None,
+        ) if isinstance(records, list) else None
+        if isinstance(codex_record, dict) and "auto_compact" in codex_record:
+            source = f"{layer} layer ({path})"
+            break
+    if not isinstance(settings, dict):
+        raise ValueError(
+            f"{source} backends[codex].auto_compact value must be a mapping, got {settings!r}"
+        )
+    token_limit = settings.get("token_limit", 400000)
+    if token_limit is not None and (
+        isinstance(token_limit, bool) or not isinstance(token_limit, int) or token_limit <= 0
+    ):
+        raise ValueError(
+            f"{source} backends[codex].auto_compact.token_limit value must be "
+            f"a positive integer or null, got {token_limit!r}"
+        )
+    scope = settings.get("scope", "body_after_prefix")
+    if not isinstance(scope, str) or not scope.strip():
+        raise ValueError(
+            f"{source} backends[codex].auto_compact.scope value must be a "
+            f"non-empty string, got {scope!r}"
+        )
+    return token_limit, scope if token_limit is not None else None
 
 
 # --- Sandbox preflight --------------------------------------------------------
@@ -541,9 +599,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_REFUSED
     effort = args.effort or entry_effort or DEFAULT_EFFORT
 
+    try:
+        compact_limit, compact_scope = _auto_compact_policy(cwd)
+    except ValueError as exc:
+        parser.error(str(exc))
+
     cache_dir, cache_source = _cache_location(cwd, args.cache_dir)
     _ensure_cache(cache_dir)
-    key = _cache_key(model, effort, args.sandbox, cwd, add_dirs, brief, args.no_commit)
+    key = _cache_key(
+        model, effort, args.sandbox, cwd, add_dirs, brief, args.no_commit,
+        compact_limit, compact_scope,
+    )
     swept, skipped = _sweep(cache_dir, args.ttl_days)
     if not args.no_cache:
         hit = _cache_hit(cache_dir, key, cwd, add_dirs)
@@ -563,6 +629,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         cwd=cwd,
         add_dirs=add_dirs,
         result=result,
+        auto_compact_token_limit=compact_limit,
+        auto_compact_scope=compact_scope,
     )
     if args.print_only:
         print(entry)

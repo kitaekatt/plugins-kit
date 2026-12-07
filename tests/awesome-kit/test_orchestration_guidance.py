@@ -1968,6 +1968,28 @@ class TestSelectionRendersForAnOverrideSuppliedBackend:
         assert "ON EXPLICIT USER REQUEST ONLY." in text
 
 
+def test_codex_backend_renders_auto_compact_policy():
+    backend = {"id": "codex", "auto_compact": {"token_limit": 150000, "scope": "body_after_prefix"}}
+    out: list = []
+    og.render_backends(
+        {"backends": [backend]},
+        [(backend, True, "detected")],
+        out,
+        command_text_provider=lambda _b: None,
+    )
+    assert "- auto-compact: 150000 tokens, scope body_after_prefix" in "\n".join(out)
+
+    backend["auto_compact"]["token_limit"] = None
+    out.clear()
+    og.render_backends(
+        {"backends": [backend]},
+        [(backend, True, "detected")],
+        out,
+        command_text_provider=lambda _b: None,
+    )
+    assert "- auto-compact: off" in "\n".join(out)
+
+
 class TestRenderedCodexCommandKeepsItsSilentFailureFlags:
     """The rendered command must not quietly lose a flag whose absence is silent.
 

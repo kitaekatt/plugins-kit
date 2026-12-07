@@ -235,6 +235,22 @@ Recognized capability keys, in display order, are:
 
 `isolation`, `effort`, `network`, `concurrency`, and `returns`.
 
+Codex dispatch also reads `backends[codex].auto_compact` from the merged policy:
+
+```yaml
+backends:
+- id: codex
+  auto_compact:
+    token_limit: 400000 # positive integer, or null to disable compaction flags
+    scope: body_after_prefix
+```
+
+`token_limit` defaults to `400000`; `scope` defaults to `body_after_prefix` and is
+emitted only when a token limit is set. Override either field sparsely in the
+machine, user, or project layer. Because `backends` merges by `id` and mappings
+merge by key, a layer can set only `backends: [{id: codex, auto_compact: {token_limit: 150000}}]`.
+Setting `token_limit: null` emits neither Codex `-c` compaction setting.
+
 Quote `yes` and `no` in YAML when a string is intended. `command` is existing machine-half
 text. The routing configuration does not author or duplicate it.
 
