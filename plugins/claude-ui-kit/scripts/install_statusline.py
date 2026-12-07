@@ -105,7 +105,19 @@ DECLINED_RECORD_SCHEMA_VERSION = 1
 _INTERPRETER = "bash"
 
 
+# Env var that turns the status line off while the plugin stays installed
+# (so its other features, such as per-repo themes, keep working). "0" means
+# off; unset or any other value means on. Set it in the same settings layer on
+# every machine (the shared ~/.claude/settings.json "env"), because turning it
+# off removes our statusLine from that shared file.
+STATUSLINE_TOGGLE_ENV = "CLAUDE_UI_KIT_STATUSLINE"
+
+
 def install(ctx) -> None:
+    if os.environ.get(STATUSLINE_TOGGLE_ENV) == "0":
+        _turn_off(ctx)
+        return
+
     # The /statusline skill writes this marker when the user customizes, so the
     # install script stays quiet on subsequent SessionStarts instead of nagging
     # about a "conflicting" statusLine the user intentionally chose.
@@ -285,6 +297,21 @@ def install(ctx) -> None:
     )
 
 
+def _turn_off(ctx) -> None:
+    """Remove claude-ui-kit's statusLine from user settings; leave any other."""
+    settings_path = Path.home() / ".claude" / "settings.json"
+    existing = _find_existing_statusline([settings_path])
+    if existing is None or not _is_ours(existing[1]):
+        ctx.log_ok(f"statusline: off via {STATUSLINE_TOGGLE_ENV}=0 (nothing to remove)")
+        return
+    if _refuse_unparseable(ctx, settings_path):
+        return
+    data = _load_json(settings_path)
+    del data["statusLine"]
+    _atomic_write_json(settings_path, data)
+    ctx.log(f"statusline: turned off via {STATUSLINE_TOGGLE_ENV}=0; removed from {_posix(settings_path)}")
+
+
 def _read_declined_record(data_dir: str) -> Optional[dict]:
     """Return the declined-record dict if one exists and parses, else None.
 
@@ -452,6 +479,10 @@ def _write_statusline(settings_path: Path, command: str) -> None:
     sl["type"] = "command"
     sl["command"] = command
     data["statusLine"] = sl
+    _atomic_write_json(settings_path, data)
+
+
+def _atomic_write_json(settings_path: Path, data: dict) -> None:
     settings_path.parent.mkdir(parents=True, exist_ok=True)
     # Write to a temp file in the SAME directory, then os.replace it into
     # place. os.replace is an atomic rename on every platform Python

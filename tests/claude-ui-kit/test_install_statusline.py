@@ -624,3 +624,50 @@ class TestLegacyMigration:
         install_statusline.install(ctx)
 
         assert _user_settings(fake_home).read_bytes() == before
+
+
+class TestStatuslineOff:
+    """CLAUDE_UI_KIT_STATUSLINE=0 turns the status line off without
+    uninstalling the plugin (its theme feature keeps working)."""
+
+    def test_off_installs_nothing(self, ctx, fake_home, monkeypatch):
+        monkeypatch.setenv("CLAUDE_UI_KIT_STATUSLINE", "0")
+        _user_settings(fake_home).write_text(json.dumps({"model": "opus"}))
+
+        install_statusline.install(ctx)
+
+        data = json.loads(_user_settings(fake_home).read_text())
+        assert "statusLine" not in data
+        assert ctx.failures == []
+
+    def test_off_removes_our_statusline_and_keeps_siblings(self, ctx, fake_home, monkeypatch):
+        monkeypatch.setenv("CLAUDE_UI_KIT_STATUSLINE", "0")
+        ours = {"statusLine": {"type": "command", "command": _expected_command(ctx)},
+                "model": "opus"}
+        _user_settings(fake_home).write_text(json.dumps(ours))
+
+        install_statusline.install(ctx)
+
+        data = json.loads(_user_settings(fake_home).read_text())
+        assert "statusLine" not in data
+        assert data["model"] == "opus"
+        assert any("turned off" in m for m in ctx.logs)
+
+    def test_off_leaves_a_foreign_statusline(self, ctx, fake_home, monkeypatch):
+        monkeypatch.setenv("CLAUDE_UI_KIT_STATUSLINE", "0")
+        foreign = {"statusLine": {"type": "command", "command": "bash ~/my-own-line.sh"}}
+        _user_settings(fake_home).write_text(json.dumps(foreign))
+
+        install_statusline.install(ctx)
+
+        data = json.loads(_user_settings(fake_home).read_text())
+        assert data["statusLine"]["command"] == "bash ~/my-own-line.sh"
+        assert ctx.failures == []
+
+    def test_on_value_installs_as_before(self, ctx, fake_home, monkeypatch):
+        monkeypatch.setenv("CLAUDE_UI_KIT_STATUSLINE", "1")
+
+        install_statusline.install(ctx)
+
+        data = json.loads(_user_settings(fake_home).read_text())
+        assert data["statusLine"]["command"] == _expected_command(ctx)
