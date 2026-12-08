@@ -1222,7 +1222,9 @@ class Lifecycle:
                     atomic_json(self.state / "maintenance.json", {**worker, **result, "finished": time.time()})
                     return result
                 with _file_lock(self.state / "claim.lock", blocking=True):
+                    from worktree_adoption import adopt_unrecorded
                     from worktree_retirement import retire_duplicates
+                    result["unrecorded"] = adopt_unrecorded(self)
                     result["duplicates_retired"] = retire_duplicates(self)
                     self.reconcile()
                     from worktree_retirement import recheck_parked
@@ -1236,6 +1238,8 @@ class Lifecycle:
                     missing = self.missing_sources()
                     if missing:
                         result.setdefault("failures", []).extend(missing)
+                from worktree_migration import orphan_directories
+                result["orphan_directories"] = orphan_directories(self)
                 for record in self.read_records():
                     if record["state"] in {"ready", "taken", "removed", "retired-duplicate", "building", "recycled", "parked"}:
                         continue

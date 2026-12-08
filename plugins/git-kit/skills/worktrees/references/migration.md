@@ -46,6 +46,10 @@ It also follows source identities and Git links in legacy lifecycle data.
 It compares registered worktrees with the filesystem and includes each
 `<clone>/.claude/worktrees/*` Agent-tool path.
 Explicit `--clone` arguments cover clones outside those discovery paths.
+A recorded or explicit source clone that no longer exists is skipped and
+listed in the output as `missing_sources`; a symlinked clone is refused.
+The output also lists `orphan_directories` (see
+[Unrecorded worktrees and orphan directories](pool.md#unrecorded-worktrees-and-orphan-directories)).
 
 Each candidate receives a stable record ID and an original-path mapping.
 The journal and converted records live in git-kit's plugin data home:
