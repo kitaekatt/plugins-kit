@@ -572,7 +572,26 @@ def test_lane_route_seeds_core_ids_as_agent_tool_reachable_for_describe():
     assert seeded["sonnet"].status == "reachable" and seeded["sonnet"].checked == "agent-tool"
 
 
-def test_lane_route_keeps_sonnet_routable_when_the_claude_cli_is_not_on_path(monkeypatch):
+@pytest.fixture
+def fresh_codex_detection(monkeypatch):
+    """Empty llm-kit's process-wide codex detection cache before and after a test.
+
+    ``detect_codex`` caches its verdict for the process, keyed only on
+    LLM_KIT_CODEX_EXECUTABLE, so a verdict made by an earlier test in the same
+    pytest worker (a real codex on PATH) would answer for a test that empties
+    PATH, and the empty-PATH verdict would in turn answer for later tests.
+    """
+    from llm_kit.adapters import codex_command
+
+    monkeypatch.delenv(codex_command.CODEX_EXECUTABLE_ENV, raising=False)
+    codex_command.reset_detection_cache()
+    yield
+    codex_command.reset_detection_cache()
+
+
+def test_lane_route_keeps_sonnet_routable_when_the_claude_cli_is_not_on_path(
+    monkeypatch, fresh_codex_detection
+):
     # The real describe, with an empty PATH: no claude and no codex CLI.
     monkeypatch.setenv("PATH", "")
     route = lane_route([{"id": "sonnet", "effort": "low"}, {"id": "luna", "effort": "high"}])
