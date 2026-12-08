@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}\" \"${CLAUDE_PLUGIN_ROOT}/scripts/worktree_enforcement.py\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.sh\" scripts/worktree_enforcement.py"
           }
         ]
       }

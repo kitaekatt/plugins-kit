@@ -184,6 +184,34 @@ def test_other_lock_owner_cannot_forge_builder(lifecycle):
             require_managed_build(obj, record)
 
 
+def _run_registered_without_bootstrap_python(home: Path, cwd: Path) -> subprocess.CompletedProcess:
+    registration = json.loads((PLUGIN / "hooks/hooks.json").read_text())
+    command = registration["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+    env = {k: v for k, v in os.environ.items() if k != "BOOTSTRAP_PYTHON"}
+    env.update(HOME=str(home), CLAUDE_PLUGIN_ROOT=str(PLUGIN))
+    return subprocess.run(["/bin/sh", "-c", command], cwd=cwd, text=True, capture_output=True, env=env,
+        input=json.dumps({"hook_event_name": "PreToolUse", "cwd": str(cwd),
+                          "tool_name": "Bash", "tool_input": {"command": "ls"}}))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX standalone layout")
+def test_hook_runs_without_bootstrap_python_in_hook_env(tmp_path):
+    # Hooks do not see the env file that exports BOOTSTRAP_PYTHON to Bash tool calls,
+    # so a desktop-app session starts them without it; the standalone install is used.
+    standalone = tmp_path / ".local/share/python-standalone/python/bin/python3"
+    standalone.parent.mkdir(parents=True)
+    standalone.symlink_to(sys.executable)
+    result = _run_registered_without_bootstrap_python(tmp_path, tmp_path)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX standalone layout")
+def test_hook_without_any_interpreter_names_the_fix(tmp_path):
+    result = _run_registered_without_bootstrap_python(tmp_path, tmp_path)
+    assert result.returncode == 1
+    assert "bootstrap run" in result.stderr
+
+
 def test_sessionstart_no_maintenance():
     hooks = json.loads((PLUGIN / "hooks/hooks.json").read_text())["hooks"]
     assert "SessionStart" not in hooks
