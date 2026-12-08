@@ -19,7 +19,7 @@ insights:
     added: "2026-09-01"
   - id: bootstrap_json_for_deps
     keywords: [bootstrap.json, plugin dependencies, venv, pyyaml, uv, no manual install, dependency manifest]
-    summary: Plugin Python dependencies are declared in bootstrap.json + pyproject.toml and installed by the bootstrap engine using uv. Do not run pip / python -m venv manually.
+    summary: Plugin Python dependencies are declared in bootstrap.json + pyproject.toml and installed by the bootstrap engine using uv. Do not create a venv or install packages by hand.
     detail: |
       Venv lives at ~/.claude/plugins/data/<marketplace>/<plugin>/.venv/. Rules: the
       pyproject.toml + check_imports and no-manual-install conventions below.
@@ -397,6 +397,6 @@ insights:
       creationflags). Guard for llm_kit.jobs.supervisor._spawn_options:
       katsoft-libs tests/llm-kit/test_job_supervisor.py::test_spawned_console_programs_get_no_visible_window,
       which asserts a grandchild has no visible console window.
-    origin: "2026-10-24 -- llm_kit.jobs.supervisor spawned with DETACHED_PROCESS and a test run opened dozens of terminal windows (the venv python.exe launcher of each grandchild); bootstrap's harvest had hit the same trap earlier. Fixed in katsoft-llm-kit 1.7.1."
+    origin: "2026-10-24 -- llm_kit.jobs.supervisor spawned with DETACHED_PROCESS and a test run opened dozens of terminal windows (the venv interpreter launcher of each grandchild); bootstrap's harvest had hit the same trap earlier. Fixed in katsoft-llm-kit 1.7.1."
     added: "2026-10-24"
 ```
