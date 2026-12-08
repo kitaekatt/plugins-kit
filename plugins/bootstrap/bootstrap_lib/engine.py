@@ -7447,7 +7447,8 @@ def _retry_over_https(ctx, mkt_def, mkt_name, result, retry):
     if retried.passed:
         ctx.action(
             f"marketplace {mkt_name}: SSH unavailable; using HTTPS with the gh "
-            f"login for github.com/{owner}/")
+            f"login for github.com/{owner}/",
+            display=f"marketplace {mkt_name}: HTTPS fallback")
     else:
         ctx.quiet(
             f"marketplace {mkt_name}: retry over HTTPS failed: {retried.message}")

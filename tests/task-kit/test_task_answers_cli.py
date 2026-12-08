@@ -164,8 +164,9 @@ def test_a_disabled_local_class_is_not_added_back(world, parent, llm, consent_fi
 def test_a_missing_consent_file_prints_the_exact_command_for_the_default_off_class(world, parent, llm, consent_file):
     _code, doc, _text, err = refresh(world, parent, "--batch", "1", run=FakeRun(llm))
     assert doc["payload"]["allow"]["classes"] == ["local", "subscription"]
-    assert "llm-kit consent set --metered on" in doc["payload"]["allow"]["note"]
-    assert "llm-kit consent set --metered on" in err
+    command = "llm-kit consent set --scope task-kit --metered on"
+    assert command in doc["payload"]["allow"]["note"]
+    assert command in err
     assert not consent_file.exists()
 
 

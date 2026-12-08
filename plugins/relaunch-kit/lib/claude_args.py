@@ -149,7 +149,7 @@ HIDDEN_FLAGS: Tuple[Flag, ...] = (
 # Subcommand names and aliases from the `Commands:` section of `claude --help`,
 # plus Commander's implicit `help`.
 SUBCOMMANDS = frozenset({
-    "agents", "attach", "auth", "auto-mode", "doctor", "gateway", "help",
+    "accept-program", "agents", "attach", "auth", "auto-mode", "doctor", "gateway", "help",
     "import", "install", "kill", "logs", "mcp", "plugin", "plugins", "purge",
     "respawn", "rm", "setup-token", "stop", "ultrareview", "update", "upgrade",
 })
