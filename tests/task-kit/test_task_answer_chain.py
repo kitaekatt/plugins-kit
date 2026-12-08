@@ -216,18 +216,18 @@ class TestPhases:
         assert not consent_file.exists()
         allowed = resolve_allow(None)
         assert allowed.classes == {"local", "subscription"} and allowed.source == "consent"
-        assert "llm-kit consent set --metered on" in allowed.note
+        assert "llm-kit consent set --scope task-kit --metered on" in allowed.note
         assert not consent_file.exists()  # reading creates nothing
 
-    def test_the_scope_restricts_the_global_policy(self, llm, consent_file):
+    def test_the_scope_overrides_the_global_policy(self, llm, consent_file):
         llm.consent.update_config({"metered": True}, path=consent_file)
         assert resolve_allow(None).classes == {"local", "subscription", "metered"}
         llm.consent.update_config({"metered": False}, scope="task-kit", path=consent_file)
         assert resolve_allow(None).classes == {"local", "subscription"}
-        # a scope `on` never widens a global `off`
+        # A scoped value takes precedence over the global value in either direction.
         llm.consent.update_config({"metered": False}, path=consent_file)
         llm.consent.update_config({"metered": True}, scope="task-kit", path=consent_file)
-        assert resolve_allow(None).classes == {"local", "subscription"}
+        assert resolve_allow(None).classes == {"local", "subscription", "metered"}
 
     def test_a_disabled_local_class_is_respected_in_every_phase(self, llm, consent_file):
         llm.consent.update_config({"local": False}, scope="task-kit", path=consent_file)

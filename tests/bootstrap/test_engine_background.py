@@ -24,23 +24,22 @@ def run_engine(data_dir, plugin_root=BOOTSTRAP_ROOT, extra_args=None, env=None):
 
 
 def _isolated_env(tmp_path):
-    """Return an env dict with HOME set to an empty temp dir.
-
-    Without this the engine reads the developer's real installed-plugin registry
-    and bootstraps their actual plugins, polluting stdout / the display file that
-    the silence-expecting tests assert on.
-
-    The isolated home's ~/.local/bin is pre-seeded onto PATH: the minimal
-    self_setup declares path_entries ["~/.local/bin"], which expands under the
-    fake HOME to a dir that is never on the inherited PATH — without the seed,
-    every run emits a "PATH added" action entry and the silence-expecting
-    tests fail on any machine.
-    """
+    """Return an environment isolated from the developer's bootstrap state."""
     home = str(tmp_path / "_home")
-    local_bin = os.path.join(home, ".local", "bin")
-    os.makedirs(local_bin, exist_ok=True)
-    path = local_bin + os.pathsep + os.environ.get("PATH", "")
-    return {**os.environ, "HOME": home, "PATH": path}
+    os.makedirs(home, exist_ok=True)
+    # These variables select real user settings, session state, and bootstrap
+    # opt-ins. Let the tests opt into only the isolation signal they need.
+    env = {
+        key: value for key, value in os.environ.items()
+        if not key.startswith(("BOOTSTRAP_", "CLAUDE_"))
+    }
+    env.update({
+        "HOME": home,
+        "USERPROFILE": home,
+        "PATH": os.environ.get("PATH", ""),
+        "BOOTSTRAP_SKIP_SHELL_INTEGRATION": "1",
+    })
+    return env
 
 
 def _make_minimal_root(tmp_path, config_overrides=None, with_version=False):
@@ -64,7 +63,7 @@ def _make_minimal_root(tmp_path, config_overrides=None, with_version=False):
         "log_success_checks": False,
         "self_setup": {
             "tools": [{"name": "git", "install": {"macos": "brew install git"}}],
-            "path_entries": ["~/.local/bin"],
+            "path_entries": [],
         },
     }
     if config_overrides:
