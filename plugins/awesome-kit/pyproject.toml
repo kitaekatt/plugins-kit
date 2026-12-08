@@ -13,7 +13,7 @@ dependencies = [
     # the renderer applies (first shipped in 1.4.0; a scope overrides the global
     # defaults from 1.10.0). The config extra brings
     # the pyyaml its registry loader imports.
-    "katsoft-llm-kit[config]>=1.46.0,<2",
+    "katsoft-llm-kit[config]>=1.48.0,<2",
     "katsoft-contracts>=1.0,<2",
 ]
 

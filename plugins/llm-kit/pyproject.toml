@@ -17,7 +17,7 @@ requires-python = ">=3.12"
 # the venv at the highest released version the requirement admits
 # (packages/released.json), so a requirement must keep this exact form.
 dependencies = [
-    "katsoft-llm-kit[config,sdk,local,frontdoor,jobs,pipeline,relay]>=1.46.0,<2",
+    "katsoft-llm-kit[config,sdk,local,frontdoor,jobs,pipeline,relay]>=1.48.0,<2",
     "katsoft-contracts>=1.0,<2",
 ]
 

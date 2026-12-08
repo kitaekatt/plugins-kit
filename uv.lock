@@ -472,13 +472,13 @@ wheels = [
 
 [[package]]
 name = "katsoft-llm-kit"
-version = "1.47.0"
+version = "1.48.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "katsoft-contracts" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/89/82/b0928d7bd90bd4876b3def7a407098adf7d6bed0774e95d66b217c44faaa/katsoft_llm_kit-1.47.0-py3-none-any.whl", hash = "sha256:97ea619fe9fe88f8ebbd4700da2255e54d6555fcce1f344abcae019da1cf0e47", size = 2069165, upload-time = "2026-11-25T21:39:47.823Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/e3/5a04fb7f4c61e0acb91b6726518896cbb3c879a5e4a4903069d27f6693fe/katsoft_llm_kit-1.48.0-py3-none-any.whl", hash = "sha256:1c1bd229cc98cc1903bb6db29d86a409327695238393bd61078ae76ac38519d1", size = 2071493, upload-time = "2026-12-08T16:58:35.529Z" },
 ]
 
 [package.optional-dependencies]
@@ -643,7 +643,7 @@ requires-dist = [
     { name = "fastapi", marker = "extra == 'dev'", specifier = ">=0.110" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
     { name = "katsoft-contracts", marker = "extra == 'dev'", specifier = ">=1.0,<2" },
-    { name = "katsoft-llm-kit", extras = ["config", "sdk", "local", "frontdoor", "jobs", "pipeline", "relay"], marker = "extra == 'dev'", specifier = ">=1.46.0,<2" },
+    { name = "katsoft-llm-kit", extras = ["config", "sdk", "local", "frontdoor", "jobs", "pipeline", "relay"], marker = "extra == 'dev'", specifier = ">=1.48.0,<2" },
     { name = "markdown-it-py", marker = "extra == 'dev'" },
     { name = "packaging", marker = "extra == 'dev'", specifier = ">=24.0" },
     { name = "psutil", marker = "extra == 'dev'", specifier = ">=6.0" },
