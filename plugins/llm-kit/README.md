@@ -65,12 +65,15 @@ that a charge occurred.
 Harness authentication is probed, never assumed. Claude is metered when a billing-diverting
 variable is set and non-empty (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
 `ANTHROPIC_BASE_URL`, `ANTHROPIC_CUSTOM_HEADERS`, `CLAUDE_CODE_USE_BEDROCK`,
-`CLAUDE_CODE_USE_VERTEX`, `AWS_BEARER_TOKEN_BEDROCK`, `ANTHROPIC_VERTEX_PROJECT_ID`);
-otherwise `claude auth status` must report `authMethod` `claude.ai` and `apiProvider`
-`firstParty`. Codex is metered when `CODEX_API_KEY` or `OPENAI_API_KEY` is set; otherwise
-`codex doctor --json` (run in the call's working directory and environment) must report
-provider `openai`, ChatGPT auth and no stored API key. A probe that cannot run, times out or
-returns an unrecognized report is unknown, which counts as `metered`.
+`CLAUDE_CODE_USE_VERTEX`, `AWS_BEARER_TOKEN_BEDROCK`, `ANTHROPIC_VERTEX_PROJECT_ID`).
+`ANTHROPIC_BASE_URL` set to the first-party `https://api.anthropic.com` (with or without a
+trailing slash) does not divert billing. Otherwise `claude auth status` must report
+`authMethod` `claude.ai` and `apiProvider` `firstParty`. Codex is metered when `CODEX_API_KEY`
+or `OPENAI_API_KEY` is set. Otherwise two fast commands run in the call's working directory
+and environment: `codex login status` must report a ChatGPT login (an API-key login is
+metered), and `codex doctor --json --network-only` must report provider `openai`. Each
+command has a 60 s limit. A probe that cannot run, times out or returns an unrecognized
+report is unknown, which counts as `metered`.
 
 The library makes no model calls of its own; the caller's code makes them. Classification and
 the consent layer are designed as follows. The consent layer is optional and applies only when a

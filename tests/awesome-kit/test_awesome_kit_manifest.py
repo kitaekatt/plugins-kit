@@ -56,9 +56,10 @@ def test_awesome_kit_pins_the_released_packages() -> None:
 
     # The released llm-kit package now owns user model overrides used by the
     # orchestrate renderer, in addition to the earlier consent and Codex APIs.
+    # 1.48.0: the renderer reads llm_kit.registry.cost.billing_diverting_hits.
     # config: the registry loader's pyyaml. No sdk extra: no awesome-kit path
     # makes a model call, so it needs no openai SDK.
-    assert "katsoft-llm-kit[config]>=1.46.0,<2" in dependencies
+    assert "katsoft-llm-kit[config]>=1.48.0,<2" in dependencies
     assert "katsoft-contracts>=1.0,<2" in dependencies
     assert any(dep.startswith("pyyaml") for dep in dependencies)
     assert not any(dep.startswith("openai") for dep in dependencies)

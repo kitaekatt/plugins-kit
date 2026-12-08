@@ -126,8 +126,9 @@ for an in-session caller:
   holds only defaults: scope `orchestrate` overrides it per class in either direction, so
   enabling a class the global policy has off needs only the scoped command the line names.
   Native Agent-tool (Claude) entries take their class from the
-  session environment (a billing-diverting variable such as `ANTHROPIC_API_KEY` makes them
-  `metered`, otherwise `subscription`) and are never probed; codex entries take the codex
+  session environment (llm-kit's billing-diverting rule: a variable such as `ANTHROPIC_API_KEY`,
+  or an `ANTHROPIC_BASE_URL` other than `https://api.anthropic.com`, makes them `metered`;
+  otherwise `subscription`) and are never probed; codex entries take the codex
   CLI's authentication state. Without llm-kit, or when its describe() fails, the
   render says the scope was not applied and shows no cost class. An unreadable consent
   file fails closed: the render shows no routing rows and names the file to fix.

@@ -1207,13 +1207,17 @@ Classification fails closed, so an entry that cannot be shown to be `local` or `
   - `claude`: any billing-diverting variable set and non-empty (`ANTHROPIC_API_KEY`,
     `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `ANTHROPIC_CUSTOM_HEADERS`,
     `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `AWS_BEARER_TOKEN_BEDROCK`,
-    `ANTHROPIC_VERTEX_PROJECT_ID`) is metered. Otherwise `claude auth status` must report
-    `authMethod` `claude.ai` and `apiProvider` `firstParty`; another login is metered.
+    `ANTHROPIC_VERTEX_PROJECT_ID`) is metered, except `ANTHROPIC_BASE_URL` set to the
+    first-party `https://api.anthropic.com` (one rule:
+    `llm_kit.registry.cost.billing_diverting_hits`). Otherwise `claude auth status` must
+    report `authMethod` `claude.ai` and `apiProvider` `firstParty`; another login is metered.
   - `codex`: `CODEX_API_KEY` or `OPENAI_API_KEY` set is metered, and `CODEX_ACCESS_TOKEN`
-    alone is unknown. Otherwise `codex doctor --json` runs in the call's working directory
-    and environment, and only provider `openai`, ChatGPT auth and no stored API key is a
-    subscription. Another provider (from any configuration layer, including managed ones) or
-    another auth mode is metered. No file-reading fallback exists.
+    alone is unknown. Otherwise two fast commands run in the call's working directory and
+    environment, each with a 60 s limit: `codex login status` must report a ChatGPT login
+    (an API-key login is metered), and `codex doctor --json --network-only` must report
+    provider `openai`. Another provider (from any configuration layer, including managed
+    ones) is metered. The full `codex doctor --json` never runs (it is slow). No
+    file-reading fallback exists.
   - A probe that cannot run, times out, exits non-zero or returns an unrecognized report is
     unknown, and unknown is `metered`. A harness other than `claude` and `codex` is always
     `metered`. A probe reason names fields and variables, never a secret value.
