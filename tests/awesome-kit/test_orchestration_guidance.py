@@ -2695,6 +2695,24 @@ class TestOrchestrateConsentScope:
         assert "ANTHROPIC_API_KEY is set in the session environment" in row
         assert "sk-test-not-a-secret" not in text
 
+    @pytest.mark.parametrize("url", ["https://api.anthropic.com", "https://api.anthropic.com/"])
+    def test_the_first_party_base_url_keeps_the_agent_tool_entries_subscription(
+        self, declared, session_env, url
+    ):
+        """ANTHROPIC_BASE_URL at the first-party endpoint routes nowhere else."""
+        session_env["ANTHROPIC_BASE_URL"] = url
+        text = declared([{"shape": ["novel"], "models": ["fable"]}])
+        line = _entry_line(text, 1, "fable")
+        assert "UNUSABLE" not in line and "switched-off" not in text
+
+    def test_a_proxy_base_url_classifies_the_agent_tool_entries_metered(
+        self, declared, session_env
+    ):
+        session_env["ANTHROPIC_BASE_URL"] = "https://proxy.invalid"
+        text = declared([{"shape": ["novel"], "models": ["fable"]}])
+        assert "fable: switched-off (metered not allowed" in text
+        assert "ANTHROPIC_BASE_URL is set" in text
+
     def test_every_billing_diverting_variable_of_the_library_counts(
         self, declared, session_env
     ):

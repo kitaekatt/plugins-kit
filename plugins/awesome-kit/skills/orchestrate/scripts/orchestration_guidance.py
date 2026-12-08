@@ -961,8 +961,8 @@ def load_declaration_api() -> Tuple[Optional[SimpleNamespace], Optional[str]]:
                 "llm_kit.adapters.harness_auth", "probe_harness_auth"
             ),
             harness_auth_type=_llm_kit_member("llm_kit.registry.cost", "HarnessAuth"),
-            billing_diverting_vars=_llm_kit_member(
-                "llm_kit.registry.cost", "BILLING_DIVERTING_VARS"
+            billing_diverting_hits=_llm_kit_member(
+                "llm_kit.registry.cost", "billing_diverting_hits"
             ),
             subscription=_llm_kit_member("llm_kit.registry.cost", "SUBSCRIPTION"),
             metered=_llm_kit_member("llm_kit.registry.cost", "METERED"),
@@ -1160,16 +1160,18 @@ def session_claude_auth(api: SimpleNamespace) -> Any:
 
     A Claude entry driven by the Agent tool runs INSIDE this Claude Code
     session, so the session is its authentication context and there is nothing
-    to probe: a billing-diverting variable (the library's own list, such as
-    ANTHROPIC_API_KEY) diverts the session's billing, so the entry is
-    ``metered``; otherwise it runs on the session's own pool, ``subscription``.
-    No CLI is run, so a failing probe can never block a model the session is
-    already running on.
+    to probe: a billing-diverting variable (the library's own rule, such as
+    ANTHROPIC_API_KEY, or an ANTHROPIC_BASE_URL other than the first-party
+    endpoint) diverts the session's billing, so the entry is ``metered``;
+    otherwise it runs on the session's own pool, ``subscription``. No CLI is
+    run, so a failing probe can never block a model the session is already
+    running on.
     """
-    env = session_environment()
-    for name in api.billing_diverting_vars:
-        if env.get(name):
-            return api.harness_auth_type(api.metered, f"{name} is set in the session environment")
+    hits = api.billing_diverting_hits(session_environment())
+    if hits:
+        return api.harness_auth_type(
+            api.metered, f"{', '.join(hits)} is set in the session environment"
+        )
     return api.harness_auth_type(
         api.subscription,
         "native Agent-tool entry runs inside this session; no billing-diverting variable is set",
