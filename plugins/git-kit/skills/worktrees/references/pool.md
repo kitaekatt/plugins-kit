@@ -298,6 +298,9 @@ Git-kit rejects settings whose globs match tracked files.
 It repeats this check against each candidate worktree before classification.
 Only ignored files that match a glob count as reproducible.
 Unmatched ignored files remain unique data and block retirement.
+An ignored symlink or junction whose target resolves outside the worktree is reproducible:
+removal deletes the link and never its target. A link that resolves inside the
+worktree stays unique data.
 Untracked files still block retirement, even when a glob matches their names.
 This setting does not add setup commands or guarantee that setup rebuilds these outputs.
 

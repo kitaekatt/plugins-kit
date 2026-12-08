@@ -320,8 +320,21 @@ def outputs(path: Path, declared: list[str], rebuildable: Sequence[str] = ()) ->
     matched = rebuildable_matches(path, rebuildable)
     reproducible, unique = [], []
     for name in ignored:
-        (reproducible if name in matched or any(Path(name) == Path(p) or Path(name).is_relative_to(p) for p in declared) else unique).append(name)
+        (reproducible if name in matched or links_outside(path, name)
+         or any(Path(name) == Path(p) or Path(name).is_relative_to(p) for p in declared) else unique).append(name)
     return reproducible, unique
+
+
+def links_outside(root: Path, name: str) -> bool:
+    """True when an ignored entry is a link whose target lies outside the worktree.
+
+    Removing the worktree deletes the link and never its target, so the link
+    holds no unique data. A dangling link counts by its non-strict target.
+    """
+    entry = root / name
+    if not (entry.is_symlink() or entry.is_junction()):
+        return False
+    return not entry.resolve(strict=False).is_relative_to(root.resolve(strict=True))
 
 
 def output_path(root: Path, name: Path, *, resolve_target: bool = True) -> Path:
