@@ -94,6 +94,21 @@ def test_active_mode_keyed_on_owned_running_work_only() -> None:
     assert "mid-work" not in conditions.lower()
 
 
+def test_child_session_state_is_a_mode_gate_and_done_blocker() -> None:
+    text = _SKILL_MD.read_text(encoding="utf-8")
+    gate = _gate_section(text)
+    verdict = text[text.index("## 4.") :]
+    assert "child session" in gate.lower()
+    assert "Waiting on <child session>" in gate
+    assert "child session" in verdict.lower()
+    assert "unarchived child session" in verdict.lower()
+
+
+def test_openai_yaml_prompt_names_child_session_rule() -> None:
+    interface = yaml.safe_load(_OPENAI_YAML.read_text(encoding="utf-8"))["interface"]
+    assert "child session" in interface["default_prompt"].lower()
+
+
 def test_stopping_rule_is_stated_inline() -> None:
     text = _SKILL_MD.read_text(encoding="utf-8")
     assert "The stopping rule is completion" in text
