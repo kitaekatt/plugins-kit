@@ -665,6 +665,29 @@ never leaves `sources`. Maintenance deletes nothing on disk for a missing clone.
 To retire a record whose files are also gone, use
 [User-directed discard](#user-directed-discard).
 
+`migrate` treats a missing source clone the same way: it skips that clone for
+inventory and apply, and lists it as `missing_sources` (`path`, `origins`: the
+journal, records, namespace or legacy data that still name it). A pending
+candidate whose clone is gone becomes parked with its files. A symlinked source
+clone is still refused.
+
+### Unrecorded worktrees and orphan directories
+
+Each maintenance pass records the linked worktrees of every existing source
+clone that have no live record: those Git registers for the clone (created
+outside the lifecycle by Git or another tool) and each `<clone>/.claude/worktrees/*`
+directory. The record is parked with origin `unrecorded` and no holder. The
+same pass then rechecks it like any parked record, so only a clean, delivered
+worktree with no process use is retired. Nothing else is removed. A worktree
+whose `.git` marker is under an hour old is `deferred` and picked up later.
+The pass reports `unrecorded` with `adopted` and `deferred`.
+
+`maintenance` and `migrate` report `orphan_directories` (`path`, `gitdir`,
+`source_clone`): a directory in this repository's namespace, or one level below
+another namespace of the managed root that a recorded source clone once owned,
+whose `.git` file names a Git directory that no longer exists. Git-kit only
+reports these; it never deletes them.
+
 On macOS, process inspection reads the kernel in-process (sysctl and libproc)
 and needs `lsof`; it never runs `ps`, which is setuid root and which a sandbox
 such as Codex's refuses to run. Other users' command lines are skipped. A

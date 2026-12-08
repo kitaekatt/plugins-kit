@@ -186,17 +186,40 @@ def legacy_values(paths: list[Path]) -> list[tuple[Path, dict[str, Any]]]:
     return values
 
 
-def discover(obj: Lifecycle, clones: list[Path], previous: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[Path]]:
+def source_worktrees(source: Path) -> list[tuple[Path, str]]:
+    """Every linked worktree Git registers for a source clone, then its Claude app agent directories."""
+    rows = [(Path(row["worktree"]), "registered") for row in wt.records(source)[1:]]
+    rows.extend((path, "legacy-agent") for path in sorted((source / ".claude/worktrees").glob("*"))
+                if path.is_dir() or path.is_symlink())
+    return rows
+
+
+def missing_rows(missing: dict[str, set[str]]) -> list[dict[str, Any]]:
+    """Report deleted source clones with the data that still names them."""
+    return [{"path": path, "origins": sorted(origins),
+             "reason": "Source clone no longer exists; skipped, nothing deleted"} for path, origins in sorted(missing.items())]
+
+
+def discover(obj: Lifecycle, clones: list[Path], previous: dict[str, Any],
+             missing: dict[str, set[str]] | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[Path]]:
+    """Inventory sources, worktrees and legacy metadata.
+
+    A recorded or explicit source clone that no longer exists is not an error:
+    it is added to ``missing`` (path -> the data that names it) and skipped.
+    A symlinked clone or one with another remote is still refused.
+    """
     metadata = legacy_metadata(obj)
     old = legacy_values(metadata)
+    missing = {} if missing is None else missing
     sources: dict[tuple, dict[str, Any]] = {}
-    queue: list[tuple[Path, bool]] = [(obj.repo, True), *((p, True) for p in clones)]
+    queue: list[tuple[Path, bool, str]] = [(obj.repo, True, "repository"), *((p, True, "explicit") for p in clones)]
     for value in [read_object(obj.state / "namespace.json"), *obj.read_records(), *(r for _, r in old)]:
         nested = value.get("repo", value)
+        origin = "record" if "repo" in value else "namespace" if "sources" in value else "legacy"
         for key in ("source_clone", "source"):
             if nested.get(key):
-                queue.append((Path(nested[key]), True))
-    queue.extend((Path(source["path"]), True) for source in previous.get("sources", []))
+                queue.append((Path(nested[key]), True, origin))
+    queue.extend((Path(source["path"]), True, "journal") for source in previous.get("sources", []))
     loose: set[Path] = set()
     if obj.namespace.exists():
         for path in obj.namespace.iterdir():
@@ -216,16 +239,20 @@ def discover(obj: Lifecycle, clones: list[Path], previous: dict[str, Any]) -> tu
             admin = path / admin
         common = admin.parent.parent
         if common.name == ".git" and common.is_dir():
-            queue.append((common.parent, True))
+            queue.append((common.parent, True, "worktree"))
     scanned_parents: set[Path] = set()
     while queue:
-        path, required = queue.pop(0)
+        path, required, origin = queue.pop(0)
         path = path.absolute()
         if path_identity(path) in sources:
             continue
-        if path.is_symlink() or not (path / ".git").exists():
+        if path.is_symlink():
             if required:
-                raise ValueError(f"Recorded or explicit source clone is missing or symlinked: {path}")
+                raise ValueError(f"Recorded or explicit source clone is symlinked: {path}")
+            continue
+        if not (path / ".git").exists():
+            if required:
+                missing.setdefault(str(path), set()).add(origin)
             continue
         if remote_url(path) != obj.url:
             if required:
@@ -236,7 +263,7 @@ def discover(obj: Lifecycle, clones: list[Path], previous: dict[str, Any]) -> tu
         sources[path_identity(main)] = {"path": str(main), "common_dir": common}
         if main.parent not in scanned_parents:
             scanned_parents.add(main.parent)
-            queue.extend((sibling, False) for sibling in sorted(main.parent.iterdir())
+            queue.extend((sibling, False, "sibling") for sibling in sorted(main.parent.iterdir())
                          if sibling.is_dir() and not sibling.is_symlink() and (sibling / ".git").exists())
     entries: dict[tuple, dict[str, Any]] = {}
     existing = {path_identity(Path(r["path"])): r for r in obj.read_records() if r["state"] != "retired-duplicate"}
@@ -262,11 +289,8 @@ def discover(obj: Lifecycle, clones: list[Path], previous: dict[str, Any]) -> tu
             candidate["legacy"].update(value)
 
     for source in sources.values():
-        for row in wt.records(Path(source["path"]))[1:]:
-            add(Path(row["worktree"]), source, "registered")
-        for path in sorted((Path(source["path"]) / ".claude/worktrees").glob("*")):
-            if path.is_dir() or path.is_symlink():
-                add(path, source, "legacy-agent")
+        for path, origin in source_worktrees(Path(source["path"])):
+            add(path, source, origin)
     default_source = sources[path_identity(obj.repo)]
     for path in sorted(loose):
         if path_identity(path) not in entries:
@@ -282,6 +306,10 @@ def discover(obj: Lifecycle, clones: list[Path], previous: dict[str, Any]) -> tu
                     if len(matches) != 1:
                         raise ValueError(f"Cannot map namespace worktree Git common directory to a source clone: {path}")
                     source = matches[0]
+            prior = known.get(path_identity(path))
+            if source is default_source and prior and path_identity(Path(prior["source_clone"])) not in sources:
+                # The Git directory is gone with its deleted clone: keep the journal's mapping.
+                source = {"path": prior["source_clone"], "common_dir": prior["common_dir"]}
             add(path, source, "namespace-filesystem")
     for metadata_path, value in old:
         if metadata_path.name == "pool.json":
@@ -307,8 +335,51 @@ def discover(obj: Lifecycle, clones: list[Path], previous: dict[str, Any]) -> tu
     return sorted(sources.values(), key=lambda row: row["path"]), sorted(entries.values(), key=lambda row: row["path"]), metadata
 
 
+def orphan_directories(obj: Lifecycle) -> list[dict[str, Any]]:
+    """List directories whose ``.git`` file names a Git directory that is gone. Nothing is touched.
+
+    Scope: every directory in this repository's namespace, and every directory
+    one level below another namespace of the managed root whose Git directory
+    belonged to a source clone this repository once recorded.
+    """
+    known = {str(obj.repo)}
+    for value in [read_object(obj.state / "namespace.json"), *obj.read_records()]:
+        source = value.get("repo", value).get("source_clone")
+        known.update([str(source)] if source else [])
+        known.update(str(source["path"]) for source in value.get("sources", []))
+    root, namespace = obj.namespace.parent, obj.namespace
+    pools = [namespace, namespace / "ready", namespace / "ready/.staging", namespace / ".staging"]
+    pools.extend(p for p in sorted(root.glob("*")) if p.is_dir() and not p.is_symlink() and path_identity(p) != path_identity(namespace))
+    found: dict[tuple, dict[str, Any]] = {}
+    for pool in pools:
+        if pool.is_symlink() or not pool.is_dir():
+            continue
+        for path in sorted(pool.iterdir()):
+            marker = path / ".git"
+            if path.is_symlink() or not path.is_dir() or marker.is_symlink() or not marker.is_file():
+                continue
+            text = marker.read_text(encoding="utf-8", errors="replace").strip()
+            if not text.startswith("gitdir: "):
+                continue
+            admin = Path(text.removeprefix("gitdir: ").strip())
+            admin = admin if admin.is_absolute() else path / admin
+            if admin.exists():
+                continue
+            clone = admin.parent.parent.parent if admin.parent.name == "worktrees" and admin.parent.parent.name == ".git" else None
+            if pool.is_relative_to(namespace) or (clone is not None and str(clone) in known):
+                found.setdefault(path_identity(path), {"path": str(path), "gitdir": str(admin), "source_clone": str(clone) if clone else None})
+    return list(found.values())
+
+
+def report(obj: Lifecycle, missing: dict[str, set[str]]) -> dict[str, Any]:
+    """Findings that never change disk: deleted source clones and directories with a deleted Git directory."""
+    return {"missing_sources": missing_rows(missing), "orphan_directories": orphan_directories(obj)}
+
+
 def legacy_path(obj: Lifecycle, record: dict[str, Any]) -> bool:
     """An exact journal mapping permits an old path until adoption relocates it."""
+    if (record.get("migration") or {}).get("unrecorded") and record["repo"]["remote"] == obj.url:
+        return True  # Maintenance adopted a worktree Git registers for the source clone.
     journal = read_object(obj.state / "migration.json")
     return (journal.get("version") == 1 and journal.get("remote") == obj.url
             and any(row.get("id") == record["id"] and row.get("path") == record["path"]
@@ -396,8 +467,9 @@ def migrated_record(obj: Lifecycle, row: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
-def refresh_inventory(obj: Lifecycle, journal: dict[str, Any], clones: list[Path]) -> dict[str, Any]:
-    sources, candidates, metadata = discover(obj, clones, journal)
+def refresh_inventory(obj: Lifecycle, journal: dict[str, Any], clones: list[Path],
+                      missing: dict[str, set[str]] | None = None) -> dict[str, Any]:
+    sources, candidates, metadata = discover(obj, clones, journal, missing)
     previous = {path_identity(Path(row["path"])): row for row in journal.get("candidates", [])}
     for row in candidates:
         old = previous.get(path_identity(Path(row["path"])))
@@ -432,7 +504,7 @@ def verify_agreement(obj: Lifecycle, journal: dict[str, Any]) -> None:
                 or record["repo"]["common_dir"] != row["common_dir"] or record.get("holder")
                 or record["state"] != row["phase"]):
             raise ValueError(f"Migration Git/state agreement failed for record: {row['id']}")
-        registered = any(registration_matches(r, path) for r in wt.records(source)[1:])
+        registered = (source / ".git").exists() and any(registration_matches(r, path) for r in wt.records(source)[1:])
         if row["phase"] == "removed" and (path.exists() or path.is_symlink() or registered):
             raise ValueError(f"Migration removal agreement failed: {path}")
         if row["phase"] == "parked" and not path.exists() and not path.is_symlink() and not registered:
@@ -461,7 +533,8 @@ def run(obj: Lifecycle, *, apply: bool = False, clones: list[Path] | None = None
         raise ValueError("Namespace remote identity collision during migration")
     # Discover without writing so the process guard precedes locks and journals.
     previous = read_object(obj.state / "migration.json")
-    _, candidates, _ = discover(obj, clones or [], previous)
+    missing: dict[str, set[str]] = {}
+    _, candidates, _ = discover(obj, clones or [], previous, missing)
     check = process_check([*previous.get("candidates", []), *candidates])
     failed_removals: set[str] = set()
     with ExitStack() as stack:
@@ -484,23 +557,25 @@ def run(obj: Lifecycle, *, apply: bool = False, clones: list[Path] | None = None
                 raise ValueError("Migration is complete; an additional clone cannot be silently added to the completed cutover")
             result = {**journal, "process_check": check}
         else:
-            journal = refresh_inventory(obj, journal, clones or [])
+            journal = refresh_inventory(obj, journal, clones or [], missing)
             check = journal["process_check"]
             atomic_json(journal_path, journal)
             if not apply:
-                return {**journal, "process_check": check, "ignored_claude_processes": check["ignored_claude_processes"]}
+                return {**journal, "process_check": check, "ignored_claude_processes": check["ignored_claude_processes"],
+                        **report(obj, missing)}
             journal["phase"] = "classify"
             atomic_json(journal_path, journal)
             for row in journal["candidates"]:
                 if row["phase"] in {"removed", "parked"}:
                     continue
                 path, source = Path(row["path"]), Path(row["source_clone"])
-                if remote_url(source) != obj.url or wt.git(source, "rev-parse", "--path-format=absolute", "--git-common-dir") != row["common_dir"]:
+                gone = not (source / ".git").exists() and not source.is_symlink()  # Deleted clone: evidence below parks the work.
+                if not gone and (remote_url(source) != obj.url or wt.git(source, "rev-parse", "--path-format=absolute", "--git-common-dir") != row["common_dir"]):
                     raise ValueError(f"Migration source identity changed: {source}")
                 if path.absolute() in {Path(s["path"]).absolute() for s in journal["sources"]}:
                     raise ValueError(f"Main checkout cannot be a migration candidate: {path}")
                 record = migrated_record(obj, row)
-                registered = any(registration_matches(r, path) for r in wt.records(source)[1:])
+                registered = not gone and any(registration_matches(r, path) for r in wt.records(source)[1:])
                 if not path.exists() and not path.is_symlink() and not registered:
                     check = process_check([row])
                     record.update(state="removed", safety={"safe": True, "at": time.time(), "blockers": [], "reason": "directory and registration absent"})
@@ -576,4 +651,4 @@ def run(obj: Lifecycle, *, apply: bool = False, clones: list[Path] | None = None
             result = {**read_object(journal_path), "duplicates_retired": retired, "parked_recheck": summary}
     if apply:
         result = {**result, "maintenance": obj.request_maintenance()}
-    return {**result, "ignored_claude_processes": check["ignored_claude_processes"]}
+    return {**result, "ignored_claude_processes": check["ignored_claude_processes"], **report(obj, missing)}

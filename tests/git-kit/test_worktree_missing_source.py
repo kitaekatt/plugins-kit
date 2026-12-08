@@ -92,3 +92,60 @@ def test_status_take_and_maintenance_survive_missing_clone(gone_clone) -> None:
     assert len(lines) == 1 and lines[0]["records"] == [] and "dropped" in lines[0]["reason"]
     assert str(clone) not in sources(obj) and str(obj.repo) in sources(obj)
     assert not [line for line in obj.maintain().get("failures", []) if line.get("source_clone")]
+
+
+def test_inventory_reports_deleted_clone_instead_of_aborting(gone_clone) -> None:
+    """Trigger: a completed journal and records still name a clone that no longer exists.
+
+    Run: uv run --extra dev pytest tests/git-kit/test_worktree_missing_source.py -k inventory_reports
+    """
+    obj, clone, record = gone_clone
+    inventory = obj.migrate()
+    assert [row["path"] for row in inventory["missing_sources"]] == [str(clone)]
+    assert {"journal", "record"} <= set(inventory["missing_sources"][0]["origins"])
+    assert obj.migrate(apply=True)["missing_sources"][0]["path"] == str(clone)
+    assert obj.get(record["id"])["state"] == "parked"  # Nothing is deleted or retired.
+
+
+def test_symlinked_source_clone_is_still_refused(gone_clone, tmp_path: Path) -> None:
+    obj, clone, _ = gone_clone
+    real = tmp_path / "real-clone"
+    git(obj.repo, "clone", "--branch", "main", obj.url, str(real))
+    clone.symlink_to(real, target_is_directory=True)
+    with pytest.raises(ValueError, match="symlinked"):
+        obj.migrate()
+
+
+def test_apply_parks_pending_work_of_a_deleted_clone_and_migrates_the_rest(migration, tmp_path: Path) -> None:
+    obj = migration
+    clone = tmp_path / "Clone6"
+    git(obj.repo, "clone", "--branch", "main", obj.url, str(clone))
+    good = legacy(obj, "good-work")
+    kept = legacy(obj, "stranded-work", source=clone)
+    (kept / "unfinished").write_text("keep", encoding="utf-8")
+    obj.migrate(clones=[clone])
+    shutil.rmtree(clone)  # After inventory, before cutover.
+    result = obj.migrate(apply=True)
+    assert result["phase"] == "complete" and [m["path"] for m in result["missing_sources"]] == [str(clone)]
+    assert not good.exists()
+    assert (kept / "unfinished").read_text(encoding="utf-8") == "keep"
+    assert next(r for r in obj.read_records() if r["path"] == str(kept))["state"] == "parked"
+
+
+def test_orphan_directory_is_reported_not_deleted(gone_clone) -> None:
+    """A directory under the managed root whose gitdir belonged to a deleted clone."""
+    obj, clone, record = gone_clone
+    orphan = obj.namespace / "stranded"
+    orphan.mkdir()
+    (orphan / "work.txt").write_text("keep", encoding="utf-8")
+    (orphan / ".git").write_text(f"gitdir: {clone}/.git/worktrees/stranded\n", encoding="utf-8")
+    sibling = obj.namespace.parent / "Clone5"  # Another namespace of the managed root.
+    (sibling / "old").mkdir(parents=True)
+    (sibling / "old/.git").write_text(f"gitdir: {clone}/.git/worktrees/old\n", encoding="utf-8")
+    unrelated = obj.namespace.parent / "other-repo/task"
+    unrelated.mkdir(parents=True)
+    (unrelated / ".git").write_text("gitdir: /nowhere/else/.git/worktrees/task\n", encoding="utf-8")
+    expected = {str(orphan), str(sibling / "old")}
+    assert {row["path"] for row in obj.migrate()["orphan_directories"]} == expected
+    assert {row["path"] for row in obj.maintain()["orphan_directories"]} == expected
+    assert (orphan / "work.txt").read_text(encoding="utf-8") == "keep" and (sibling / "old/.git").exists()
