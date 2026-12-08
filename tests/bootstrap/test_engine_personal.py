@@ -425,6 +425,32 @@ class TestLayeredManifests:
         assert "subdir" in failures[0]["message"]
         assert any("FAILED" in a for a in actions)
 
+    def test_project_venv_sync_gets_thirty_minutes(self, tmp_path, monkeypatch):
+        """A project's first uv sync can download several GB of wheels (CUDA
+        torch); project_venv allows 30 minutes (1800 s), not the plugin-venv
+        120 s."""
+        import bootstrap_lib.engine as engine
+        import bootstrap_lib.venv_check as venv_check
+        from bootstrap_lib.result import Result
+        project_dir = str(tmp_path / "project")
+        os.makedirs(project_dir)
+        with open(os.path.join(project_dir, "pyproject.toml"), "w") as f:
+            f.write("[project]\nname = 'demo'\n")
+        seen = []
+
+        def _fake_ensure_venv(project, venv_path, **kwargs):
+            seen.append(kwargs)
+            return Result(passed=True, subject=venv_path, message="ok"), []
+
+        monkeypatch.setattr(venv_check, "ensure_venv", _fake_ensure_venv)
+        monkeypatch.setattr(engine, "_export_project_python", lambda *a, **k: None,
+                            raising=False)
+
+        engine._process_project_venv({"check_imports": []}, project_dir)
+
+        assert len(seen) == 1
+        assert seen[0]["sync_timeout"] == 1800
+
     def test_project_venv_skipped_without_project_dir(self, data_dir, tmp_path):
         """project_venv is silently skipped when --project-dir is not provided."""
         fake_root = make_minimal_root(tmp_path)

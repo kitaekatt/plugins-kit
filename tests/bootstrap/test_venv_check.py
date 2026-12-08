@@ -525,6 +525,28 @@ class TestEnsureVenv:
         assert "--extra" in cmd and "dev" in cmd
         assert kwargs["env"]["UV_PROJECT_ENVIRONMENT"] == venv_path
 
+    def test_sync_timeout_defaults_to_120_and_is_overridable(self, tmp_path, monkeypatch):
+        """uv sync gets 120 s by default; a caller with large wheels passes more."""
+        venv_path = str(tmp_path / ".venv")
+        monkeypatch.setattr("bootstrap_lib.venv_check.find_uv", lambda: "/fake/uv")
+
+        class _Proc:
+            returncode = 0
+            stderr = b""
+
+        def _timeouts(**kwargs):
+            states = [self._failing_result(venv_path), self._passing_result(venv_path)]
+            monkeypatch.setattr("bootstrap_lib.venv_check.check_venv",
+                                lambda d, r, i, extras=(), venv_path=None: states.pop(0))
+            calls = []
+            monkeypatch.setattr("bootstrap_lib.venv_check.subprocess.run",
+                                lambda cmd, **k: calls.append(k) or _Proc())
+            ensure_venv(str(tmp_path / "proj"), venv_path, **kwargs)
+            return [k["timeout"] for k in calls]
+
+        assert _timeouts() == [120]
+        assert _timeouts(sync_timeout=1800) == [1800]
+
     def test_sync_failure_surfaces_stderr(self, tmp_path, monkeypatch):
         """uv sync errors are logged with exit code + stderr (B8: never swallowed)."""
         venv_path = str(tmp_path / ".venv")
@@ -1000,6 +1022,35 @@ class TestEnsureVenvReleasedTargets:
         assert delays == [2]
         assert installed_version(venv_path, _LLM) == "1.2.0"
         assert any("stale released-package index" in entry for entry in entries)
+
+    def test_stale_index_retry_uses_the_caller_sync_timeout(self, tmp_path, monkeypatch):
+        project, ledger, venv_path, _ran = self._wire(
+            tmp_path, monkeypatch, versions=("1.1.0", "1.2.0"))
+        _install(venv_path, _LLM, "1.1.0")
+        timeouts = []
+        failures = [
+            b"No solution found: only katsoft-llm-kit[config]<=1.1.0 is available",
+            b"",
+        ]
+
+        class _Proc:
+            def __init__(self, returncode, stderr):
+                self.returncode = returncode
+                self.stderr = stderr
+
+        def _run(cmd, **kw):
+            timeouts.append(kw["timeout"])
+            stderr = failures.pop(0)
+            if not stderr:
+                _install(venv_path, _LLM, "1.2.0")
+            return _Proc(1 if stderr else 0, stderr)
+
+        monkeypatch.setattr("bootstrap_lib.venv_check.subprocess.run", _run)
+        monkeypatch.setattr(time, "sleep", lambda _s: None)
+
+        ensure_venv(str(project), venv_path, released_ledger=ledger, sync_timeout=1800)
+
+        assert timeouts == [1800, 1800]
 
     def test_major_release_is_not_adopted(self, tmp_path, monkeypatch):
         project, ledger, venv_path, ran = self._wire(

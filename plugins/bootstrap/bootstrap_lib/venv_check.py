@@ -708,6 +708,14 @@ def _locked_failure(venv_path: str, locked_path: str) -> Result:
     )
 
 
+# Default `uv sync` timeout. Plugin venvs and the engine's self-setup are small.
+UV_SYNC_TIMEOUT_SECONDS = 120
+# A project's own first sync can download several GB of wheels (CUDA torch), so
+# project_venv allows 30 minutes. The SessionStart hook is non-blocking, so a
+# long sync does not hold up the session.
+PROJECT_VENV_SYNC_TIMEOUT_SECONDS = 1800
+
+
 def ensure_venv(
     project_dir: str,
     venv_path: str,
@@ -715,6 +723,7 @@ def ensure_venv(
     check_imports: Sequence[str] = (),
     always_sync: bool = False,
     released_ledger: Optional[str] = None,
+    sync_timeout: int = UV_SYNC_TIMEOUT_SECONDS,
 ) -> Tuple[Result, List[str]]:
     """Check a venv and remediate via ``uv sync``: check -> sync -> re-check.
 
@@ -738,6 +747,9 @@ def ensure_venv(
             stamp hash, a venv whose installed version differs is synced with
             ``uv sync -P <dist>==<target>``, and a target that cannot be
             resolved or installed is a FAILED result with no stamp written.
+        sync_timeout: Seconds each ``uv sync`` run (including the stale-index
+            retry) may take before it is killed and reported as an error
+            (default ``UV_SYNC_TIMEOUT_SECONDS``, 120).
 
     Returns:
         (result, entries): the final check Result, plus unprefixed action
@@ -821,7 +833,7 @@ def ensure_venv(
     if local_bin not in env.get("PATH", ""):
         env["PATH"] = local_bin + os.pathsep + env.get("PATH", "")
     try:
-        proc = subprocess.run(cmd, env=env, capture_output=True, timeout=120)
+        proc = subprocess.run(cmd, env=env, capture_output=True, timeout=sync_timeout)
         if proc.returncode != 0 and behind:
             first_stderr = proc.stderr or b""
             stale_dist = _is_stale_released_index_error(first_stderr, behind)
@@ -835,7 +847,7 @@ def ensure_venv(
                     f"retrying once after 2 seconds: {first_error}"
                 )
                 time.sleep(2)
-                proc = subprocess.run(cmd, env=env, capture_output=True, timeout=120)
+                proc = subprocess.run(cmd, env=env, capture_output=True, timeout=sync_timeout)
     except (subprocess.SubprocessError, OSError) as exc:
         entries.append(f"uv sync error: {exc}")
         if behind:

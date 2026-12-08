@@ -5099,7 +5099,7 @@ def _process_path_entries(path_entries, prefix, action_entries, ok_entries):
 def _process_venv_def(venv_def, data_dir, plugin_root, prefix, label, action_entries,
                       ok_entries, failures, plugin_name, failure_type="venv",
                       failure_plugin=None, always_sync=False, extras=(),
-                      quiet_entries=None, released_ledger=None):
+                      quiet_entries=None, released_ledger=None, sync_timeout=None):
     """Run the shared ensure_venv flow and route its outcome to the entry lists.
 
     One wrapper for all three venv call sites (self-setup, manifest, project
@@ -5109,15 +5109,21 @@ def _process_venv_def(venv_def, data_dir, plugin_root, prefix, label, action_ent
 
     `released_ledger` is the path of the marketplace's data/package-targets.json;
     only the per-plugin manifest venv passes it (see `_released_ledger_path`).
+
+    `sync_timeout` is the `uv sync` timeout in seconds; None keeps
+    ensure_venv's default (UV_SYNC_TIMEOUT_SECONDS). Only project_venv passes
+    one, because a project's first sync can download several GB of wheels.
     """
     from .venv_check import ensure_venv
 
+    sync_kwargs = {} if sync_timeout is None else {"sync_timeout": sync_timeout}
     result, venv_entries = ensure_venv(
         plugin_root, os.path.join(data_dir, ".venv"),
         extras=extras,
         check_imports=venv_def.get("check_imports", []),
         always_sync=always_sync,
         released_ledger=released_ledger,
+        **sync_kwargs,
     )
     quiet_entries = [] if quiet_entries is None else quiet_entries
     summary = None
@@ -5542,6 +5548,9 @@ def _process_project_venv(venv_def, project_dir, quiet_entries=None):
         "project_venv: ", action_entries, ok_entries, failures, "config",
     )
 
+    # Lazy, like the other venv_check imports (see the containment note in run).
+    from .venv_check import PROJECT_VENV_SYNC_TIMEOUT_SECONDS
+
     # target_dir serves as both data_dir (.venv location) and plugin_root
     # (pyproject.toml location).
     _process_venv_def(
@@ -5550,6 +5559,7 @@ def _process_project_venv(venv_def, project_dir, quiet_entries=None):
         plugin_name="config", failure_type="project_venv", failure_plugin="config",
         extras=venv_def.get("extras", []),
         quiet_entries=quiet_entries,
+        sync_timeout=PROJECT_VENV_SYNC_TIMEOUT_SECONDS,
     )
 
     return action_entries, ok_entries, failures
