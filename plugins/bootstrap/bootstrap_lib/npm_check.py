@@ -35,8 +35,7 @@ from .result import Result
 from .subprocess_run import kill_process_tree as _kill_process_tree
 
 # npm's own registry fetch timeout is 300s with two retries, so a shorter
-# ceiling would cut a legitimately slow but healthy install in half. This
-# deliberately diverges from venv_check's 120s uv timeout: npm is slower.
+# ceiling would cut a legitimately slow but healthy install in half.
 NPM_TIMEOUT = 600
 
 # Lockfiles that mean another package manager owns this tree. The guard is not
