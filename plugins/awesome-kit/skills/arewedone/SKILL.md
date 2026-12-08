@@ -24,13 +24,15 @@ Evaluate this gate before step 1. Active mode applies only when every condition
 holds:
 
 - Work this agent launched and owns is still running: a background job, a
-  delegated agent, a workflow, or a session cron.
+  delegated agent, a workflow, a session cron, or a child session this agent
+  started that is still working.
 - Its result is the only thing the requested outcome still waits on.
 - No other actionable work remains this turn: nothing to implement, verify,
   review, commit, or publish independently of that result.
 
 **Active mode.** State in one line what is running, then make the last line
-"Waiting on <what is running>". Skip the ledger, the buckets, and the verdict
+"Waiting on <what is running>". A working child session is named as
+"Waiting on <child session>". Skip the ledger, the buckets, and the verdict
 line.
 
 Ending a turn is not waiting on yourself. A turn that stops with no owned work
@@ -40,6 +42,10 @@ job, use finished mode.
 
 **Finished mode.** Run steps 1-4. Report only what the last message did not
 already say. When nothing is new, the report is the verdict line alone.
+An idle or user-waiting child session that is not archived is not "nothing
+running": report Not done and name the child session and the action needed to
+join its result, answer it, or archive it with the user's OK. Archiving is the
+user's call unless their instructions authorize it.
 
 Choose the ending by what is running. "Waiting on" fits only while owned work is
 still running. "All done" fits when nothing owned is running, which covers a
@@ -51,6 +57,14 @@ Inspect this session's edits, commits, publications, configuration writes,
 migrations, launched jobs, and verification results. Add explicit user requests,
 later scope changes, assistant commitments, and open items of the assigned task.
 Audit the whole available session rather than only the latest exchange.
+
+A child session is a separate session this agent started, such as a linked or
+side session the harness lists for this session. List every child session this
+agent started and its state: working, idle, waiting on the user, or archived.
+An unarchived child session blocks a Done verdict: its work remains part of this
+agent's owned outcome until this agent has joined its result by checking its
+diff, tests, and report; integrating the result or reporting where each branch
+stands; and archiving the session.
 
 Inspect only the assigned task's live-item surface. Other sessions' tasks,
 uncommitted changes, and background work are outside this ledger. A foreign
@@ -146,7 +160,11 @@ Use only non-empty buckets:
 Derive the verdict from the confirmed results:
 
 - **Done:** all requested outcomes were verified and both outstanding-work
-  buckets are empty. A successful recovery is not an unresolved failure.
+  buckets are empty, and no child session this agent started remains
+  unarchived. A successful recovery is not an unresolved failure.
+- An unarchived child session blocks a Done verdict, even when it is idle or
+  waiting on the user; name the session and the action needed to join its
+  result, answer it, or archive it with the user's OK.
 - **Not done:** an owned requirement remains unmet; name its actual blocker.
 - **Cannot verify:** the outcome may be complete but a specific required state
   inspection is unavailable. Identify the missing evidence.
