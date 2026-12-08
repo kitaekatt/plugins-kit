@@ -321,6 +321,44 @@ def test_retirement_safety_matrix(lifecycle, monkeypatch, blocker):
     assert safety.process_state({**holder(), "start": "different"}) == "dead"
 
 
+def test_ignored_link_outside_the_worktree_is_not_unique_data(lifecycle, tmp_path):
+    """An ignored link whose target is outside the worktree holds no unique data."""
+    import worktree_safety as safety
+    obj = lifecycle
+    obj.maintain()
+    record = obj.read_records()[0]
+    path = Path(record["path"])
+    external = tmp_path / "external-tasks"
+    external.mkdir()
+    (external / "task.md").write_text("only copy")
+    (path / "local.secret").symlink_to(external, target_is_directory=True)
+    evidence = obj.safety(record)
+    assert evidence["safe"], evidence["blockers"]
+    assert "local.secret" in evidence["reproducible"] and not evidence["unique_ignored"]
+    # The removal path unlinks the link and never follows it into the target.
+    safety.remove_outputs(path, evidence["reproducible"])
+    git(obj.repo, "worktree", "remove", str(path))
+    assert not path.exists()
+    assert (external / "task.md").read_text() == "only copy"
+
+
+def test_ignored_link_inside_the_worktree_stays_unique_data(lifecycle):
+    obj = lifecycle
+    obj.maintain()
+    record = obj.read_records()[0]
+    path = Path(record["path"])
+    (path / "inner").mkdir()
+    (path / "inner" / "data").write_text("only copy")
+    (path / "inner.link").symlink_to(path / "inner", target_is_directory=True)
+    exclude = Path(git(path, "rev-parse", "--git-common-dir"))
+    exclude = (exclude if exclude.is_absolute() else path / exclude) / "info" / "exclude"
+    exclude.parent.mkdir(exist_ok=True)
+    exclude.write_text("inner.link\ninner/\n", encoding="utf-8")
+    evidence = obj.safety(record)
+    assert not evidence["safe"]
+    assert "inner.link" in evidence["unique_ignored"]
+
+
 def test_single_flight_recycle_refill(lifecycle, monkeypatch):
     from worktree_pool import _file_lock
     obj = lifecycle
