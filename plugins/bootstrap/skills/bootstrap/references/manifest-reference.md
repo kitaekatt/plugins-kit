@@ -226,7 +226,7 @@ The guard `tests/bootstrap/test_session_env_allowlist.py` runs a full pass and f
 
 ## `project_venv` — Project's Own Python Environment
 
-A **layered** manifest (`~/.claude/bootstrap.json` or `<project>/.claude/bootstrap.json`) declares `project_venv` to have bootstrap provision the *project's* venv -- synced from the project's own `pyproject.toml` via `uv sync`, verified with `check_imports`. It runs only when the engine has a `--project-dir` (silently skipped otherwise), and the project's interpreter is exposed as `BOOTSTRAP_PROJECT_PYTHON` (references/python-interpreter.md).
+A **layered** manifest (`~/.claude/bootstrap.json` or `<project>/.claude/bootstrap.json`) declares `project_venv` to have bootstrap provision the *project's* venv -- synced from the project's own `pyproject.toml` via `uv sync`, verified with `check_imports`. It runs only when the engine has a `--project-dir` (silently skipped otherwise), and the project's interpreter is exposed as `BOOTSTRAP_PROJECT_PYTHON` (references/python-interpreter.md). The `uv sync` runs with a 30-minute (1800 s) timeout so a first sync of large wheels (for example CUDA torch) completes in one pass; plugin venvs keep a 120 s timeout.
 
 Fields (all optional):
 
@@ -281,7 +281,7 @@ Three conditions **skip** the phase rather than fail it — a project that does 
 - another package manager owns the tree (pnpm/yarn/bun, detected by lockfile or a `packageManager` field in `package.json`, searched from the resolved directory **up to the project root** so a workspace package is recognized even though its lockfile lives at the repo root);
 - npm is not on PATH (bootstrap does not install Node itself).
 
-When remediation runs, it is `npm ci` if a lockfile exists, else `npm install`, with a 600s timeout (longer than `project_venv`'s uv timeout — npm is slower). If `npm ci` refuses because `package.json` and the lockfile are out of sync, bootstrap does **not** fall back to `npm install` — a session-start hook must never rewrite a tracked lockfile — and instead reports the mismatch and tells the user to run `npm install` themselves.
+When remediation runs, it is `npm ci` if a lockfile exists, else `npm install`, with a 600s timeout. If `npm ci` refuses because `package.json` and the lockfile are out of sync, bootstrap does **not** fall back to `npm install` — a session-start hook must never rewrite a tracked lockfile — and instead reports the mismatch and tells the user to run `npm install` themselves.
 
 Example:
 
