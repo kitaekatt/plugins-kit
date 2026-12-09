@@ -59,6 +59,7 @@ technique_skill:
       - rendering the machine's orchestration policy (routing, backends, capacity) and dispatching by it
       - keeping the main context clean while agents run, and synthesizing results on completion
       - routing a decision the orchestrator would otherwise put to the user, and the autonomy edges that decide when the user is asked at all
+      - choosing a child session as a unit's recipient, briefing it, and retiring it when its work is done
     excludes:
       - subagent authoring (defining new agent types)
       - reviewer fan-out internal to an invoked review skill (N reviewers over one artifact) -- that skill's `SKILL.md` owns its reviewer roster and lane arithmetic; orchestrate still owns and routes the plan-checkpoint cross-check as a separate unit
@@ -212,6 +213,13 @@ technique_skill:
             briefed from it, so it is a plan-checkpoint. Make the call first, then route the
             call -- not the question -- through the rendered tree by its own terms, exactly as
             the plan; a ruling that comes back stands (step 7).
+
+            CHILD SESSIONS. When this session can start sessions (start_session) or is a
+            child session, read the reference for its role. A parent decides for each unit,
+            before routing it, whether a child session or an agent receives it, by
+            [references/parent-sessions.md](references/parent-sessions.md). A child follows
+            [references/child-sessions.md](references/child-sessions.md). A unit given to a
+            child leaves the routing in steps 4-5; the child routes its own work.
         - n: 4
           action: Match the unit to the rendered routing rows, choose an entry from the matching row, and announce the choice.
           detail: >-
