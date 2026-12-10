@@ -101,8 +101,26 @@ def _dir_on_path(directory: str) -> bool:
     return False
 
 
-def _run_check_cmd(check_cmd: str) -> bool:
-    """Run a manifest `check` command; return True iff it exits 0.
+# Message prefix of a Result whose manifest `check` command exited non-zero.
+CHECK_FAILED_MESSAGE = "check command failed"
+
+# How much of a failing check's output reaches the failure message. The tail is
+# where the real reason sits (the last line of a stack trace or spawn error).
+_CHECK_OUTPUT_TAIL_CHARS = 300
+
+
+def _output_tail(stderr: str, stdout: str) -> str:
+    """Last ~300 chars of the check's stderr (stdout when stderr is empty), on one line."""
+    text = " ".join((stderr or "").split()) or " ".join((stdout or "").split())
+    return text[-_CHECK_OUTPUT_TAIL_CHARS:]
+
+
+def _run_check_cmd_detail(check_cmd: str) -> tuple[bool, str]:
+    """Run a manifest `check` command; return (passed, detail).
+
+    passed is True iff it exits 0. On failure, detail is a one-line tail of the
+    command's stderr/stdout (or the timeout / spawn error), so the caller can say
+    WHY the check failed.
 
     Uses the same bash-on-Windows shim as run_install so check commands can use
     Unix syntax (command -v, &&, test -f) regardless of the launching shell.
@@ -116,9 +134,18 @@ def _run_check_cmd(check_cmd: str) -> bool:
                 result = subprocess.run(check_cmd, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         else:
             result = subprocess.run(check_cmd, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
-        return result.returncode == 0
-    except (subprocess.TimeoutExpired, OSError):
-        return False
+    except subprocess.TimeoutExpired:
+        return False, "timed out after 30 s"
+    except OSError as exc:
+        return False, _output_tail(str(exc), "")
+    if result.returncode == 0:
+        return True, ""
+    return False, _output_tail(result.stderr, result.stdout)
+
+
+def _run_check_cmd(check_cmd: str) -> bool:
+    """Run a manifest `check` command; return True iff it exits 0."""
+    return _run_check_cmd_detail(check_cmd)[0]
 
 
 def check_tool(
@@ -171,8 +198,11 @@ def check_tool(
 
     # 2. check command (exit 0 => present). No concrete binary path is known, so
     # on_path is reported True — the engine has no directory to link onto PATH.
-    if check_cmd and _run_check_cmd(check_cmd):
-        return _tool_result(name, True, "check command passed", on_path=True)
+    check_detail = ""
+    if check_cmd:
+        check_passed, check_detail = _run_check_cmd_detail(check_cmd)
+        if check_passed:
+            return _tool_result(name, True, "check command passed", on_path=True)
 
     # 3. PATH lookup — by definition reachable by name when found here.
     path = shutil.which(name)
@@ -183,7 +213,10 @@ def check_tool(
     if install_cmds and current_os:
         install_cmd = install_cmds.get(current_os)
 
-    message = "check command failed" if check_cmd else "not found in PATH"
+    if check_cmd:
+        message = f"{CHECK_FAILED_MESSAGE}: {check_detail}" if check_detail else CHECK_FAILED_MESSAGE
+    else:
+        message = "not found in PATH"
     return _tool_result(name, False, message, install_cmd=install_cmd)
 
 

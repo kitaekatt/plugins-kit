@@ -282,6 +282,44 @@ class TestProcessToolEntry:
         assert failure is not None
         assert failure["install_state"] == "installed_but_path_stale"
 
+    def test_install_ok_but_check_command_still_fails_shows_check_output(
+            self, tmp_path, monkeypatch):
+        """The entry has a `check`: a failing check after a good install must say
+        the CHECK fails and show its stderr tail, not blame PATH / installPath."""
+        self._stub(monkeypatch)
+        monkeypatch.setattr(tool_check, "run_install", lambda cmd: (True, "installed"))
+
+        action_entries, ok_entries, tools_installed = [], [], []
+        failure = engine._process_tool_entry(
+            {"name": "ghost",
+             "check": "echo 'spawnSync ETIMEDOUT-distinct' >&2; exit 1",
+             "install": {"linux": "pkg install ghost"}},
+            "linux", "/data", "", action_entries, ok_entries,
+            tools_installed, plugin_name="bootstrap",
+        )
+        assert failure is not None
+        assert failure["install_state"] == "installed_but_path_stale"
+        line = next(a for a in action_entries if a.startswith("bootstrap: ghost") or "ghost" in a)
+        assert "check command" in line
+        assert "spawnSync ETIMEDOUT-distinct" in line
+        assert "not findable" not in line
+        assert "installPath" not in line
+        assert "check command" in failure["message"]
+        assert "spawnSync ETIMEDOUT-distinct" in failure["message"]
+
+    def test_install_ok_without_check_keeps_not_findable_line(self, tmp_path, monkeypatch):
+        self._stub(monkeypatch)
+        monkeypatch.setattr(tool_check, "run_install", lambda cmd: (True, "installed"))
+
+        action_entries, ok_entries, tools_installed = [], [], []
+        engine._process_tool_entry(
+            {"name": "ghost", "installPath": str(tmp_path),
+             "install": {"linux": "pkg install ghost"}},
+            "linux", "/data", "", action_entries, ok_entries,
+            tools_installed, plugin_name="bootstrap",
+        )
+        assert any("binary not findable afterward" in a for a in action_entries)
+
     def test_out_of_range_installer_timeout_prevents_spawn(self, tmp_path, monkeypatch):
         self._stub(monkeypatch)
 

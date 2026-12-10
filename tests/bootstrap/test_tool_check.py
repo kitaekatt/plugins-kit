@@ -370,3 +370,16 @@ class TestResolveBashWindows:
 
     def test_only_wsl_available_resolves_to_none(self):
         assert self._resolve(self.WSL, r"C:\Windows\System32") is None
+
+
+class TestCheckCommandFailureDetail:
+    def test_failed_check_message_carries_stderr_tail(self):
+        result = check_tool("nonexistent_xyz_tool_abc",
+                            check_cmd="echo 'boom-distinct line' >&2; exit 1")
+        assert not result.passed
+        assert result.message.startswith("check command failed")
+        assert "boom-distinct line" in result.message
+
+    def test_failed_check_without_output_keeps_plain_message(self):
+        result = check_tool("nonexistent_xyz_tool_abc", check_cmd="exit 1")
+        assert result.message == "check command failed"
