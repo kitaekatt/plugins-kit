@@ -276,8 +276,8 @@ def _journal_row(journal: dict[str, Any], journal_path: Path, record: dict[str, 
     """Rewrite migration.json only when the row changes: the journal can be hundreds of MB."""
     row = next((row for row in journal.get("candidates", [])
                 if row["id"] == record["id"] and row["path"] == record["path"]), None)
-    if row and (row.get("phase") != record["state"] or row.get("safety") != record["safety"]):
-        row.update(phase=record["state"], safety=record["safety"])
+    if row and row.get("phase") != record["state"]:
+        row["phase"] = record["state"]
         atomic_json(journal_path, journal)
     return row
 

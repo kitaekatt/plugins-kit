@@ -477,8 +477,6 @@ def refresh_inventory(obj: Lifecycle, journal: dict[str, Any], clones: list[Path
             if any(old[key] != row[key] for key in ("id", "source_clone", "common_dir")):
                 raise ValueError(f"Migration candidate mapping changed after inventory: {row['path']}")
             row.update(phase=old["phase"], legacy={**old["legacy"], **row["legacy"]})
-            if "safety" in old:
-                row["safety"] = old["safety"]
         previous[path_identity(Path(row["path"]))] = row
     known_metadata = {row["path"]: row for row in journal.get("metadata", [])}
     for path in metadata:
@@ -606,7 +604,7 @@ def run(obj: Lifecycle, *, apply: bool = False, clones: list[Path] | None = None
                     row["phase"] = "parked"
                 record["operation"]["phase"] = "complete"
                 obj.save(record)
-                row["safety"] = record["safety"]
+                # The record keeps the evidence; the journal keeps phases only, so it stays small.
                 atomic_json(journal_path, journal)
             verify_agreement(obj, journal)
             journal["phase"] = "metadata"

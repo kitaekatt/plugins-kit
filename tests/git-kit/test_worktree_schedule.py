@@ -62,6 +62,7 @@ def test_install_status_and_remove(scheduler):
     assert manifest["WorkingDirectory"] == str(repo.source())
     assert manifest["RunAtLoad"] is True
     assert manifest["StartCalendarInterval"] == [{"Minute": minute} for minute in (0, 15, 30, 45)]
+    assert manifest["StandardOutPath"] == str(repo.state.resolve() / "maintenance.out.log")
     assert ws.schedule(repo, "status")["label"] == job["label"]
     assert ws.schedule(repo, "install")["loaded"] is True
     assert sum(call[0] == "bootstrap" for call in calls) == 1
@@ -111,7 +112,7 @@ def test_dispatcher_reads_current_user_install_each_tick(scheduler, tmp_path):
         ]}}), encoding="utf-8")
         environment = {**os.environ, **manifest["EnvironmentVariables"]}
         subprocess.run(argv, check=True, cwd=manifest["WorkingDirectory"], env=environment)
-        assert receipt.read_text(encoding="utf-8") == f"{version} {['maintenance', '--closeouts-only', '--repo', str(repo.source())]}"
+        assert receipt.read_text(encoding="utf-8") == f"{version} {['maintenance', '--repo', str(repo.source())]}"
 
     subprocess.run(["git", "-C", str(repo.source()), "remote", "set-url", "origin", "https://example.com/replaced.git"], check=True)
     failure = subprocess.run(argv, cwd=manifest["WorkingDirectory"], env=environment, capture_output=True, text=True)
@@ -154,3 +155,27 @@ def test_failed_install_can_retry_and_removal_waits_out_maintenance(scheduler, m
     assert jobs
     assert all(call[0] != "bootout" for call in calls)
     assert ws.schedule(repo, "remove")["loaded"] is False
+
+
+def test_install_replaces_an_older_manifest_and_keeps_its_interval(scheduler):
+    repo, jobs, calls = scheduler
+    job = ws.schedule(repo, "install", interval_seconds=600)
+    path = Path(job["path"])
+    old = plistlib.loads(path.read_bytes())
+    old["ProgramArguments"][2] = old["ProgramArguments"][2].replace('"maintenance", "--repo"', '"maintenance", "--closeouts-only", "--repo"')
+    del old["StandardOutPath"]
+    path.write_bytes(plistlib.dumps(old))
+
+    with _file_lock(repo.state / "maintenance.lock", blocking=True) as held:
+        assert held
+        with pytest.raises(ValueError, match="Maintenance is running"):
+            ws.schedule(repo, "install")
+    assert plistlib.loads(path.read_bytes()) == old and jobs
+
+    again = ws.schedule(repo, "install")
+    current = plistlib.loads(path.read_bytes())
+    assert again["loaded"] is True and again["interval_seconds"] == 600
+    assert "--closeouts-only" not in current["ProgramArguments"][2] and "StandardOutPath" in current
+    assert [call[0] for call in calls if call[0] in {"bootstrap", "bootout"}] == ["bootstrap", "bootout", "bootstrap"]
+    ws.schedule(repo, "install")
+    assert sum(call[0] == "bootstrap" for call in calls) == 2

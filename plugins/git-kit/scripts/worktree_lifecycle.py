@@ -357,10 +357,12 @@ class Lifecycle:
         atomic_json(self.record_file(record["id"]), record)
 
     def get(self, identifier: str) -> dict[str, Any]:
-        matches = [r for r in self.read_records() if r["id"] == identifier]
-        if len(matches) != 1:
-            raise ValueError(f"Unknown or duplicate worktree ID: {identifier}")
-        return matches[0]
+        # One file per ID: reading every record made each lookup cost the whole history.
+        path = self.record_file(identifier)
+        record = read_object(path) if path.is_file() else {}
+        if record.get("id") != identifier:
+            raise ValueError(f"Unknown worktree ID: {identifier}")
+        return record
 
     def disk(self) -> dict[str, Any]:
         return {"free_percent": free_percent(self.namespace), "floor_percent": self.settings.disk_floor_percent}
@@ -1240,6 +1242,8 @@ class Lifecycle:
                 with _file_lock(self.state / "claim.lock", blocking=True):
                     from worktree_adoption import adopt_unrecorded
                     from worktree_retirement import retire_duplicates
+                    from worktree_history import compact_history
+                    result["history"] = compact_history(self)
                     result["unrecorded"] = adopt_unrecorded(self)
                     result["duplicates_retired"] = retire_duplicates(self)
                     self.reconcile()

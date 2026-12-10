@@ -4789,7 +4789,13 @@ def _strategy_install_command(ctx):
             return _record_resolved(ctx, recheck, f"{verb} `{result.install_cmd}`")
         # Re-check failed: distinguish "installer ran but we still can't find it"
         # from "installer itself errored".
-        install_state = "installed_but_path_stale" if ok else "install_failed"
+        # When the entry has its own `check`, that check ran in the re-check and
+        # still fails: that is not a PATH problem, so it gets its own state (its
+        # advice must not tell anyone to look for the binary).
+        if ok and ctx.check_cmd:
+            install_state = "check_failed_after_install"
+        else:
+            install_state = "installed_but_path_stale" if ok else "install_failed"
 
     # Keep the full diagnostic in the event record and let the terminal
     # summary show an excerpt. Hook display lines stay short.
@@ -4799,9 +4805,9 @@ def _strategy_install_command(ctx):
     # A python-not-found install carries the interpreter hint on the log line
     # and in the failure message (python_hint_for_output; empty otherwise).
     failure_message = _with_python_hint(result.message, install_output)
-    if install_state == "installed_but_path_stale":
+    if install_state in ("installed_but_path_stale", "check_failed_after_install"):
         failure_message = _with_python_hint(f"install succeeded, but {recheck.message}", install_output)
-        if ctx.check_cmd:
+        if install_state == "check_failed_after_install":
             # The entry's own check ran in the re-check and still fails: say so
             # and show why. PATH / installPath advice would be wrong here.
             from .tool_check import CHECK_FAILED_MESSAGE
@@ -4849,7 +4855,9 @@ def _strategy_install_command(ctx):
         "install_state": install_state,
         # manual_install carries no runnable command — null it so the item is
         # classified manual-attention (not fix-all eligible) downstream.
-        "install_cmd": None if install_state == "manual_install" else result.install_cmd,
+        # check_failed_after_install likewise: the install ran, rerunning it is not the fix.
+        "install_cmd": (None if install_state in ("manual_install", "check_failed_after_install")
+                        else result.install_cmd),
         "plugin": ctx.plugin_name,
         **({"install_output": install_output} if install_output else {}),
     })
@@ -10288,8 +10296,11 @@ def _is_auto_fixable(failure):
         # installed_but_path_stale: reinstall just says "already installed".
         # manual_install: there's no unattended installer — only the user can act.
         # needs_elevation: only the user can run sudo — a background hook must not.
+        # check_failed_after_install: the entry's own check still fails; a
+        # reinstall cannot change that (the agent acts on the check's output).
         if failure.get("install_state") in (
             "installed_but_path_stale", "manual_install", "needs_elevation",
+            "check_failed_after_install",
         ):
             return False
         return bool(failure.get("install_cmd"))
@@ -10431,6 +10442,10 @@ def _auto_fixable_now(failure):
     if _is_auto_fixable(failure):
         return True
     t = failure.get("type")
+    if t == "tool" and failure.get("install_state") == "check_failed_after_install":
+        # No command to run, yet the agent CAN act with no user input: the check's
+        # own output names the cause (AUTO, with the agent line saying so).
+        return True
     if t == "tool" and failure.get("install_state") in (
         "installed_but_path_stale", "manual_install", "needs_elevation",
     ):
@@ -10753,6 +10768,16 @@ def emit_failure_response(failures, current_os, log_content, label="bootstrap", 
                     f"(Windows) or `which {f['name']}` (Unix) and report where the binary "
                     f"actually lives; that location should be added to ~/.local/bin or bootstrap's "
                     f"download fallback."
+                )
+            elif state == "check_failed_after_install":
+                # The entry's own `check` is the authority and it still fails.
+                # No PATH advice, no question to the user: the check's output
+                # (carried in the message) names what to fix.
+                agent_lines.append(
+                    f"{i}. {f['name']}{plugin_tag}: {f.get('message', 'its check command still fails')}. "
+                    f"Don't re-run the install and don't ask the user where the binary lives. "
+                    f"Fix the cause the check output names (for a project entry, the project's "
+                    f"own check or what it checks), then re-run bootstrap."
                 )
             elif state == "install_failed":
                 agent_lines.append(
