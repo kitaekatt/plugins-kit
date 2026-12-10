@@ -4801,12 +4801,19 @@ def _strategy_install_command(ctx):
     failure_message = _with_python_hint(result.message, install_output)
     if install_state == "installed_but_path_stale":
         failure_message = _with_python_hint(f"install succeeded, but {recheck.message}", install_output)
+        if ctx.check_cmd:
+            # The entry's own check ran in the re-check and still fails: say so
+            # and show why. PATH / installPath advice would be wrong here.
+            from .tool_check import CHECK_FAILED_MESSAGE
+            check_detail = recheck.message.removeprefix(CHECK_FAILED_MESSAGE)
+            installed_line = (f"{ctx.prefix}{result.subject}: install succeeded but its check "
+                              f"command still fails{check_detail}")
+        else:
+            installed_line = (f"{ctx.prefix}{result.subject}: install succeeded but binary not findable afterward "
+                              f"(add an installPath hint, or a download recipe to fetch our own copy)")
         _append_detail(
             ctx.action_entries,
-            _with_python_hint(
-                f"{ctx.prefix}{result.subject}: install succeeded but binary not findable afterward "
-                f"(add an installPath hint, or a download recipe to fetch our own copy)",
-                install_output),
+            _with_python_hint(installed_line, install_output),
             detail=install_detail,
         )
     elif install_state == "install_failed":
