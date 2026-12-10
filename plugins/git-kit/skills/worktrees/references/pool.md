@@ -253,6 +253,7 @@ Remove inputs that the repository does not use.
 | `pool.delivery_refs` | List of `remote/branch` entries, default empty; the branch part may be an fnmatch pattern (`origin/*`). A commit outside `pool.upstream` still counts as delivered when one of these refs, as last fetched, reaches it: the project branch a session pushes to before upstream. |
 | `pool.idle_claim_hours` | Integer, default 12. Maintenance parks a live session's claim after this many hours without change or process use. 0 keeps every live claim. |
 | `pool.copy_on_write` | Boolean, default true. Clone a step's `recreate` outputs from the source clone instead of running the step. See [Copy-on-write setup](#copy-on-write-setup). false always runs the steps. |
+| `pool.sparse_exclude` | List of literal repository-relative paths, default empty. Each new worktree uses a sparse checkout that leaves these paths out of the working tree; they show as skip-worktree (`S` in `git ls-files -t`), `git status` stays clean, and commits keep them. The main checkout and the source clone stay full. A path that ends in `/` or has a glob character is refused. Trees built before the setting changed keep their old checkout. |
 | `setup[].id` | Unique stable ID: letters, digits, underscore, or hyphen, starting with a letter. |
 | `setup[].argv` | Nonempty argument array. Commands run in declaration order without a shell. |
 | `setup[].path_bound` | Boolean, default false. Repeat this step after relocation during preparation, take, or adoption. |

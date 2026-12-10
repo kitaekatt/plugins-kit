@@ -427,6 +427,39 @@ def test_disk_floor_refuses_build_that_raced_past_refill_check(lifecycle, monkey
     assert listed.count("worktree ") == 1, listed
 
 
+@pytest.mark.parametrize("path", ["./research", "a/./b", "a//b", "research/", "re*", "/research", "../x"])
+def test_sparse_exclude_refuses_paths_its_pattern_would_not_match(git_repo, path: str):
+    from worktree_config import validate_config
+    raw = {"pool": {"setup": [{"id": "s", "argv": ["x"]}], "sparse_exclude": [path]}}
+    with pytest.raises(ValueError, match="sparse_exclude|relative"):
+        validate_config(raw, git_repo.path)
+
+
+def test_sparse_exclude_keeps_paths_out_of_new_worktrees_only(lifecycle):
+    obj = lifecycle
+    (obj.repo / "research").mkdir()
+    (obj.repo / "research/big.txt").write_text("large", encoding="utf-8")
+    (obj.repo / "researcher.txt").write_text("kept", encoding="utf-8")
+    config = {**obj.settings.raw, "pool": {**obj.settings.raw["pool"], "sparse_exclude": ["research"]}}
+    git(obj.repo, "add", "research", "researcher.txt")
+    deliver(obj, config)
+    result = obj.take("sparse", "s", process=holder(), wait_seconds=60) if obj.maintain()["built"] else None
+    assert result is not None
+    tree = Path(result["path"])
+    assert not (tree / "research").exists()
+    assert (tree / "researcher.txt").read_text(encoding="utf-8") == "kept"
+    assert "S research/big.txt" in git(tree, "ls-files", "-t").splitlines()
+    assert git(tree, "status", "--porcelain=v1", "--untracked-files=all") == ""
+    # A commit of everything keeps the excluded files in the tree, so a merge never deletes them.
+    (tree / "lock.txt").write_text("changed", encoding="utf-8")
+    git(tree, "add", "-A")
+    git(tree, "commit", "-qm", "change in sparse tree")
+    assert "research/big.txt" in git(tree, "ls-tree", "-r", "--name-only", "HEAD").splitlines()
+    # The main checkout stays full.
+    assert (obj.repo / "research/big.txt").read_text(encoding="utf-8") == "large"
+    assert "S research/big.txt" not in git(obj.repo, "ls-files", "-t").splitlines()
+
+
 def test_all_operations_request_maintenance(lifecycle):
     obj = lifecycle
     obj.status()

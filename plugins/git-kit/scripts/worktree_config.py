@@ -87,6 +87,8 @@ class Pool(BaseModel):
     closeout_hours: StrictInt | None = Field(default=None, ge=1, le=720)
     max_checkout_hours: StrictInt | None = Field(default=None, ge=1, le=720)
     copy_on_write: StrictBool = True  # Clone unchanged setup outputs from the source clone.
+    # Repository paths new worktrees never check out (sparse checkout); the source clone stays full.
+    sparse_exclude: list[str] = Field(default_factory=list)
 
     @field_validator("upstream")
     @classmethod
@@ -110,6 +112,19 @@ class Pool(BaseModel):
             if pattern.startswith(("!", "#")) or any(c in pattern for c in "\0\r\n"):
                 raise ValueError("rebuildable requires positive relative gitignore-style globs")
         return patterns
+
+    @field_validator("sparse_exclude")
+    @classmethod
+    def check_sparse_exclude(cls, paths: list[str]) -> list[str]:
+        for path in paths:
+            relative_path(path)
+            if (
+                path.endswith("/")
+                or any(c in path for c in "*?[]!#\0\r\n")
+                or any(part in ("", ".") for part in path.split("/"))
+            ):
+                raise ValueError("sparse_exclude requires normalized literal relative paths without a trailing slash")
+        return paths
 
     @model_validator(mode="after")
     def check_map(self) -> Pool:

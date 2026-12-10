@@ -1181,7 +1181,15 @@ class Lifecycle:
                     refusal = self.disk_refusal()
                     if refusal:
                         raise ValueError(refusal)
-                    wt.git(self.source(), "worktree", "add", "--detach", str(path), oid, env=preparation.checkout_env(record))
+                    env = preparation.checkout_env(record)
+                    if not config.sparse_exclude:
+                        wt.git(self.source(), "worktree", "add", "--detach", str(path), oid, env=env)
+                    else:
+                        # Excluded paths are never written (and never smudged); the index keeps them, so commits do too.
+                        wt.git(self.source(), "worktree", "add", "--no-checkout", "--detach", str(path), oid, env=env)
+                        wt.git(path, "sparse-checkout", "set", "--no-cone", "/*",
+                               *(f"!/{excluded}" for excluded in config.sparse_exclude))
+                        wt.git(path, "checkout", "--detach", oid, env=env)
             record["upstream"] = {"ref": ref, "oid": oid}
             selected = (preparation.steps_to_refresh(record, config, preparation.inputs(config, path))
                         if recycle and stable else config.setup)
