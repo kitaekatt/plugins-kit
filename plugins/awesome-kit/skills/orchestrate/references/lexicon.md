@@ -246,10 +246,14 @@ Words that feel like criteria and are not. Each has been reached for in practice
 One line per dispatch, terms only, no free prose:
 
 ```
-delegating <what> to <target> (<the matched row's shape terms>)
+delegating <what> to <target> (<the matched row's shape terms>); recipient: agent (<reason>)
 ```
 
-The parenthetical carries the terms from the tree node that ACTUALLY fired -- not
+The suffix after the semicolon is the answer to step 0 of the rendered tree:
+`recipient: agent (<reason>)` or `recipient: child <name> (<criterion>)`. Every
+announcement line carries it, the `route:` line included.
+
+The first parenthetical carries the terms from the tree node that ACTUALLY fired -- not
 the strongest available justification, not a complete characterisation. Only
 `[skill]` terms are permitted, which is what makes the lines aggregate: the
 transcript becomes the usage record for which routes get chosen and why.

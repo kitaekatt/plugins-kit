@@ -26,7 +26,7 @@
 # ===========================================================================
 # TWO HALVES.
 #
-# The DECISION half (resolution, lexicon, shape, routing, agent_types, effort,
+# The DECISION half (resolution, lexicon, recipient, shape, routing, agent_types, effort,
 # announce, review_overlap) is hand-written configuration. `routing` is the ordered policy;
 # each row's `models` is a model declaration: a list of model ids, or
 # {id, effort} entries, in preference order (bootstrap plugin-dev
@@ -215,6 +215,61 @@ lexicon:
   test: >-
     Would a wrong answer propagate (`load-bearing`), and is the seat a different model from
     the one deciding?
+
+# ---------------------------------------------------------------------------
+# Recipient: child session or agent (step 0, before the unit is shaped)
+#
+# The single source of the child-session rule. The renderer prints it as step 0
+# of the decision tree, unnumbered so Shape stays step 1; references/
+# parent-sessions.md only points here.
+# ---------------------------------------------------------------------------
+recipient:
+  title: "Recipient: child session or agent"
+  intro: >-
+    Decide this for every unit before shaping or routing it: a child session or an agent
+    receives it. State the answer, with its reason, in the announcement.
+  items:
+  - id: session-tools
+    text: >-
+      A session can start child sessions only when a start_session tool is listed, including as
+      a deferred tool whose schema is not yet loaded. Without session tools every unit goes to
+      an agent: answer `agent` for this step and continue at step 1. A child session is itself
+      a parent only when it has that tool.
+  - id: criteria
+    text: >-
+      Give a unit to a child session when you judge that a child would finish the whole job
+      sooner than an agent would. One criterion is enough. (1) Many independent deliverables:
+      would independent deliverables wait in line behind each other while the parent checks
+      agent results and talks with the user? A child handles its own deliverable's results and
+      conversations, so the deliverables move forward at the same time. (2) Unrelated context:
+      will managing the deliverable to completion -- corrections, review and CI rounds, user
+      feedback -- build up context the rest of the work does not need? A background agent's
+      context ends when it returns, so each later round comes back through the parent; a child
+      manages the deliverable to completion, so that context stays out of the parent's.
+  - id: conditions
+    text: >-
+      A unit given to a child must also meet all three conditions: it produces its own result,
+      even one the parent waits on; it is work that could be done in a worktree of its own,
+      whether or not the child uses one; it starts from a short, complete brief, with no need
+      for the parent's conversation history.
+  - id: scope
+    text: >-
+      One child may take several related deliverables. Everything else goes to an agent,
+      routed by the blocks below.
+  - id: leaves-the-tree
+    text: >-
+      A unit given to a child leaves the blocks below: the child routes its own work. Announce
+      it as `delegating <what> to child <name>; recipient: child <name> (<criterion>)`.
+  - id: briefing
+    text: >-
+      The child's brief tells it to run /orchestrate before it begins work, tells it that it is
+      a child session, and names its parent's session id, so it knows where to send its archive
+      request.
+  - id: archive
+    text: >-
+      An archive request arrives as a message from the child's session. Check the child's
+      result against its actual diff, branch or PR, as step 7 requires for any unit. Then ask
+      the user whether to archive the child, and archive it only after the user says yes.
 
 # ---------------------------------------------------------------------------
 # Shape the unit
@@ -463,24 +518,26 @@ effort:
 # ---------------------------------------------------------------------------
 announce:
   title: Announce every dispatch, in one line
-  form: delegating <what> to <target> (<the matched row's shape terms>)
+  form: "delegating <what> to <target> (<the matched row's shape terms>); recipient: agent (<reason>)"
   rule: >-
     Terms only, no free prose. Use the matched routing row's shape terms; an empty shape uses
     `default`. A choice from a multi-entry row, and every re-selection, is also announced
-    with the `route:` line the Routing block's rule gives.
+    with the `route:` line the Routing block's rule gives. Every announcement line,
+    including the `route:` line, ends with `; recipient: agent (<reason>)` or
+    `; recipient: child <name> (<criterion>)` -- the answer to step 0.
   examples:
   - id: ex-default
     requires_model: sonnet
-    text: delegating rename across 30 files to sonnet (default)
+    text: "delegating rename across 30 files to sonnet (default); recipient: agent (no child criterion met)"
   - id: ex-cross-check
     requires_model: sol
-    text: delegating plan cross-check to codex/sol (cross-check)
+    text: "delegating plan cross-check to codex/sol (cross-check); recipient: agent (needs the parent's conversation)"
   - id: ex-review
     requires_model: opus
-    text: delegating architecture review to opus (novel, load-bearing)
+    text: "delegating architecture review to opus (novel, load-bearing); recipient: agent (no session tools)"
   - id: ex-migration
     requires_model: luna
-    text: delegating per-file API migration to codex/luna (fan-out)
+    text: "delegating per-file API migration to codex/luna (fan-out); recipient: agent (no child criterion met)"
 
 # ===========================================================================
 # MACHINE HALF -- not derived from the principles. What this machine has and

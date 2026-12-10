@@ -1199,7 +1199,7 @@ class TestOrderedElimination:
         monkeypatch.setattr(og, "DEFAULTS_PATH", _shipped_path())
         config, provenance = og.resolve_config(layered.project_root)
         text = og.render(config, provenance)
-        expected = ["Shape the unit", "Routing", "Agent type", "Effort", "Announce"]
+        expected = ["Recipient: child session or agent", "Shape the unit", "Routing", "Agent type", "Effort", "Announce"]
         headings = [line.split(". ", 1)[1] for line in text.splitlines()
                     if re.match(r"^## \d+\. ", line)]
         assert [h.split(" ")[0] for h in headings] == [e.split(" ")[0] for e in expected]
@@ -1210,7 +1210,9 @@ class TestOrderedElimination:
         config, provenance = og.resolve_config(tmp_path / "no-project")
         text = og.render(config, provenance)
         numbers = [int(m.group(1)) for m in re.finditer(r"^## (\d+)\. ", text, re.M)]
-        assert numbers == list(range(1, len(numbers) + 1))
+        # Step 0 (recipient) precedes the numbered blocks without taking a number.
+        assert numbers[0] == 0
+        assert numbers[1:] == list(range(1, len(numbers)))
 
 
 class TestGlossing:
@@ -1706,7 +1708,8 @@ class TestAgentTypesAndAnnouncement:
         data = shipped()
         skills = {t["id"] for t in data["lexicon"] if t.get("kind") == "skill"}
         for example in data["announce"]["examples"]:
-            inside = re.search(r"\(([^)]*)\)$", example["text"]).group(1)
+            shaped = example["text"].split("; recipient:", 1)[0]
+            inside = re.search(r"\(([^)]*)\)$", shaped).group(1)
             terms = inside.split(";", 1)[0]
             assert {t.strip() for t in terms.split(",")} <= skills, example["id"]
 
@@ -1716,6 +1719,123 @@ class TestAgentTypesAndAnnouncement:
         assert not re.search(r"\b20\d\d-\d\d-\d\d\b", text)
         for word in ("recently", "currently", "new ", "just shipped"):
             assert word not in text.lower(), word
+
+
+class TestRecipientStep:
+    """Step 0 of the rendered tree forces the child-session-or-agent decision."""
+
+    def _shipped_text(self, layered, monkeypatch):
+        monkeypatch.setattr(og, "DEFAULTS_PATH", _shipped_path())
+        config, provenance = og.resolve_config(layered.project_root)
+        return og.render(config, provenance)
+
+    @staticmethod
+    def _flat(text):
+        return re.sub(r"\s+", " ", text)
+
+    def test_recipient_heading_precedes_shape_and_does_not_shift_numbering(
+        self, layered, monkeypatch
+    ):
+        text = self._shipped_text(layered, monkeypatch)
+        zero = text.index("## 0. Recipient: child session or agent")
+        assert zero < text.index("## 1. Shape the unit")
+        assert text.index("## 1. Shape the unit") < text.index("## 2. Routing")
+
+    def test_recipient_step_carries_the_whole_rule(self, layered, monkeypatch):
+        text = self._flat(self._shipped_text(layered, monkeypatch))
+        start = text.index("## 0. Recipient: child session or agent")
+        step = text[start : text.index("## 1. Shape the unit")]
+        for phrase in (
+            # session-tool detection
+            "start_session tool is listed",
+            "deferred tool",
+            "Without session tools every unit goes to an agent",
+            # the two criteria (one is enough)
+            "Many independent deliverables",
+            "Unrelated context",
+            "One criterion is enough",
+            # the three conditions (all required)
+            "produces its own result",
+            "could be done in a worktree of its own",
+            "short, complete brief",
+            "all three conditions",
+            # scope
+            "One child may take several related deliverables",
+            # briefing
+            "run /orchestrate before it begins work",
+            "names its parent's session id",
+            # archive
+            "the child's result against its actual diff, branch or PR",
+            "ask the user whether to archive",
+            "only after the user says yes",
+        ):
+            assert phrase in step, phrase
+
+    def test_recipient_block_honours_disabled_and_render_scope(self, layered):
+        base = cfg(
+            recipient={
+                "title": "Recipient: child session or agent",
+                "intro": "Decide who receives the unit.",
+                "items": [
+                    {"id": "kept", "text": "kept item text"},
+                    {"id": "off", "text": "disabled item text", "disabled": True},
+                    {"id": "scoped", "text": "scoped item text", "render_scope": "principles-only"},
+                ],
+            }
+        )
+        layered("shipped", base)
+        config, provenance = og.resolve_config(layered.project_root)
+        text = og.render(config, provenance)
+        assert "## 0. Recipient: child session or agent" in text
+        assert "kept item text" in text
+        assert "disabled item text" not in text
+        assert "scoped item text" not in text
+        assert "## 1. Shape the unit" in text
+
+    def test_no_recipient_block_renders_no_step_zero(self, layered):
+        layered("shipped", cfg())
+        config, provenance = og.resolve_config(layered.project_root)
+        text = og.render(config, provenance)
+        assert "## 0." not in text
+        assert "## 1. Shape the unit" in text
+
+    def test_recipient_is_a_decision_half_key(self):
+        assert "recipient" in og.DECISION_KEYS
+
+    def test_announcement_form_and_rule_require_the_recipient(self, layered, monkeypatch):
+        text = self._flat(self._shipped_text(layered, monkeypatch))
+        form = (
+            "delegating <what> to <target> (<the matched row's shape terms>); "
+            "recipient: agent (<reason>)"
+        )
+        assert form in text
+        assert "ends with `; recipient: agent (<reason>)`" in text
+        assert "`; recipient: child <name> (<criterion>)`" in text
+        assert "including the `route:` line" in text
+
+    def test_every_announcement_example_names_its_recipient(self):
+        examples = shipped()["announce"]["examples"]
+        assert examples
+        for example in examples:
+            assert re.search(r"; recipient: (agent|child \S+) \([^)]+\)$", example["text"]), example["id"]
+
+    def test_skill_defers_the_recipient_decision_to_step_zero(self):
+        skill = self._flat(
+            (og.DEFAULTS_PATH.parent.parent / "SKILL.md").read_text(encoding="utf-8")
+        )
+        assert "CHILD SESSIONS." not in skill
+        assert "Step 0 of the rendered tree" in skill
+        assert "join <unit-id>: recipient=<agent|child <name>>;" in skill
+
+    def test_parent_sessions_reference_points_at_the_single_source(self):
+        ref = self._flat(
+            (og.DEFAULTS_PATH.parent.parent / "references" / "parent-sessions.md").read_text(
+                encoding="utf-8"
+            )
+        )
+        assert "recipient" in ref and "defaults/orchestration.yaml" in ref
+        for restated in ("Many independent deliverables", "Unrelated context", "short, complete brief"):
+            assert restated not in ref, restated
 
 
 class TestLayeringOverridesTheTree:
