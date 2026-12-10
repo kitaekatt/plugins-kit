@@ -104,6 +104,9 @@ def _dir_on_path(directory: str) -> bool:
 # Message prefix of a Result whose manifest `check` command exited non-zero.
 CHECK_FAILED_MESSAGE = "check command failed"
 
+# Seconds a manifest `check` command may run before it counts as failed.
+_CHECK_TIMEOUT_SECONDS = 30
+
 # How much of a failing check's output reaches the failure message. The tail is
 # where the real reason sits (the last line of a stack trace or spawn error).
 _CHECK_OUTPUT_TAIL_CHARS = 300
@@ -129,23 +132,18 @@ def _run_check_cmd_detail(check_cmd: str) -> tuple[bool, str]:
         if sys.platform == "win32" or "MSYSTEM" in os.environ:
             bash = resolve_bash()
             if bash:
-                result = subprocess.run([bash, "-c", check_cmd], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+                result = subprocess.run([bash, "-c", check_cmd], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_CHECK_TIMEOUT_SECONDS)
             else:
-                result = subprocess.run(check_cmd, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+                result = subprocess.run(check_cmd, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_CHECK_TIMEOUT_SECONDS)
         else:
-            result = subprocess.run(check_cmd, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+            result = subprocess.run(check_cmd, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_CHECK_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
-        return False, "timed out after 30 s"
+        return False, f"timed out after {_CHECK_TIMEOUT_SECONDS} s"
     except OSError as exc:
         return False, _output_tail(str(exc), "")
     if result.returncode == 0:
         return True, ""
     return False, _output_tail(result.stderr, result.stdout)
-
-
-def _run_check_cmd(check_cmd: str) -> bool:
-    """Run a manifest `check` command; return True iff it exits 0."""
-    return _run_check_cmd_detail(check_cmd)[0]
 
 
 def check_tool(
