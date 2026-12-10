@@ -298,7 +298,7 @@ class TestProcessToolEntry:
             tools_installed, plugin_name="bootstrap",
         )
         assert failure is not None
-        assert failure["install_state"] == "installed_but_path_stale"
+        assert failure["install_state"] == "check_failed_after_install"
         line = next(a for a in action_entries if a.startswith("bootstrap: ghost") or "ghost" in a)
         assert "check command" in line
         assert "spawnSync ETIMEDOUT-distinct" in line

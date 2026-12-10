@@ -324,3 +324,54 @@ class TestTwoOutcomeEmission:
                           "guide the user through the steps",
                           "fix-all eligible"):
             assert forbidden not in blob
+
+
+# --------------------------------------------------------------------------- #
+# A tool whose own `check` still fails after a good install
+# --------------------------------------------------------------------------- #
+
+class TestCheckFailedAfterInstall:
+    """The entry's `check` command is the authority on "present". When it still
+    fails after a successful install, PATH advice ("which"/"where.exe", ask the
+    user where the binary lives) is wrong, and the user has nothing to supply."""
+
+    CHECK_OUTPUT = "spawnSync node ETIMEDOUT-distinct"
+
+    def _failure(self, tmp_path, monkeypatch, entry):
+        import bootstrap_lib.tool_check as tool_check
+        import bootstrap_lib.path_check as path_check
+        import bootstrap_lib.path_repair as path_repair
+        import bootstrap_lib.tool_paths as tool_paths
+        monkeypatch.setattr(path_check, "add_path_to_shell_config", lambda d: (True, "stub"))
+        monkeypatch.setattr(tool_paths, "record", lambda *a, **k: None)
+        monkeypatch.setattr(path_repair, "repair_path", lambda: None)
+        monkeypatch.setattr(tool_check, "run_install", lambda cmd: (True, "installed"))
+        failure = engine._process_tool_entry(
+            entry, "linux", "/data", "", [], [], [], plugin_name="bootstrap")
+        assert failure is not None
+        return failure
+
+    def test_check_entry_is_agent_actionable_with_no_path_advice(self, tmp_path, monkeypatch):
+        failure = self._failure(tmp_path, monkeypatch, {
+            "name": "headless-shell",
+            "check": f"echo '{self.CHECK_OUTPUT}' >&2; exit 1",
+            "install": {"linux": "pkg install headless-shell"},
+        })
+        assert engine._ask_reason(failure) is None
+        assert engine._is_auto_fixable(failure) is False  # a reinstall cannot help
+        _, ac = _emit([failure], tmp_path)
+        assert self.CHECK_OUTPUT in ac
+        assert "which headless-shell" not in ac
+        assert "where.exe" not in ac
+        assert "can't find the binary" not in ac
+
+    def test_entry_without_check_keeps_the_path_advice(self, tmp_path, monkeypatch):
+        failure = self._failure(tmp_path, monkeypatch, {
+            "name": "ghost", "installPath": str(tmp_path),
+            "install": {"linux": "pkg install ghost"},
+        })
+        assert failure["install_state"] == "installed_but_path_stale"
+        assert engine._ask_reason(failure) == "info"
+        _, ac = _emit([failure], tmp_path)
+        assert "which ghost" in ac
+        assert "where.exe ghost" in ac

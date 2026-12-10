@@ -1154,7 +1154,10 @@ installed / no upgrade available" (winget exit 43); the re-check, not the exit
 code, decides whether the tool is present. Only when the re-check still fails is
 a failure recorded (`install_failed` if the installer also errored,
 `installed_but_path_stale` if it reported success but the binary is still
-unfindable).
+unfindable, or `check_failed_after_install` if the entry has a `check` command
+and that check still fails: the failure message carries the check's output and
+the agent fixes what the check names, with no PATH advice and no question to the
+user).
 
 ## `self_setup.python_stub_check`
 
