@@ -1345,8 +1345,6 @@ class Lifecycle:
                 with _file_lock(self.state / "claim.lock", blocking=True):
                     from worktree_adoption import adopt_unrecorded
                     from worktree_retirement import retire_duplicates
-                    from worktree_history import compact_history
-                    result["history"] = compact_history(self)
                     result["unrecorded"] = adopt_unrecorded(self)
                     result["duplicates_retired"] = retire_duplicates(self, archived)
                     self.reconcile()

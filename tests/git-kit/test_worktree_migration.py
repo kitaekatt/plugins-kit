@@ -692,7 +692,9 @@ def test_records_format_conversion_compacts_archives_and_is_idempotent(migration
     archived = obj.state / "archive" / f"{removed['id']}.json"
     assert obj.get(removed["id"])["safety"]["reproducible"] == compact and longest_list(obj.get(removed["id"])) <= 20
     journal = json.loads(journal_path.read_text())
-    assert journal["candidates"][0]["safety"]["reproducible"] == compact
+    # A journal row keeps its phase only; the record holds the evidence.
+    assert "safety" not in journal["candidates"][0] and journal["candidates"][0]["phase"] == "removed"
+    assert journal["candidates"][0]["legacy"]["safety"]["reproducible"] == compact
     assert longest_list(journal) <= 20
     assert json.loads(marker.read_text()) == {"version": 2}
     converted = [obj.record_file(parked["id"]), archived, journal_path]

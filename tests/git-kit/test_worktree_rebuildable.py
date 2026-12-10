@@ -82,7 +82,7 @@ def test_migration_rebuildable_safety_and_resume(migration, unique: bool) -> Non
     before, after = result["candidates"][0], resumed["candidates"][0]
     assert after == before
     assert "safety" not in after
-    again = obj.read_records()[0]["safety"]
+    again = obj.get(record["id"])["safety"]
     assert {k: v for k, v in again.items() if k != "at"} == {k: v for k, v in record["safety"].items() if k != "at"}
     assert resumed["parked_recheck"]["rechecked"] == int(unique)
     if unique:

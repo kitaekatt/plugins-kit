@@ -773,9 +773,10 @@ bounded evidence; archived records do not appear. In `safety`, `discard` and `er
 `blockers` becomes `<key>_count`, and text over 500 characters is cut.
 `record_file` names the stored record file.
 
-Stored evidence is bounded. In a record's `safety`, in `discard.proposal.lost_work`,
-in migrated `legacy.safety`, and in each `migration.json` candidate's `safety`,
-a list longer than 20 items is stored as
+Stored evidence is bounded. A `migration.json` candidate keeps its phase and no
+`safety`; the record holds that evidence. In a record's `safety`, in
+`discard.proposal.lost_work`, and in migrated `legacy.safety`, a list longer
+than 20 items is stored as
 `{"count": <n>, "sample": <first 20 items>, "sha256": <digest>}`.
 Items are ordered by canonical JSON (`json.dumps(item, sort_keys=True,
 separators=(",", ":"))`); the digest is the SHA-256 of those canonical items,
@@ -787,7 +788,9 @@ A discard proposal is stored and returned in the same compact form; its
 `fingerprint` covers the full inventory, so a change to any file invalidates it.
 
 At its start, maintenance converts state written before format 2: under the
-maintenance lock it compacts the migration journal, then compacts each record
+maintenance lock it drops safety evidence from the migration journal, then compacts each record
 and archives each terminal record under its own short `claim.lock` hold, then
 writes `records-format.json`. A rerun changes nothing. A proposal made before
 the conversion no longer matches its stored compact form; propose again.
+`migration-history/` and `records-history/`, left by git-kit 0.75 and 0.76, have
+no reader and are safe to delete.

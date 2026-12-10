@@ -1,6 +1,7 @@
 """Stored record format: bounded evidence, and terminal records outside the live set.
 
-A saved record or migration journal never holds a long evidence list. A list
+A saved record never holds a long evidence list, and a migration journal row
+keeps its phase but no safety evidence (the record holds that). A list
 longer than ``SAMPLE_LIMIT`` is stored as ``{"count", "sample", "sha256"}``:
 its length, the first ``SAMPLE_LIMIT`` items in canonical order, and the digest
 of the canonical full list. The operation that computed the evidence keeps the
@@ -107,8 +108,8 @@ def compact_record(record: dict[str, Any]) -> dict[str, Any]:
 
 
 def compact_row(row: dict[str, Any]) -> dict[str, Any]:
-    """The stored form of a migration journal candidate."""
-    return _with_safety(row)
+    """The stored form of a migration journal candidate: no safety evidence, compact legacy evidence."""
+    return {key: value for key, value in _with_safety(row).items() if key != "safety"}
 
 
 def _identity(path: Path) -> tuple[int, int, int] | None:
