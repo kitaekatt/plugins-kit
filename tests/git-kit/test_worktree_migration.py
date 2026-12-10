@@ -702,3 +702,20 @@ def test_records_format_conversion_compacts_archives_and_is_idempotent(migration
     marker.unlink()
     obj.maintain()
     assert [path.read_bytes() for path in converted] == before and marker.exists()
+
+
+def test_conversion_keeps_0_75_summarized_blockers_and_rerenders_full_lists() -> None:
+    """Trigger: git-kit 0.75 cut long blocker text in place, so the stored list literal is incomplete."""
+    import worktree_records as records
+    from test_worktree_lifecycle import canonical_digest
+
+    prefix = "unique ignored data must be preserved: "
+    cut = f"{prefix}['output/ux-20/a', 'relay/a... (74144 characters; full text in record_file)"
+    summarized = {"id": "w-" + "1" * 32, "state": "removed",
+                  "safety": {"safe": False, "blockers": [cut], "reproducible_count": 4002, "unique_ignored_count": 400}}
+    assert records.compact_record(summarized) == summarized
+    paths = [f"scratch/file-{index:02}" for index in range(30)]
+    full = records.compact_record({**summarized, "safety": {"blockers": [f"{prefix}{paths}"]}})
+    assert canonical_digest(paths) in full["safety"]["blockers"][0] and paths[-1] not in full["safety"]["blockers"][0]
+    with pytest.raises((SyntaxError, ValueError)):
+        records.compact_record({**summarized, "safety": {"blockers": [f"{prefix}['unterminated"]}})

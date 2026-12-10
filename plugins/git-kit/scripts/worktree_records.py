@@ -16,6 +16,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -71,9 +72,14 @@ def unique_blocker(unique: list[str]) -> str:
             f"first {SAMPLE_LIMIT}: {compact['sample']}")
 
 
+# git-kit 0.75 cut long stored text in place (summarize_evidence): already bounded, list incomplete.
+_SUMMARIZED_TEXT = re.compile(r"\.\.\. \(\d+ characters; full text in record_file\)\Z")
+
+
 def _blocker(text: Any) -> Any:
-    """Re-render an old unique-ignored blocker that embeds the full list."""
-    if not isinstance(text, str) or not text.startswith(UNIQUE_PREFIX) or not text[len(UNIQUE_PREFIX):].startswith("["):
+    """Re-render an old unique-ignored blocker that embeds the full list; other unparseable text raises."""
+    if (not isinstance(text, str) or not text.startswith(UNIQUE_PREFIX) or not text[len(UNIQUE_PREFIX):].startswith("[")
+            or _SUMMARIZED_TEXT.search(text)):
         return text
     return unique_blocker(ast.literal_eval(text[len(UNIQUE_PREFIX):]))
 
