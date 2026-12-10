@@ -25,6 +25,7 @@ DEFAULT_INTERVAL_SECONDS = 15 * 60
 LABEL_PREFIX = "com.plugins-kit.git-kit.worktree-maintenance."
 DISPATCHER_MARKER = "# git-kit worktree maintenance dispatcher\n"
 # The service opens the current install at every tick. Its old release directory can be retired.
+# Each tick runs a full pass: closeouts alone never removed parked or retired trees.
 DISPATCHER = DISPATCHER_MARKER + '''\
 import hashlib
 import json
@@ -53,7 +54,7 @@ try:
     script = path / "scripts" / "worktrees.py"
     if not path.is_absolute() or not script.is_file():
         raise ValueError("current Git Kit runtime is missing; run bootstrap convergence")
-    os.execv(sys.executable, [sys.executable, str(script), "maintenance", "--closeouts-only", "--repo", repo])
+    os.execv(sys.executable, [sys.executable, str(script), "maintenance", "--repo", repo])
 except (OSError, subprocess.SubprocessError, KeyError, ValueError, TypeError) as exc:
     raise SystemExit(f"Git Kit scheduled maintenance could not start: {exc}")
 '''
@@ -127,6 +128,7 @@ def _manifest(obj: Lifecycle, label: str, seconds: int) -> dict[str, Any]:
         "WorkingDirectory": str(repo),
         "EnvironmentVariables": environment,
         "StandardErrorPath": str(obj.state.resolve() / "maintenance.log"),
+        "StandardOutPath": str(obj.state.resolve() / "maintenance.out.log"),
         "RunAtLoad": True,
         "StartCalendarInterval": calendar,
     }
@@ -213,11 +215,25 @@ def schedule(obj: Lifecycle, action: str, *, interval_seconds: int | None = None
             path.unlink(missing_ok=True)
             return _status(path, label, None, False, "removed")
         assert manifest is not None
-        if installed is None:
+        kept = installed.get("StartCalendarInterval") if installed is not None else None
+        if kept is not None and kept != manifest["StartCalendarInterval"]:
+            if interval_seconds is not None:
+                raise ValueError(f"An interval is already configured at {path}. Remove the schedule before changing it.")
+            manifest["StartCalendarInterval"] = kept
+        if installed != manifest:
+            # A manifest from an older release is replaced; launchd reads it only at load.
+            if loaded:
+                with maintenance_lock(obj) as held:
+                    if not held:
+                        raise ValueError("Maintenance is running. Retry schedule install after this pass finishes.")
+                    result = _launchctl("bootout", target)
+                    if result.returncode:
+                        raise _launchctl_error(result, "bootout")
+                loaded = _loaded(target)
+                if loaded:
+                    raise ValueError(f"LaunchAgent is still loaded: {target}")
             _write_manifest(path, manifest)
             installed = manifest
-        elif interval_seconds is not None and installed.get("StartCalendarInterval") != manifest["StartCalendarInterval"]:
-            raise ValueError(f"An interval is already configured at {path}. Remove the schedule before changing it.")
         if not loaded:
             result = _launchctl("bootstrap", domain, str(path))
             if result.returncode:

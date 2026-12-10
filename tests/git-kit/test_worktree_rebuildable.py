@@ -80,8 +80,10 @@ def test_migration_rebuildable_safety_and_resume(migration, unique: bool) -> Non
     assert path.exists() is unique
     resumed = obj.migrate(apply=True)
     before, after = result["candidates"][0], resumed["candidates"][0]
-    assert {k: v for k, v in after.items() if k != "safety"} == {k: v for k, v in before.items() if k != "safety"}
-    assert {k: v for k, v in after["safety"].items() if k != "at"} == {k: v for k, v in before["safety"].items() if k != "at"}
+    assert after == before
+    assert "safety" not in after
+    again = obj.read_records()[0]["safety"]
+    assert {k: v for k, v in again.items() if k != "at"} == {k: v for k, v in record["safety"].items() if k != "at"}
     assert resumed["parked_recheck"]["rechecked"] == int(unique)
     if unique:
         assert (path / "local.secret").read_text() == "preserve"

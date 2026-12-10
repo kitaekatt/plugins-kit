@@ -217,6 +217,7 @@ def test_parked_recheck_uses_current_rebuildable_settings(migration, operation: 
     assert result["parked_recheck"] == {"rechecked": 1, "removed": 1, "still_parked": 0, "by_reason": {}}
     journal = json.loads((obj.state / "migration.json").read_text())
     assert journal["candidates"][0]["phase"] == "removed"
+    assert "safety" not in journal["candidates"][0]
     again = obj.maintain() if operation == "maintenance" else obj.migrate(apply=True)
     assert again["parked_recheck"]["rechecked"] == 0
 

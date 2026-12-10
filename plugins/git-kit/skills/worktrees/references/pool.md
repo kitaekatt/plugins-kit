@@ -99,10 +99,13 @@ Set `git_kit.worktrees.pool.closeout_hours` to an integer from 1 to 720 to
 enable closeout for new claims. Existing claims keep their release procedure.
 Choose a period that covers normal work and review in this repository. On macOS
 run `schedule install` from the source checkout. Use `schedule status` to
-check the job and `schedule remove` to remove it. The job runs every 15 minutes
-and runs an overdue check when the Mac wakes. On other platforms, run
-`maintenance --closeouts-only --repo <source-checkout>` from an existing
-periodic job. The timer checks only closeout claims.
+check the job and `schedule remove` to remove it. The job runs a full
+`maintenance` pass every 15 minutes and when the Mac wakes: closeouts, parked
+rechecks and removal of finished trees. Its output goes to `maintenance.out.log`
+and `maintenance.log` in the state directory. Run `schedule install` again after
+an upgrade to replace an older job. On other platforms, run
+`maintenance --repo <source-checkout>` from an existing periodic job.
+`--closeouts-only` checks only closeout claims.
 
 1. Save the worktree ID, claim token and work ID from `take`. Git Kit supplies
    a work ID if you omit `--work-id`. For a separate review checkout, take
