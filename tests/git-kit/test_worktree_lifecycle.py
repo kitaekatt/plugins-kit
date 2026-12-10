@@ -83,6 +83,8 @@ def lifecycle(tmp_path, monkeypatch, git_repo):
     monkeypatch.setattr(lc.Lifecycle, "request_maintenance", lambda self: calls.append(self.repo) or {"outcome": "requested"})
     # The capacity belongs to this temporary filesystem, not the host's free disk.
     monkeypatch.setattr(lc.Lifecycle, "disk", lambda self: {"free_percent": 80, "floor_percent": self.settings.disk_floor_percent})
+    # The creation hook measures the real disk; tests that exercise the floor set their own.
+    write_json(home / ".claude/bootstrap.json", {"git_kit": {"worktrees": {"disk_floor_percent": 0}}})
     obj = lc.Lifecycle(git_repo.path)
     obj.requests = calls
     obj.real_request = real_request.__get__(obj)
@@ -395,6 +397,34 @@ def test_disk_floor_only_blocks_build(lifecycle, monkeypatch):
     assert blocked["disk"]["blocked"] and blocked["built"] == []
     obj.release(result["claim"])
     assert obj.maintain()["recycled"] == [result["id"]]
+
+
+def test_disk_floor_refuses_take_without_ready_tree(lifecycle, monkeypatch):
+    import time
+    import worktree_lifecycle as lc
+    obj = lifecycle
+    monkeypatch.setattr(lc.Lifecycle, "disk", lambda self: {"free_percent": 2.5, "floor_percent": 10})
+    started = time.monotonic()
+    # Below the floor nothing will be built, so take refuses at once instead of waiting.
+    # The message keeps READY_POOL_EMPTY, so the CLI still exits 4.
+    with pytest.raises(ValueError, match=r"DISK_BELOW_FLOOR: free 2.5% <= floor 10%.*READY_POOL_EMPTY"):
+        obj.take("lowdisk", "s", process=holder(), wait_seconds=30)
+    assert time.monotonic() - started < 10
+    assert obj.read_records() == []
+
+
+def test_disk_floor_refuses_build_that_raced_past_refill_check(lifecycle, monkeypatch):
+    import worktree_lifecycle as lc
+    obj = lifecycle
+    readings = iter([80])
+    # The refill check sees room; the disk fills before git worktree add starts.
+    monkeypatch.setattr(lc.Lifecycle, "disk", lambda self: {"free_percent": next(readings, 2.5), "floor_percent": 10})
+    result = obj.maintain()
+    assert result["built"] == []
+    assert any("DISK_BELOW_FLOOR: free 2.5% <= floor 10%" in f["reason"] for f in result["failures"]), result
+    listed = subprocess.run(["git", "-C", str(obj.repo), "worktree", "list", "--porcelain"],
+                            check=True, capture_output=True, text=True).stdout
+    assert listed.count("worktree ") == 1, listed
 
 
 def test_all_operations_request_maintenance(lifecycle):

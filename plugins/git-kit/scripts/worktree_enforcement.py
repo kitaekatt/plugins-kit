@@ -20,11 +20,21 @@ from bootstrap_guard import reexec_under_plugin_venv  # noqa: E402
 reexec_under_plugin_venv("git-kit")
 
 import worktrees as wt  # noqa: E402
+from worktree_disk import floor_refusal, free_percent, user_disk_floor  # noqa: E402
 
 if TYPE_CHECKING:
     from worktree_lifecycle import Lifecycle
 
 _BUILD_OWNERS: dict[Path, tuple[Lifecycle, dict[str, Any]]] = {}
+
+# A creation is ("worktree", repository) or ("clone", directory the clone lands in).
+Creation = tuple[str, Path]
+
+# git clone options whose value is the next token; the first other non-option is the source.
+_CLONE_VALUE_OPTIONS = {"-o", "--origin", "-b", "--branch", "-u", "--upload-pack", "-c", "--config", "-j", "--jobs",
+                        "--reference", "--reference-if-able", "--separate-git-dir", "--depth", "--template",
+                        "--filter", "--shallow-since", "--shallow-exclude", "--server-option", "--bundle-uri",
+                        "--ref-format"}
 
 # Bootstrap exports GIT_KIT_ROOT as the installed version's root, so the
 # command runs that version rather than an older copy in the plugin cache.
@@ -72,7 +82,7 @@ def _name(value: str) -> str:
     return Path(value).name.removesuffix(".exe")
 
 
-def _command(tokens: list[str], cwd: Path, environment: dict[str, str], stdin: str | None = None) -> tuple[list[Path], Path, str | None]:
+def _command(tokens: list[str], cwd: Path, environment: dict[str, str], stdin: str | None = None) -> tuple[list[Creation], Path, str | None]:
     """Unwrap common shell launchers without executing any command text."""
     tokens = tokens.copy()
     local = environment.copy()
@@ -190,6 +200,8 @@ def _command(tokens: list[str], cwd: Path, environment: dict[str, str], stdin: s
             index += 1
         else:
             break
+    if tokens[index:index + 1] == ["clone"]:
+        return [("clone", _clone_parent(tokens[index + 1:], target, local))], cwd, None
     if tokens[index:index + 2] != ["worktree", "add"]:
         return [], cwd, None
     if git_dir is not None:
@@ -198,7 +210,27 @@ def _command(tokens: list[str], cwd: Path, environment: dict[str, str], stdin: s
         if not first.startswith("worktree "):
             raise ValueError(f"Cannot resolve repository from Git directory: {git_dir}")
         target = Path(first.removeprefix("worktree "))
-    return [target], cwd, None
+    return [("worktree", target)], cwd, None
+
+
+def _clone_parent(arguments: list[str], cwd: Path, environment: dict[str, str]) -> Path:
+    """The directory that will hold a git clone's new checkout."""
+    positional: list[str] = []
+    index = 0
+    while index < len(arguments):
+        token = arguments[index]
+        if token == "--":
+            positional.extend(arguments[index + 1:])
+            break
+        if token in _CLONE_VALUE_OPTIONS:
+            index += 2
+            continue
+        if not token.startswith("-") or token == "-":
+            positional.append(token)
+        index += 1
+    if len(positional) >= 2:
+        return _path(positional[1], cwd, environment).parent
+    return cwd
 
 
 def _heredocs(command: str) -> tuple[str, dict[str, tuple[str, bool]]]:
@@ -273,7 +305,7 @@ def _heredocs(command: str) -> tuple[str, dict[str, tuple[str, bool]]]:
     return "".join(result), bodies
 
 
-def creation_repositories(command: str, cwd: Path, environment: dict[str, str] | None = None) -> list[Path]:
+def creation_repositories(command: str, cwd: Path, environment: dict[str, str] | None = None) -> list[Creation]:
     """Find raw creation targets through compound commands and nested shells."""
     command, heredocs = _heredocs(command)
     # Shell line continuations disappear before tokenization, except in single
@@ -303,7 +335,7 @@ def creation_repositories(command: str, cwd: Path, environment: dict[str, str] |
     lexer.whitespace_split = True
     lexer.whitespace = " \t\r"
     lexer.commenters = ""
-    repositories: list[Path] = []
+    repositories: list[Creation] = []
     tokens: list[str] = []
     stack: list[Path] = []
     local = dict(os.environ if environment is None else environment)
@@ -338,7 +370,7 @@ def decision(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("PreToolUse tool_input must be an object")
     cwd = Path(payload.get("cwd") or Path.cwd())
     if tool == "Agent" and arguments.get("isolation") == "worktree":
-        candidates = [cwd]
+        candidates: list[Creation] = [("worktree", cwd)]
     elif tool == "Bash" and isinstance(arguments.get("command"), str):
         try:
             candidates = creation_repositories(arguments["command"], cwd)
@@ -349,8 +381,14 @@ def decision(payload: dict[str, Any]) -> dict[str, Any]:
             raise
     else:
         return {}
-    for repo in candidates:
-        if enabled(repo):
+    floor = user_disk_floor() if candidates else 0.0
+    for _, path in candidates:
+        refusal = floor_refusal(free_percent(path), floor)
+        if refusal:
+            return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                           "permissionDecisionReason": refusal}}
+    for kind, repo in candidates:
+        if kind == "worktree" and enabled(repo):
             message = ("This repository enables git-kit's worktree lifecycle in tracked .claude/bootstrap.json. "
                        f"Instead of raw creation, run {TAKE_COMMAND}. "
                        "The --agent value is a claim ID that must be unique among live claims. "

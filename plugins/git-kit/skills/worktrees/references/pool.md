@@ -168,6 +168,11 @@ The hook returns a PreToolUse `permissionDecision: "deny"` with the full take
 command through `GIT_KIT_ROOT`, the rule that the agent ID is unique, and the
 configure command for settings approval.
 
+In every repository, enabled or not, the hook also refuses an Agent worktree,
+a raw `worktree add`, and a Bash `git clone` when the disk that would hold the
+new checkout is at or below the user disk floor. The refusal starts with
+`DISK_BELOW_FLOOR` and gives the free space and the floor.
+
 An internal build creates a staging checkout through the lifecycle worker.
 The worker proves maintenance-lock ownership and its recorded process identity.
 An environment variable cannot grant build authority.
@@ -306,8 +311,11 @@ This setting does not add setup commands or guarantee that setup rebuilds these 
 
 User `~/.claude/bootstrap.json` and `bootstrap.local.json` can set
 `git_kit.worktrees.disk_floor_percent`. The default is 10 percent.
-Project layers cannot change it. At or below the floor, only new builds block.
-Takes, release, reconciliation, reuse, and removal remain available.
+Project layers cannot change it. At or below the floor, no new tree is built:
+refill stops, each build checks the floor again right before it creates the tree,
+and a take with no ready tree fails at once with `DISK_BELOW_FLOOR` (the message
+keeps `READY_POOL_EMPTY`, so the exit code stays 4) instead of waiting for a build.
+A take of a ready tree, release, reconciliation, reuse, and removal remain available.
 Setup can still fail for lack of space.
 
 ## Copy-on-write setup
