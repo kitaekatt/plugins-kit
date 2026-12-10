@@ -46,5 +46,9 @@ def floor_refusal(free: float, floor: float) -> str | None:
     """The refusal for a new worktree or clone, or None when the disk has room."""
     if free > floor:
         return None
+    script = Path(__file__).with_name("worktrees.py")
     return (f"DISK_BELOW_FLOOR: free {free:.1f}% <= floor {floor:g}%; no new worktree or clone is created "
-            "until disk space is freed (user git_kit.worktrees.disk_floor_percent)")
+            "until disk space is freed (user git_kit.worktrees.disk_floor_percent). To free space from a Claude "
+            f"session, run {script} reap-aged --min-hours 72 --repo <source clone> (a dry run; add --apply to "
+            "retire unused worktrees older than 72 h), and report which worktrees were old so the gap that "
+            "left them can be found")

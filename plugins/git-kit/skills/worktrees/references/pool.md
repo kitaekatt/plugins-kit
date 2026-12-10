@@ -93,6 +93,18 @@ local changes and private data that you need before the limit. Recovery
 refs preserve committed Git objects. The timer also applies the limit to
 legacy and unclaimed checkouts.
 
+### Reap aged checkouts below the disk floor
+
+`reap-aged [--min-hours 72] [--apply] --repo <source-checkout>` runs only
+while free space is at or below the user disk floor; above it, it fails with
+`REAP_ABOVE_FLOOR`. A session runs it by hand; the schedule never runs it, and
+it does not change `max_checkout_hours`. Without `--apply` it lists each linked
+checkout older than `--min-hours` with its age, size and blockers. With
+`--apply` it retires each one the same way as the hard age limit (recovery ref
+and `age-retirements` receipt), but it skips a checkout that a live process
+uses or that has a claim whose holder is not proven dead. Report the listed
+checkouts, so the gap that left them can be found.
+
 ### Claim-based closeout
 
 Set `git_kit.worktrees.pool.closeout_hours` to an integer from 1 to 720 to
@@ -321,6 +333,8 @@ and a take with no ready tree fails at once with `DISK_BELOW_FLOOR` (the message
 keeps `READY_POOL_EMPTY`, so the exit code stays 4) instead of waiting for a build.
 A take of a ready tree, release, reconciliation, reuse, and removal remain available.
 Setup can still fail for lack of space.
+The refusal names the `reap-aged` command, which frees space by retiring old
+unused checkouts (see "Reap aged checkouts below the disk floor").
 
 ## Copy-on-write setup
 

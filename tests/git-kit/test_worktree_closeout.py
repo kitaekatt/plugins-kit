@@ -360,3 +360,48 @@ def test_identify_still_refuses_an_unfinished_migration(lifecycle):
     (obj.state / "migration.json").write_text('{"phase": "moving"}', encoding="utf-8")
     with pytest.raises(ValueError, match="Legacy migration is incomplete"):
         identify(obj, obj.repo)
+
+
+def test_reap_aged_refuses_while_disk_is_above_floor(closeouts, tmp_path, monkeypatch, capsys):
+    import worktree_cli
+    import worktree_lifecycle as lc
+    old = tmp_path / "old"
+    git(closeouts.repo, "worktree", "add", "--detach", str(old), "HEAD")
+    monkeypatch.setattr(worktree_age, "checkout_created_at", lambda _: time.time() - 100 * 3600)
+    monkeypatch.setattr(lc.Lifecycle, "disk", lambda self: {"free_percent": 40.0, "floor_percent": 10})
+    assert worktree_cli.main(["--repo", str(closeouts.repo), "reap-aged", "--apply"]) == 2
+    assert "REAP_ABOVE_FLOOR: free 40.0% > floor 10%" in capsys.readouterr().err
+    assert old.is_dir()
+
+
+def test_reap_aged_lists_then_retires_only_unheld_trees_past_min_age(closeouts, tmp_path, monkeypatch):
+    import worktree_lifecycle as lc
+    obj = closeouts
+    monkeypatch.setattr(lc.Lifecycle, "disk", lambda self: {"free_percent": 5.0, "floor_percent": 10})
+    old, young, busy = tmp_path / "old", tmp_path / "young", tmp_path / "busy"
+    for path in (old, young, busy):
+        git(obj.repo, "worktree", "add", "--detach", str(path), "HEAD")
+    old_head = local_commit(old, "work left behind")
+    claimed = obj.take("live-holder", "session", process=holder())
+    held = Path(claimed["path"])
+    aged = {Path(git(path, "rev-parse", "--absolute-git-dir")) for path in (old, busy, held)}
+    real_birth, birth = worktree_age.checkout_created_at, time.time() - 73 * 3600
+    monkeypatch.setattr(worktree_age, "checkout_created_at",
+                        lambda admin: birth if admin in aged else real_birth(admin))
+    monkeypatch.setattr(safety, "path_processes",
+                        lambda path, **_: ["pid 1 cwd"] if Path(path) == busy else [])
+
+    listed = {Path(row["path"]): row for row in worktree_age.reap_aged(obj, 72, apply=False)["worktrees"]}
+    assert set(listed) == {old, busy, held}
+    assert listed[old]["blockers"] == [] and listed[old]["size_bytes"] > 0 and listed[old]["age_hours"] >= 72
+    assert listed[busy]["blockers"] == ["pid 1 cwd"]
+    assert any("holder is live" in blocker for blocker in listed[held]["blockers"])
+    assert all(path.is_dir() for path in (old, young, busy, held))
+
+    applied = {Path(row["path"]): row for row in worktree_age.reap_aged(obj, 72, apply=True)["worktrees"]}
+    assert applied[old]["state"] == "removed" and not old.exists()
+    assert git(obj.repo, "rev-parse", applied[old]["recovery"]) == old_head
+    assert list((obj.state / "age-retirements").glob("*.json"))
+    assert applied[busy]["state"] == applied[held]["state"] == "skipped"
+    assert young.is_dir() and busy.is_dir() and held.is_dir()
+    assert obj.get(claimed["id"])["state"] not in {"removed"}
