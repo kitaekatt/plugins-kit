@@ -140,7 +140,11 @@ def _members(obj: Lifecycle, *, work_id: str | None, task: str | None,
     else:
         selected = [r for r in records if r.get("closeout", {}).get("work_id") == work_id]
     if not selected and task is None:
-        raise ValueError(f"No closeout worktrees registered for {checkout or work_id}")
+        # Finished members leave the live records for the archive.
+        finished = ([obj.lookup(checkout)] if checkout is not None else
+                    [r for r in obj.read_archive() if r.get("closeout", {}).get("work_id") == work_id])
+        if not any(finished):
+            raise ValueError(f"No closeout worktrees registered for {checkout or work_id}")
     selected = [r for r in selected if r["state"] not in TERMINAL]
     if any(not r.get("closeout") for r in selected):
         raise ValueError("Matching task has legacy worktrees; account for those before closeout")
@@ -337,6 +341,11 @@ def run_due(obj: Lifecycle, config: Pool, *, only: set[str] | None = None,
             intent = read_object(journal)
             if intent.get("complete"):
                 continue
+            for item in intent["members"]:
+                if item["id"] not in records:  # A finished member is in the archive.
+                    found = obj.lookup(item["id"])
+                    if found and found.get("closeout"):
+                        records[item["id"]] = found
             selected = [records[item["id"]] for item in intent["members"]
                         if item["id"] in records and records[item["id"]]["closeout"]["generation"] == item["generation"]]
             if len(selected) != len(intent["members"]):
@@ -387,8 +396,8 @@ def reconcile_delivery(obj: Lifecycle, work_id: str) -> dict[str, Any]:
         raise ValueError(f"No delivery intent recorded for {work_id}")
     selected = {member["id"] for member in intent["members"]}
     results = run_due(obj, config, only=selected, delivery=work_id)
-    records = {r["id"]: r for r in obj.read_records()}
-    pending = [item["id"] for item in intent["members"] if item["id"] not in records
+    records = {item["id"]: obj.lookup(item["id"]) for item in intent["members"]}
+    pending = [item["id"] for item in intent["members"] if records[item["id"]] is None
                or records[item["id"]].get("closeout", {}).get("generation") != item["generation"]
                or records[item["id"]]["state"] not in TERMINAL]
     return {"outcome": "pending" if pending else "complete", "work_id": work_id,

@@ -88,10 +88,11 @@ def test_migration_resumes_idempotently(migration, monkeypatch) -> None:
     assert "Claude" in result["process_check"]["description"]
     assert obj.repo.is_dir() and (obj.repo / ".git").is_dir()
     assert git(obj.repo, "for-each-ref", "--format=%(refname)", "refs/heads") == branches
-    records = obj.read_records()
+    assert obj.read_records() == []
+    records = obj.read_archive()
     assert len(records) == 1 and records[0]["state"] == "removed"
     assert obj.migrate(apply=True)["candidates"] == result["candidates"]
-    assert obj.read_records() == records
+    assert obj.read_archive() == records
 
 
 @pytest.mark.parametrize("kind", ["dirty", "unpublished", "ignored", "locked", "orphan", "process", "symlink", "malformed-git", "missing-git-admin", "invalid-git-admin"])
@@ -173,7 +174,7 @@ def test_migration_discovers_clones_and_legacy_records(migration, tmp_path) -> N
     assert (obj.state / "migration-legacy").is_dir()
     assert not (pool / ".taken.jsonl").exists()
     assert not (pool / "pool.json").exists()
-    assert any(r.get("migration", {}).get("legacy", {}).get("id") == "old-build" for r in obj.read_records())
+    assert any(r.get("migration", {}).get("legacy", {}).get("id") == "old-build" for r in [*obj.read_records(), *obj.read_archive()])
 
 
 @pytest.mark.parametrize("changed_remote", [False, True])
@@ -650,3 +651,52 @@ def test_migration_refuses_symlink_metadata_ancestors(migration, tmp_path, relat
     with pytest.raises(ValueError, match="symlink"):
         obj.migrate(apply=True)
     assert payload.read_text() == '{"id":"unrelated"}'
+
+
+def test_records_format_conversion_compacts_archives_and_is_idempotent(migration) -> None:
+    """Trigger: records and the journal written before compaction held every ignored path (GBs in total)."""
+    from test_worktree_lifecycle import canonical_digest, holder, longest_list
+
+    obj = migration
+    obj.maintain()
+    spare = obj.read_records()[0]
+    paths = [f"output/file-{index:03}" for index in range(50)]
+    legacy_safety = {"safe": False, "at": 1.0, "blockers": [f"unique ignored data must be preserved: {paths}"],
+                     "reproducible": paths, "unique_ignored": paths, "excluded_callers": []}
+    files = [{"path": name, "sha256": "0" * 64, "mode": 420} for name in paths]
+    parked = {**spare, "id": "w-" + "a" * 32, "state": "parked", "path": str(obj.namespace / "kept"),
+              "holder": {"agent": "kept", "session": "s", "claim": "c-kept", **holder()}, "safety": legacy_safety,
+              "discard": {"proposal": {"lost_work": {"untracked": paths, "files": files}, "fingerprint": "f"},
+                          "user_direction": None, "outcome": "proposed"}}
+    removed = {**spare, "id": "w-" + "b" * 32, "state": "removed", "path": str(obj.namespace / "gone"),
+               "safety": legacy_safety}
+    for value in (parked, removed):
+        write_json(obj.record_file(value["id"]), value)  # The old format, written without compaction.
+    journal_path = obj.state / "migration.json"
+    write_json(journal_path, {"version": 1, "remote": obj.url, "phase": "complete", "sources": [], "metadata": [],
+                              "candidates": [{"id": "w-" + "c" * 32, "path": str(obj.namespace / "old"),
+                                              "source_clone": str(obj.repo), "common_dir": "unused", "origins": [],
+                                              "legacy": {"safety": legacy_safety}, "phase": "removed",
+                                              "safety": legacy_safety}]})
+    marker = obj.state / "records-format.json"
+    marker.unlink(missing_ok=True)
+    obj.maintain()
+    compact = {"count": 50, "sample": paths[:20], "sha256": canonical_digest(paths)}
+    stored = obj.get(parked["id"])
+    assert stored["safety"]["reproducible"] == compact and stored["safety"]["unique_ignored"] == compact
+    assert stored["discard"]["proposal"]["lost_work"]["untracked"] == compact
+    assert stored["discard"]["proposal"]["lost_work"]["files"]["count"] == 50
+    assert canonical_digest(paths) in stored["safety"]["blockers"][0] and paths[-1] not in stored["safety"]["blockers"][0]
+    assert longest_list(stored) <= 20
+    assert not obj.record_file(removed["id"]).exists()
+    archived = obj.state / "archive" / f"{removed['id']}.json"
+    assert obj.get(removed["id"])["safety"]["reproducible"] == compact and longest_list(obj.get(removed["id"])) <= 20
+    journal = json.loads(journal_path.read_text())
+    assert journal["candidates"][0]["safety"]["reproducible"] == compact
+    assert longest_list(journal) <= 20
+    assert json.loads(marker.read_text()) == {"version": 2}
+    converted = [obj.record_file(parked["id"]), archived, journal_path]
+    before = [path.read_bytes() for path in converted]
+    marker.unlink()
+    obj.maintain()
+    assert [path.read_bytes() for path in converted] == before and marker.exists()

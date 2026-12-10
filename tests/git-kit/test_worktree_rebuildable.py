@@ -72,7 +72,7 @@ def test_migration_rebuildable_safety_and_resume(migration, unique: bool) -> Non
         (path / "local.secret").write_text("preserve", encoding="utf-8")
     obj.migrate()
     result = obj.migrate(apply=True)
-    record = obj.read_records()[0]
+    record, = [*obj.read_records(), *obj.read_archive()]  # A removed record is archived.
     assert record["state"] == ("parked" if unique else "removed")
     assert record["safety"]["safe"] is not unique
     assert set(record["safety"]["reproducible"]) == set(OUTPUTS)

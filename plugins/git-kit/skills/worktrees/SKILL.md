@@ -81,7 +81,8 @@ technique_skill:
         - n: 4
           action: |
             Run status --json to inspect current Git observations, holders, errors, and maintenance.
-            Records retain removed outcomes and parked work.
+            Status lists live records only; removed and retired-duplicate records move to archive/<worktree-id>.json
+            in the lifecycle state directory (references/pool.md#shared-state-and-record-schema); read that file by ID.
             Before task closure, inspect check-task-close --task <task-id> --json.
             For task-kit integration, read references/pool.md#task-close-hook.
             If the user requests discard, read references/pool.md#user-directed-discard before proposing or applying it.

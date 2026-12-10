@@ -115,3 +115,27 @@ def test_discard_records_outcome_after_remove_crash(lifecycle) -> None:
     assert removed["state"] == "removed"
     assert removed["discard"]["outcome"] == "removed"
     assert removed["discard"]["user_direction"] == direction
+
+
+def test_large_discard_proposal_round_trips_and_binds_every_file(lifecycle) -> None:
+    """Trigger: a stored proposal keeps a sample of a long list; the fingerprint still covers every file."""
+    import json
+
+    obj = lifecycle
+    record = park(obj)
+    path = Path(record["path"])
+    for index in range(30):
+        (path / f"loose-{index:02}.txt").write_text("loss", encoding="utf-8")
+    proposal = obj.discard(record["id"])["proposal"]
+    untracked = proposal["lost_work"]["untracked"]
+    assert untracked["count"] == 31 and "loose-29.txt" not in untracked["sample"]
+    assert obj.get(record["id"])["discard"]["proposal"] == proposal
+    # A file outside the stored sample still changes the inventory.
+    (path / "loose-29.txt").write_text("LOSS", encoding="utf-8")
+    with pytest.raises(ValueError, match="changed"):
+        obj.discard(record["id"], approved=approve(proposal))
+    assert (path / "loose-29.txt").read_text() == "LOSS"
+    proposal = obj.discard(record["id"])["proposal"]
+    # The approval arrives as a JSON file.
+    result = obj.discard(record["id"], approved=json.loads(json.dumps(approve(proposal))))
+    assert result["state"] == "removed" and not path.exists()

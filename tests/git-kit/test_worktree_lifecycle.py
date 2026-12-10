@@ -612,8 +612,23 @@ def test_cheap_git_blocker_skips_the_output_and_process_scans(lifecycle, monkeyp
     assert evidence["reproducible"] == [] and evidence["unique_ignored"] == []
 
 
+def canonical_digest(values: list) -> str:
+    """The documented digest: sha256 of the sorted canonical JSON items joined by newlines."""
+    import hashlib
+    items = sorted(json.dumps(value, sort_keys=True, separators=(",", ":")) for value in values)
+    return hashlib.sha256("\n".join(items).encode()).hexdigest()
+
+
+def longest_list(value) -> int:
+    if isinstance(value, dict):
+        return max([0, *(longest_list(item) for item in value.values())])
+    if isinstance(value, list):
+        return max([len(value), *(longest_list(item) for item in value)])
+    return 0
+
+
 def test_status_summarizes_large_safety_and_discard_evidence(lifecycle):
-    """Trigger: thousands of ignored files. Status stays small; record files keep full evidence."""
+    """Trigger: thousands of ignored files. Records store a bounded sample with a digest; status stays small."""
     obj = lifecycle
     obj.maintain()
     record = obj.read_records()[0]
@@ -628,13 +643,23 @@ def test_status_summarizes_large_safety_and_discard_evidence(lifecycle):
         (path / f"scratch/unique-ignored-file-{index:05}.txt").write_text("only copy")
     record["state"] = "parked"
     obj.save(record)
-    obj.safety(record)
-    obj.discard(record["id"])
-    stored = obj.get(record["id"])
+    evidence = obj.safety(record)
+    # The operation that computed the evidence keeps every path in memory.
     # Setup steps also leave output/cwd and deps-output/value.
-    assert len(stored["safety"]["reproducible"]) == 4002 and len(stored["safety"]["unique_ignored"]) == 400
-    assert len(stored["discard"]["proposal"]["lost_work"]["files"]) == 400
-    assert Path(obj.state / "records" / f"{record['id']}.json").stat().st_size > 200_000
+    full = {key: list(evidence[key]) for key in ("reproducible", "unique_ignored")}
+    assert len(full["reproducible"]) == 4002 and len(full["unique_ignored"]) == 400
+    proposal = obj.discard(record["id"])["proposal"]
+    stored = obj.get(record["id"])
+    for key, values in full.items():
+        assert stored["safety"][key] == {"count": len(values), "sample": sorted(values)[:20],
+                                         "sha256": canonical_digest(values)}
+    assert stored["discard"]["proposal"] == proposal
+    assert proposal["lost_work"]["files"]["count"] == 400 and len(proposal["lost_work"]["files"]["sample"]) == 20
+    assert proposal["lost_work"]["reproducible"]["sha256"] == canonical_digest(full["reproducible"])
+    assert longest_list(stored) <= 20
+    unique_blockers = [b for b in stored["safety"]["blockers"] if b.startswith("unique ignored data must be preserved: ")]
+    assert len(unique_blockers) == 1 and "400" in unique_blockers[0] and canonical_digest(full["unique_ignored"]) in unique_blockers[0]
+    assert Path(obj.state / "records" / f"{record['id']}.json").stat().st_size < 30_000
 
     status = obj.status()
     assert len(json.dumps(status, indent=2)) < 20_000
@@ -650,6 +675,68 @@ def test_status_summarizes_large_safety_and_discard_evidence(lifecycle):
     assert row["discard"]["outcome"] == "proposed" and row["discard"]["proposal"]["fingerprint"]
     assert lost["files_count"] == 400 and lost["ignored_count"] == 400 and lost["reproducible_count"] == 4002
     assert len(json.dumps(obj.parked(), indent=2)) < 20_000
+
+
+def test_get_reads_only_its_own_record(lifecycle):
+    """Trigger: get parsed every record, so one lookup cost the whole store."""
+    obj = lifecycle
+    obj.maintain()
+    record = obj.read_records()[0]
+    (obj.state / "records" / f"w-{'f' * 32}.json").write_text("{ unreadable", encoding="utf-8")
+    assert obj.get(record["id"]) == record
+    for unknown in (f"w-{'0' * 32}", "../namespace"):
+        with pytest.raises(ValueError, match="Unknown"):
+            obj.get(unknown)
+
+
+def test_terminal_records_leave_the_live_set_and_stay_found(lifecycle):
+    """Trigger: hundreds of removed records slowed every live read. Removal archives
+    the record; get, maintenance's report and a repeated release still find it."""
+    obj = lifecycle
+    config = obj.settings.raw
+    config["pool"]["size"] = 2
+    deliver(obj, config)
+    obj.maintain()
+    taken = obj.take("archived", "s", process=holder())
+    assert obj.release(taken["claim"])["state"] == "released"
+    config["pool"]["size"] = 1
+    deliver(obj, config)
+    assert taken["id"] in obj.maintain()["removed"]
+    assert not obj.record_file(taken["id"]).exists()
+    assert (obj.state / "archive" / f"{taken['id']}.json").is_file()
+    assert taken["id"] not in {r["id"] for r in obj.read_records()}
+    assert taken["id"] not in {r["id"] for r in obj.status()["records"]}
+    assert obj.get(taken["id"])["state"] == "removed"
+    again = obj.release(taken["claim"])
+    assert (again["id"], again["state"]) == (taken["id"], "removed")
+
+
+def test_maintenance_reads_live_records_once_per_phase(lifecycle, monkeypatch):
+    """Trigger: maintenance re-read every record for each eligible record while holding claim.lock."""
+    import copy
+    import worktree_lifecycle as lc
+    obj = lifecycle
+    obj.maintain()
+    spare = obj.read_records()[0]
+    calls = []
+    real = lc.Lifecycle.read_records
+    monkeypatch.setattr(lc.Lifecycle, "read_records", lambda self: calls.append(1) or real(self))
+    monkeypatch.setattr(lc.Lifecycle, "safety", lambda self, record, **kwargs:
+                        {"safe": False, "at": 0, "blockers": ["test: kept unsafe"]})
+
+    def maintain_with(count: int) -> int:
+        for index in range(count):
+            path = obj.namespace / f"failed-{index}"
+            if not path.exists():
+                git(obj.repo, "worktree", "add", "--detach", str(path), "origin/main")
+            obj.save({**copy.deepcopy(spare), "id": f"w-{index:032x}", "path": str(path),
+                      "state": "failed", "worker": None})
+        calls.clear()
+        obj.maintain()
+        assert all(obj.get(f"w-{index:032x}")["state"] == "failed" for index in range(count))
+        return len(calls)
+
+    assert maintain_with(1) == maintain_with(4)
 
 
 def test_new_settings_survive_real_bootstrap_script_phase(lifecycle, tmp_path, monkeypatch):

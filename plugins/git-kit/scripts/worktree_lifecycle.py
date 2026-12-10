@@ -28,6 +28,7 @@ import worktree_discard as discard_work
 import worktree_cow as cow
 import worktree_preparation as preparation
 import worktree_closeout as closeout
+import worktree_records as records
 
 ERRORS = (OSError, ValueError, subprocess.SubprocessError)
 # A full checkout of a large repository (Afterplay: 35k files, 6 GB) takes minutes under load.
@@ -42,13 +43,15 @@ class SparePreparationFailed(ValueError):
 
 
 def summarize_evidence(value: Any) -> Any:
-    """Bound stored evidence for output: a list becomes <key>_count, except
-    blockers, and long text is cut. The record file keeps the full evidence."""
+    """Bound stored evidence for output: a list, or a stored compact list,
+    becomes <key>_count, except blockers, and long text is cut."""
     if isinstance(value, dict):
         summary = {}
         for key, item in value.items():
             if isinstance(item, list) and key != "blockers":
                 summary[f"{key}_count"] = len(item)
+            elif records.is_compact(item):
+                summary[f"{key}_count"] = item["count"]
             else:
                 summary[key] = summarize_evidence(item)
         return summary
@@ -343,26 +346,61 @@ class Lifecycle:
         return source
 
     def read_records(self) -> list[dict[str, Any]]:
-        return [read_object(p) for p in sorted((self.state / "records").glob("*.json"))]
+        """The live records. Terminal records are in the archive (read_archive).
+
+        A record archived after the listing is skipped: it is no longer live.
+        """
+        return [r for p in sorted((self.state / "records").glob("*.json")) if (r := stored_record(p)) is not None]
+
+    def read_archive(self) -> list[dict[str, Any]]:
+        """Removed and retired-duplicate records. No take, status or pool-filling path reads these."""
+        return [r for p in sorted((self.state / "archive").glob("*.json")) if (r := stored_record(p)) is not None]
 
     def record_file(self, identifier: str) -> Path:
         return self.state / "records" / f"{identifier}.json"
 
+    def archive_file(self, identifier: str) -> Path:
+        return self.state / "archive" / f"{identifier}.json"
+
     def output_row(self, record: dict[str, Any]) -> dict[str, Any]:
         """One record as status-like commands print it, with evidence bounded."""
+        stored = self.archive_file if records.archived(record) else self.record_file
         return {**record, **{key: summarize_evidence(record[key]) for key in SUMMARIZED if key in record},
-                "record_file": str(self.record_file(record["id"]))}
+                "record_file": str(stored(record["id"]))}
 
     def save(self, record: dict[str, Any]) -> None:
-        if not isinstance(record.get("id"), str) or not record["id"].startswith("w-") or not all(c in "w-0123456789abcdef" for c in record["id"]):
+        """Write the compact form; an archived record (records.archived) moves to archive/, any other to records/.
+
+        The record is written where it is and then renamed, so exactly one file holds it at all times.
+        """
+        if not valid_id(record.get("id")):
             raise ValueError("Invalid stable worktree ID")
-        atomic_json(self.record_file(record["id"]), record)
+        live, archived = self.record_file(record["id"]), self.archive_file(record["id"])
+        if live.exists() and archived.exists():
+            raise ValueError(f"Duplicate stored worktree ID: {record['id']}")
+        current = archived if archived.exists() else live
+        target = archived if records.archived(record) else live
+        atomic_json(current, records.compact_record(record))
+        if current != target:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(current, target)
+
+    def lookup(self, identifier: str) -> dict[str, Any] | None:
+        """One record by ID, live or archived, reading only its own file; None when unknown."""
+        if not valid_id(identifier):
+            return None
+        # Archiving renames records/ to archive/, so a record that leaves the first is in the second.
+        for path in (self.record_file(identifier), self.archive_file(identifier)):
+            record = stored_record(path)
+            if record is not None:
+                if record.get("id") != identifier:
+                    raise ValueError(f"Record file {path} holds ID {record.get('id')}")
+                return record
+        return None
 
     def get(self, identifier: str) -> dict[str, Any]:
-        # One file per ID: reading every record made each lookup cost the whole history.
-        path = self.record_file(identifier)
-        record = read_object(path) if path.is_file() else {}
-        if record.get("id") != identifier:
+        record = self.lookup(identifier)
+        if record is None:
             raise ValueError(f"Unknown worktree ID: {identifier}")
         return record
 
@@ -397,7 +435,7 @@ class Lifecycle:
             record["safety"] = {"safe": False, "at": time.time(), "blockers": [str(exc)]}
             # Release clears its holder only in memory during inspection. Retain
             # durable ownership when recording a failed freshness observation.
-            stored = read_object(self.record_file(record["id"]))
+            stored = self.lookup(record["id"])
             if stored:
                 stored["safety"] = record["safety"]
                 self.save(stored)
@@ -564,8 +602,11 @@ class Lifecycle:
         record["path"] = str(destination)
         self.transition(record, name, "relocated")
 
-    def unheld_path(self, record: dict[str, Any]) -> Path:
-        """Require an unambiguous managed target with no owner or process use."""
+    def unheld_path(self, record: dict[str, Any], rows: list[dict[str, Any]] | None = None) -> Path:
+        """Require an unambiguous managed target with no owner or process use.
+
+        ``rows`` is a live-record snapshot of the caller's phase; see require_unused.
+        """
         if record.get("holder"):
             raise ValueError(f"Worktree has a holder claim: {record['holder']}")
         path = self.record_path(record)
@@ -574,14 +615,25 @@ class Lifecycle:
         registrations = [r for r in wt.records(path) if registration_matches(r, path)]
         if len(registrations) != 1 or "locked" in registrations[0]:
             raise ValueError(f"Ambiguous or locked worktree scope: {record['id']} at {path}")
-        self.require_unused(record, path_processes=safety.path_processes(path))
+        self.require_unused(record, path_processes=safety.path_processes(path), rows=rows)
         return path
 
-    def require_unused(self, record: dict[str, Any], *, path_processes: list[str]) -> None:
-        """One live record for the path, and no live or uncertain process evidence."""
+    def require_unused(self, record: dict[str, Any], *, path_processes: list[str],
+                       rows: list[dict[str, Any]] | None = None) -> None:
+        """One live record for the path, and no live or uncertain process evidence.
+
+        With a ``rows`` snapshot, each record it names at the path is read again
+        by ID. Only maintenance creates records, so a snapshot taken in its own
+        phase names every record at the path.
+        """
         from worktree_paths import path_identity
         path = Path(record["path"])
-        matches = [r for r in self.read_records() if r["state"] not in {"removed", "retired-duplicate"}
+        if rows is None:
+            rows = self.read_records()
+        else:
+            rows = [current for row in rows if path_identity(Path(row["path"])) == path_identity(path)
+                    and (current := self.lookup(row["id"])) is not None]
+        matches = [r for r in rows if r["state"] not in records.TERMINAL
                    and path_identity(Path(r["path"])) == path_identity(path)]
         if len(matches) != 1:
             raise ValueError(f"Ambiguous or locked worktree scope: {record['id']} at {path}")
@@ -651,11 +703,13 @@ class Lifecycle:
             else:
                 path = Path(record["path"])
             scope = {"id": identifier, "path": str(path), "repo": record["repo"], "lost_work": lost}
+            # The fingerprint covers every path; the proposal shows long lists as count, sample and digest.
             fingerprint = hashlib.sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()
             if approved is None:
                 if force:
                     raise ValueError("Discard requires targeted user direction; --force gives no authority")
-                proposal = {**scope, "fingerprint": fingerprint, "token": f"d-{uuid.uuid4().hex}", "at": time.time()}
+                proposal = {**scope, "lost_work": records.compact_evidence(lost), "fingerprint": fingerprint,
+                            "token": f"d-{uuid.uuid4().hex}", "at": time.time()}
                 record["discard"] = {"proposal": proposal, "user_direction": None, "outcome": "proposed"}
                 self.save(record)
                 return {"proposal": proposal}
@@ -950,6 +1004,9 @@ class Lifecycle:
             rows = self.read_records()
             matches = [r for r in rows if (r.get("holder") or {}).get("claim") == claim
                        or (not r.get("holder") and r.get("last_claim") == claim)]
+            if not matches:
+                # A repeated release after maintenance removed the released tree.
+                matches = [r for r in self.read_archive() if not r.get("holder") and r.get("last_claim") == claim]
             if len(matches) != 1:
                 raise ValueError(f"Unknown or duplicate claim: {claim}")
             record = matches[0]
@@ -1042,7 +1099,9 @@ class Lifecycle:
     def reconcile(self) -> None:
         from worktree_migration import legacy_path, legacy_problem
         for record in self.read_records():
-            if record["state"] in {"removed", "retired-duplicate"}:
+            if record["state"] in records.TERMINAL:
+                if records.archived(record):
+                    self.save(record)  # A save interrupted before its archive rename left it here.
                 continue
             if record.get("closeout", {}).get("removing"):
                 continue  # Closeout checks its recovery ref before marking removal complete.
@@ -1148,12 +1207,15 @@ class Lifecycle:
             atomic_json(identity_file, {**identity, "sources": remaining})
         return lines
 
-    def new_record(self, config: Pool | None = None) -> dict[str, Any]:
-        """Choose an unused path. The caller reserves it under claim.lock."""
+    def new_record(self, config: Pool | None = None, rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """Choose an unused path. The caller reserves it under claim.lock.
+
+        ``rows`` is the caller's live-record snapshot, including records it created since.
+        """
         identifier = f"w-{uuid.uuid4().hex}"
         source = self.source()
         stable = (config or self.settings.config.pool).stable_paths
-        path = (preparation.spare_path(self.namespace, self.read_records()) if stable
+        path = (preparation.spare_path(self.namespace, self.read_records() if rows is None else rows) if stable
                 else self.namespace / ".staging" / identifier)
         return {"version": 1, "id": identifier, "repo": {"remote": self.url, "source_clone": str(source),
                 "common_dir": wt.git(source, "rev-parse", "--path-format=absolute", "--git-common-dir")},
@@ -1263,6 +1325,9 @@ class Lifecycle:
             if previous_upstreams is None:
                 self._operation_upstreams = {}
             try:
+                converted = records.convert(self)
+                if converted is not None:
+                    result["records_format"] = converted
                 approved = self.clone_upstream(self.source()).config
                 config = approved.pool
                 if config.max_checkout_hours is not None:
@@ -1274,13 +1339,16 @@ class Lifecycle:
                     result["closeouts"] = closeout.run_due(self, config)
                     atomic_json(self.state / "maintenance.json", {**worker, **result, "finished": time.time()})
                     return result
+                # Only maintenance and migrate change archived records, so this read
+                # outside claim.lock stays current for duplicate retirement.
+                archived = self.read_archive()
                 with _file_lock(self.state / "claim.lock", blocking=True):
                     from worktree_adoption import adopt_unrecorded
                     from worktree_retirement import retire_duplicates
                     from worktree_history import compact_history
                     result["history"] = compact_history(self)
                     result["unrecorded"] = adopt_unrecorded(self)
-                    result["duplicates_retired"] = retire_duplicates(self)
+                    result["duplicates_retired"] = retire_duplicates(self, archived)
                     self.reconcile()
                     from worktree_retirement import recheck_parked
                     parked_ids = {r["id"] for r in self.read_records() if r["state"] == "parked"}
@@ -1288,14 +1356,20 @@ class Lifecycle:
                     result["closeouts"] = closeout.run_due(self, config)
                 # Each parked tree takes claim.lock itself, so take, release and status wait for one tree, not all.
                 result["parked_recheck"] = recheck_parked(self, lock_each=True)
-                result["removed"] = [r["id"] for r in self.read_records() if r["id"] in parked_ids and r["state"] == "removed"]
+                result["removed"] = [identifier for identifier in sorted(parked_ids)
+                                     if (self.lookup(identifier) or {}).get("state") == "removed"]
                 with _file_lock(self.state / "claim.lock", blocking=True):
                     missing = self.missing_sources()
                     if missing:
                         result.setdefault("failures", []).extend(missing)
                 from worktree_migration import orphan_directories
-                result["orphan_directories"] = orphan_directories(self)
-                for record in self.read_records():
+                result["orphan_directories"] = orphan_directories(self, archived)
+                # One snapshot for this phase: each record is read again by ID under the
+                # lock, and the spare count changes only through this loop's recycling
+                # (a concurrent take can only lower it, which removes instead of recycling).
+                rows = self.read_records()
+                ready = sum(r["state"] in {"ready", "building", "recycled"} for r in rows)
+                for record in rows:
                     if record["state"] in {"ready", "taken", "removed", "retired-duplicate", "building", "recycled", "parked"}:
                         continue
                     if record.get("closeout"):
@@ -1317,10 +1391,10 @@ class Lifecycle:
                             continue
                         if not evidence["safe"]:
                             continue
-                        ready = sum(r["state"] in {"ready", "building", "recycled"} for r in self.read_records())
                         record["worker"] = safety.process_identity(os.getpid())
                         self.transition(record, "recycle" if ready < config.size else "remove", "reserved")
                         if ready < config.size:
+                            ready += 1
                             record["state"] = "recycled"
                             if config.stable_paths and not record.get("migration"):
                                 record["stable_path"] = True
@@ -1363,6 +1437,8 @@ class Lifecycle:
         pending: dict[Future[None], tuple[str, bool]] = {}
         failed = 0
         trimmed = False
+        # Read once per finished build, never per slot; records this pass creates are appended.
+        rows = self.read_records()
         with ThreadPoolExecutor(max_workers=workers) as executor:
             while True:
                 while len(pending) < workers:
@@ -1371,7 +1447,7 @@ class Lifecycle:
                     else:
                         reserved = {identifier for identifier, _ in pending.values()}
                         occupied = sum(row["id"] in reserved or row["state"] in {"ready", "building", "recycled"}
-                                       for row in self.read_records())
+                                       for row in rows)
                         if occupied + failed >= config.size:
                             break
                         disk = self.disk()
@@ -1379,18 +1455,20 @@ class Lifecycle:
                         result["disk"] = disk
                         if disk["blocked"]:
                             if not pending and not trimmed:
-                                result["parked_trim"] = trim_parked_setup(self)
+                                result["parked_trim"] = trim_parked_setup(self, rows)
                                 trimmed = True
                                 continue
                             break
                         with _file_lock(self.state / "claim.lock", blocking=True):
-                            record, recycle = self.new_record(config), False
+                            record, recycle = self.new_record(config, rows), False
                             self.save(record)
+                        rows.append(dict(record))
                     future = executor.submit(self.prepare, record, recycle=recycle)
                     pending[future] = (record["id"], recycle)
                 if not pending:
                     return
                 complete, _ = wait(pending, return_when=FIRST_COMPLETED)
+                rows = self.read_records()
                 for future in complete:
                     identifier, recycle = pending.pop(future)
                     try:
@@ -1428,6 +1506,24 @@ class Lifecycle:
             if (self.state / "namespace.json").exists():
                 atomic_json(self.state / "launcher-error.json", outcome)
             return outcome
+
+
+def stored_record(path: Path) -> dict[str, Any] | None:
+    """One record file, or None when it no longer exists (a concurrent save renamed it)."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected a JSON object")
+    return data
+
+
+def valid_id(identifier: Any) -> bool:
+    """A stable worktree ID: it names a file under the state directory, so it cannot hold a path."""
+    return (isinstance(identifier, str) and identifier.startswith("w-")
+            and all(c in "w-0123456789abcdef" for c in identifier))
 
 
 def _maintenance_script() -> Path:
