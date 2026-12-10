@@ -179,6 +179,12 @@ def scan_editable_installs(
     return stale, unreadable
 
 
+# Seconds each venv probe (python starts; one module imports) may run. The
+# timeout bounds a HUNG interpreter, not a slow one: on a loaded machine `import
+# mcp` took 16 s wall for 1.5 s of CPU, and a short limit reported that healthy
+# venv as broken.
+_PROBE_TIMEOUT_SECONDS = 60
+
 # Exit status the import probe uses for "imports, but only as a namespace
 # package that should be a regular one". Any other nonzero status is an
 # ordinary import failure.
@@ -282,7 +288,7 @@ def check_venv(plugin_data_dir: str, plugin_root: str, check_imports: List[str],
     try:
         proc = subprocess.run(
             [python_bin, "-c", "import sys; sys.exit(0)"],
-            capture_output=True, timeout=10,
+            capture_output=True, timeout=_PROBE_TIMEOUT_SECONDS,
         )
         if proc.returncode != 0:
             raise subprocess.SubprocessError(f"exit code {proc.returncode}")
@@ -299,7 +305,7 @@ def check_venv(plugin_data_dir: str, plugin_root: str, check_imports: List[str],
         try:
             result = subprocess.run(
                 [python_bin, "-c", _IMPORT_PROBE, module],
-                capture_output=True, timeout=10,
+                capture_output=True, timeout=_PROBE_TIMEOUT_SECONDS,
             )
             if result.returncode == _PROBE_NAMESPACE_EXIT:
                 why = result.stdout.decode("utf-8", errors="replace").strip()
@@ -319,6 +325,17 @@ def check_venv(plugin_data_dir: str, plugin_root: str, check_imports: List[str],
                     venv_path=venv_path,
                     remediation_cmd=remediation,
                 )
+        except subprocess.TimeoutExpired:
+            # Not shown broken, only unproven: the import did not finish in time.
+            # Still a failure (an unverified import must not pass), but the
+            # message states what happened instead of "failed to check".
+            return _venv_result(
+                passed=False,
+                message=(f"import {module} timed out after "
+                         f"{_PROBE_TIMEOUT_SECONDS} s (machine busy?)"),
+                venv_path=venv_path,
+                remediation_cmd=remediation,
+            )
         except (subprocess.SubprocessError, OSError):
             return _venv_result(
                 passed=False,

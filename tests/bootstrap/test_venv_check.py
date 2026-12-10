@@ -22,6 +22,7 @@ from bootstrap_lib.venv_check import (
     _project_content_hash,
     _venv_sync_stamp_path,
 )
+from bootstrap_lib import venv_check as venv_check_module
 
 
 @pytest.fixture(autouse=True)
@@ -1437,6 +1438,34 @@ class TestCheckVenvNamespacePackage:
     def test_builtin_module_without_file_passes(self, real_venv, tmp_path):
         """`sys` has no __file__ and no __path__; only a path-bearing module is suspect."""
         assert self._check(real_venv, tmp_path, "sys").passed
+
+
+class TestCheckVenvProbeTimeout:
+    """A slow import (loaded machine, cold disk) is not a broken venv.
+
+    `import mcp` took 16 s wall on a machine at load average 150, and the probe's
+    10 s timeout reported it as "failed to check import mcp".
+    """
+
+    def test_probe_timeout_is_a_generous_named_constant(self):
+        assert venv_check_module._PROBE_TIMEOUT_SECONDS >= 60
+
+    def test_import_that_outlasts_the_timeout_says_it_timed_out(
+            self, real_venv, tmp_path, monkeypatch):
+        site = site_packages_dirs(str(real_venv[1]))[0]
+        pkg = site / "slowpkg"
+        pkg.mkdir()
+        (pkg / "__init__.py").write_text("import time\ntime.sleep(30)\n", encoding="utf-8")
+        monkeypatch.setattr(venv_check_module, "_PROBE_TIMEOUT_SECONDS", 3)
+
+        data, _venv = real_venv
+        result = check_venv(str(data), str(tmp_path / "plugin"), ["slowpkg"])
+
+        assert not result.passed
+        assert "import slowpkg timed out after 3 s" in result.message
+        assert "machine busy" in result.message
+        assert "failed to check import" not in result.message
+        assert "uv sync" not in result.message
 
 
 # ---------------------------------------------------------------------------
