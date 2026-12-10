@@ -106,6 +106,7 @@ DECISION_KEYS = frozenset(
     (
         "resolution",
         "lexicon",
+        "recipient",
         "shape",
         "routing",
         "agent_types",
@@ -1628,6 +1629,36 @@ class Blocks:
         self.out.append(f"## {self.n}. {title}")
         self.out.append("")
 
+    def step_zero(self, title: str) -> None:
+        """Heading for the recipient decision, which precedes the numbered blocks
+        without advancing the counter, so Shape stays `## 1.`."""
+        self.out.append(f"## 0. {title}")
+        self.out.append("")
+
+
+def render_recipient(
+    config: Dict[str, Any], terms: Terms, blocks: Blocks, out: List[str]
+) -> None:
+    """Block 0 -- who receives the unit: a child session or an agent.
+
+    Rendered before shape so a parent session meets the decision in the tree it
+    follows rather than in a conditional sentence it can skip. The rule has one
+    source, the `recipient` block of the policy.
+    """
+    block = config.get("recipient") or {}
+    if not isinstance(block, dict) or not renders(block):
+        return
+    items = live(block.get("items"))
+    if not items:
+        return
+    blocks.step_zero(fold(block.get("title")) or "Recipient: child session or agent")
+    if block.get("intro"):
+        out.append(terms.fill(block["intro"]))
+        out.append("")
+    for item in items:
+        out.append("- " + terms.fill(item.get("text")))
+    out.append("")
+
 
 def render_shape(
     config: Dict[str, Any], terms: Terms, available_backends: set, blocks: Blocks, out: List[str]
@@ -1858,8 +1889,8 @@ def render_decision_tree(
     out: List[str],
     routes: Optional[List[Dict[str, Any]]] = None,
 ) -> None:
-    """Render the policy in document order: shape -> routing -> agent type ->
-    effort -> announcement -> review overlap.
+    """Render the policy in document order: recipient -> shape -> routing ->
+    agent type -> effort -> announcement -> review overlap.
 
     Rendered strictly in document order because glossing is first-occurrence
     and therefore stateful.
@@ -1869,6 +1900,7 @@ def render_decision_tree(
         out.append(f"**Resolution.** {fold(config['resolution'])}")
         out.append("")
     blocks = Blocks(out)
+    render_recipient(config, terms, blocks, out)
     render_shape(config, terms, available_backends, blocks, out)
     render_routing(config, terms, routes or [], blocks, out)
     render_agent_types(config, terms, blocks, out)

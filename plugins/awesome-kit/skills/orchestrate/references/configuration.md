@@ -8,11 +8,12 @@ example. Machine, user, and project files are sparse overrides.
 
 | Half | Keys | What it is |
 |---|---|---|
-| decision | `resolution`, `lexicon`, `shape`, `routing`, `agent_types`, `effort`, `announce`, `review_overlap` | per-unit policy and its ordered routing rows |
+| decision | `resolution`, `lexicon`, `recipient`, `shape`, `routing`, `agent_types`, `effort`, `announce`, `review_overlap` | per-unit policy and its ordered routing rows |
 | machine | `backends`, `capacity` | detected tools, launch mechanics, and account-wide usage data |
 
 The decision half renders as numbered blocks in this order: shape, routing, Agent type, effort,
-and announcement. Resolution appears above those blocks. The machine half follows as
+and announcement. Resolution appears above those blocks, and the recipient block, step 0,
+appears between them and shape without taking a number. The machine half follows as
 `## Dispatch backends` and `## Capacity`.
 
 The decision half is hand-written configuration. `references/lexicon.md` is the consumer-facing
@@ -56,6 +57,7 @@ notes, and the resolved configuration. Use `--paths` to print the four layer pat
 | `schema_version` | int | Schema generation. Shipped configuration uses version `3`. |
 | `resolution` | str | Resolution semantics, rendered above the numbered blocks. |
 | `lexicon` | list | Controlled vocabulary and glosses. |
+| `recipient` | map | Step 0: whether a child session or an agent receives each unit. |
 | `shape` | map | Brief-shaping tests and per-machine hole disclosures. |
 | `routing` | list | Ordered shape-to-model rows. |
 | `agent_types` | map | Agent-tool role guidance. |
@@ -177,6 +179,17 @@ written. Every glossed term must have a gloss, and bare terms must not.
 Prose fields may reference a term as `{term-id}`. The renderer expands it and applies the
 first-occurrence gloss. The shape terms in a routing row must resolve to live skill terms.
 
+## `recipient`
+
+`recipient` is step 0 of the rendered decision tree and the single source of the child-session
+rule: session-tool detection, the criteria and conditions for giving a unit to a child, the
+briefing rules, and the archive rule. `recipient.title` and `recipient.intro` control the
+block heading and lead; `recipient.items[]` contains `{id, text}` records rendered as bullets.
+The block is printed as `## 0. <title>` and does not advance the block numbering, so `shape`
+stays `## 1.`. An item with `disabled: true` or `render_scope: principles-only` is not
+rendered; a config without the block renders no step 0. Override an item by id.
+[references/parent-sessions.md](parent-sessions.md) points here and restates nothing.
+
 ## `shape`
 
 `shape.title` and `shape.intro` control the block heading and lead. `shape.tests[]` contains
@@ -211,12 +224,14 @@ plain string remains renderable as a compact effort block.
 `announce` contains `title`, `form`, `rule`, and `examples[]`. The shipped form is:
 
 ```
-delegating <what> to <target> (<the matched row's shape terms>)
+delegating <what> to <target> (<the matched row's shape terms>); recipient: agent (<reason>)
 ```
 
 The target is the id for a core id and `<harness>/<entry-id>` for a registry entry. The empty
 shape uses `(default)`. A choice from a multi-entry row, and every re-selection, is also
-announced with the `route:` line the rendered rule gives. Examples may set
+announced with the `route:` line the rendered rule gives. Every announcement line, the
+`route:` line included, ends with `; recipient: agent (<reason>)` or
+`; recipient: child <name> (<criterion>)`, the answer to step 0. Examples may set
 `requires_backend: <id>` to disappear when that backend is absent, and `requires_model: <id>`
 (or a list) to disappear unless that entry is usable in some row.
 

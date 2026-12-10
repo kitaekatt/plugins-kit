@@ -79,8 +79,8 @@ technique_skill:
       Pass the registry alias for your own model (`fable`, `opus`, `sonnet`) -- the agent
       knows its model from the system prompt; exact model ids also resolve.
     emits: |
-      A markdown block covering (a) a DECISION TREE -- shape, routing, agent type, effort,
-      announcement -- resolved by ordered elimination, first match wins, (b) every
+      A markdown block covering (a) a DECISION TREE -- recipient, shape, routing, agent type,
+      effort, announcement -- resolved by ordered elimination, first match wins, (b) every
       dispatch backend detected on this machine -- the Agent tool, Codex CLI, or whatever
       the user configured -- with its exact mechanics, capabilities and gotchas, and (c)
       best-effort usage capacity.
@@ -214,12 +214,10 @@ technique_skill:
             call -- not the question -- through the rendered tree by its own terms, exactly as
             the plan; a ruling that comes back stands (step 7).
 
-            CHILD SESSIONS. When this session can start sessions (start_session) or is a
-            child session, read the reference for its role. A parent decides for each unit,
-            before routing it, whether a child session or an agent receives it, by
-            [references/parent-sessions.md](references/parent-sessions.md). A child follows
-            [references/child-sessions.md](references/child-sessions.md). A unit given to a
-            child leaves the routing in steps 4-5; the child routes its own work.
+            Step 0 of the rendered tree decides each unit's recipient, a child session or an
+            agent, before routing ([references/parent-sessions.md](references/parent-sessions.md)
+            points at its source); a unit given to a child leaves steps 4-5. A child session
+            follows [references/child-sessions.md](references/child-sessions.md).
         - n: 4
           action: Match the unit to the rendered routing rows, choose an entry from the matching row, and announce the choice.
           detail: >-
@@ -228,7 +226,9 @@ technique_skill:
             machine, ordered by pace, and marks the first usable one `[default]`. Choose one
             usable entry and announce it as the `Rule:` line printed under the rows says; that
             line, the `Re-select:` line, and any `Independence:` line come from
-            llm-kit and govern the choice. When a dispatch fails, apply the
+            llm-kit and govern the choice. Every announcement line, that `route:` line
+            included, ends with the recipient suffix the rendered Announce block gives
+            (`; recipient: agent (<reason>)`, the answer to step 0). When a dispatch fails, apply the
             launch-correction rule in references/configuration.md first; any failure it does
             not explain is handled by re-selection as the `Re-select:` line says -- another
             usable entry of the same row, announced with the entry that failed and how. A
@@ -387,7 +387,7 @@ technique_skill:
 
             Record one machine-readable join line for every completed unit:
 
-            `join <unit-id>: disposition=<accepted|corrected|rejected>; cause=<worker|brief|changed-constraint|integration|unknown>; verified=<named check>`
+            `join <unit-id>: recipient=<agent|child <name>>; disposition=<accepted|corrected|rejected>; cause=<worker|brief|changed-constraint|integration|unknown>; verified=<named check>`
 
             `accepted` means the returned artifact passed the named check without a revision.
             `corrected` means a delegated revision passed the named check before acceptance. `rejected`
@@ -395,7 +395,7 @@ technique_skill:
             Do not use a correction caused by a bad brief as evidence against the worker.
 
             The dispatch announcement and brief must use the same `<unit-id>` and record the
-            target, routing terms, and effort. If an active task folder exists, copy only a
+            recipient, target, routing terms, and effort. If an active task folder exists, copy only a
             corrected or rejected outcome whose reason could re-bite a fresh agent into
             `log.md`. Accepted outcomes remain transcript telemetry.
         - n: 8
