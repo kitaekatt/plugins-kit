@@ -93,6 +93,11 @@ def main(argv: list[str]) -> int:
     schedule = commands.add_parser("schedule", help="Manage periodic maintenance on macOS")
     schedule.add_argument("action", choices=("install", "status", "remove"))
     schedule.add_argument("--interval", type=int)
+    reap = commands.add_parser("reap-aged", help="Below the disk floor only: list (or --apply: retire) linked worktrees "
+                               "older than --min-hours that no live process or live claim holder uses. Run by hand "
+                               "from a Claude session, never from the schedule.")
+    reap.add_argument("--min-hours", type=int, default=72)
+    reap.add_argument("--apply", action="store_true")
     status = commands.add_parser("status")
     status.add_argument("--json", action="store_true")
     commands.add_parser("config", help="Read effective lifecycle settings")
@@ -182,6 +187,14 @@ def main(argv: list[str]) -> int:
             from worktree_schedule import schedule
 
             result = schedule(obj, args.action, interval_seconds=args.interval)
+        elif args.command == "reap-aged":
+            from worktree_age import reap_aged
+
+            if args.min_hours < 1:
+                raise ValueError("--min-hours must be at least 1")
+            result = reap_aged(obj, args.min_hours, apply=args.apply)
+            if any(row.get("state") == "blocked" for row in result["worktrees"]):
+                result["outcome"] = "failed"
         elif args.command == "migrate":
             result = obj.migrate(apply=args.apply, clones=args.clone)
         elif args.command in {"status", "list", "config"}:

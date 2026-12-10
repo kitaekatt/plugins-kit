@@ -407,7 +407,7 @@ def test_disk_floor_refuses_take_without_ready_tree(lifecycle, monkeypatch):
     started = time.monotonic()
     # Below the floor nothing will be built, so take refuses at once instead of waiting.
     # The message keeps READY_POOL_EMPTY, so the CLI still exits 4.
-    with pytest.raises(ValueError, match=r"DISK_BELOW_FLOOR: free 2.5% <= floor 10%.*READY_POOL_EMPTY"):
+    with pytest.raises(ValueError, match=r"DISK_BELOW_FLOOR: free 2.5% <= floor 10%.*reap-aged --min-hours 72.*report.*READY_POOL_EMPTY"):
         obj.take("lowdisk", "s", process=holder(), wait_seconds=30)
     assert time.monotonic() - started < 10
     assert obj.read_records() == []

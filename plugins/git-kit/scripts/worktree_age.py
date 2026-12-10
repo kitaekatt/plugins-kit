@@ -158,3 +158,73 @@ def retire_due(obj: Lifecycle, hours: int, commands: list[list[str]]) -> list[di
                 detail = exc.stderr if isinstance(exc, subprocess.CalledProcessError) and exc.stderr else str(exc)
                 results.append({"path": entry["worktree"], "state": "blocked", "reason": detail.strip()})
     return results
+
+
+def _size_bytes(path: Path) -> int:
+    """Disk use of a checkout, counted once per inode, without following links."""
+    total, seen = 0, set()
+    for directory, folders, files in os.walk(path, onerror=_raise_walk_error, followlinks=False):
+        for name in [*folders, *files]:
+            info = os.lstat(os.path.join(directory, name))
+            if (info.st_dev, info.st_ino) in seen:
+                continue
+            seen.add((info.st_dev, info.st_ino))
+            total += getattr(info, "st_blocks", 0) * 512 or info.st_size
+    return total
+
+
+def _reap_blockers(path: Path, records: list[dict]) -> list[str]:
+    import worktree_safety as safety
+
+    blockers = list(safety.path_processes(path)) if path.exists() else []
+    for record in records:
+        if record.get("holder") and (state := safety.holder_state(record["holder"])) != "dead":
+            blockers.append(f"claim {record['id']} holder is {state}")
+    return blockers
+
+
+def reap_aged(obj: Lifecycle, min_hours: int, *, apply: bool, commands: list[list[str]] | None = None) -> dict[str, Any]:
+    """Below the disk floor only: list, and with apply retire, linked checkouts past min_hours.
+
+    A Claude session runs this by hand; the schedule never does. Retirement is
+    the same as the configured age limit (recovery ref and receipt), but a tree
+    with a live process or a claim whose holder is not proven dead is skipped.
+    """
+    disk = obj.disk()
+    if obj.disk_refusal() is None:
+        raise ValueError(f"REAP_ABOVE_FLOOR: free {disk['free_percent']:.1f}% > floor {disk['floor_percent']:g}%; "
+                         "reap-aged runs only while the disk is at or below the floor")
+    source = obj.source()
+    if apply and commands is None:
+        commands = obj.clone_upstream(source).config.before_finish
+    cutoff = time.time() - min_hours * 3600
+    rows = []
+    with _file_lock(obj.state / "claim.lock", blocking=True):
+        registrations = _administration(source)
+        records: dict[tuple, list[dict]] = {}
+        for record in obj.read_records():
+            if record["state"] not in TERMINAL:
+                records.setdefault(path_identity(Path(record["path"])), []).append(record)
+        for entry in sorted(wt.records(source)[1:], key=lambda row: -len(Path(row["worktree"]).parts)):
+            path = Path(entry["worktree"])
+            identity = path_identity(path)
+            admin = registrations.get(identity)
+            if admin is None:
+                continue
+            try:
+                created = checkout_created_at(admin)
+                if created > cutoff:
+                    continue
+                own = records.get(identity, [])
+                row = {"path": str(path), "age_hours": round((time.time() - created) / 3600, 1),
+                       "size_bytes": _size_bytes(path) if path.exists() else 0, "blockers": _reap_blockers(path, own)}
+                if apply and row["blockers"]:
+                    row["state"] = "skipped"
+                elif apply:
+                    row.update(_retire(obj, source, entry, admin, created, own, commands or []))
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                detail = exc.stderr if isinstance(exc, subprocess.CalledProcessError) and exc.stderr else str(exc)
+                row = {"path": str(path), "state": "blocked", "reason": detail.strip()}
+            rows.append(row)
+    return {"outcome": "applied" if apply else "dry-run", "disk": disk, "min_hours": min_hours, "worktrees": rows,
+            "report": "Report these worktrees and their age, so the gap that left them can be found and closed."}
