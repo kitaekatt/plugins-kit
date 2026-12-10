@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 import worktrees as wt
 from bootstrap_guard import data_dir
-from worktree_config import (SETTINGS_FILE, Pool, Settings, Step, home_config, inventory_api, load, read_object, require_enabled,
+from worktree_config import (SETTINGS_FILE, Pool, Settings, Step, floor_refusal, free_percent, home_config, inventory_api, load, read_object, require_enabled,
                              require_install, upstream_of, validate_config)
 from worktree_pool import PoolEmpty, _file_lock, remote_url, repo_identity
 from worktree_paths import path_identity, registration_matches
@@ -363,11 +363,11 @@ class Lifecycle:
         return matches[0]
 
     def disk(self) -> dict[str, Any]:
-        parent = self.namespace
-        while not parent.exists():
-            parent = parent.parent
-        usage = shutil.disk_usage(parent)
-        return {"free_percent": usage.free * 100 / usage.total, "floor_percent": self.settings.disk_floor_percent}
+        return {"free_percent": free_percent(self.namespace), "floor_percent": self.settings.disk_floor_percent}
+
+    def disk_refusal(self) -> str | None:
+        disk = self.disk()
+        return floor_refusal(disk["free_percent"], disk["floor_percent"])
 
     def fresh(self) -> tuple[str, str]:
         settings = self.clone_upstream(self.source())
@@ -780,7 +780,11 @@ class Lifecycle:
         while True:
             try:
                 return self.take_ready(agent, session, task, process=process, stable_paths=stable_paths, policy=policy)
-            except (PoolEmpty, SparePreparationFailed):
+            except (PoolEmpty, SparePreparationFailed) as exc:
+                # Handing out a ready tree is allowed below the floor; waiting for a build is not.
+                refusal = self.disk_refusal()
+                if refusal:
+                    raise PoolEmpty(f"{refusal}; take found no ready worktree: {exc}") from exc
                 if time.monotonic() >= deadline:
                     raise
                 if not self.wait_for_spare(deadline, progress):
@@ -1173,6 +1177,10 @@ class Lifecycle:
                 # hooks can still inspect claims while Git creates the spare.
                 with _file_lock(self.state / "git-worktree.lock", blocking=True):
                     require_managed_build(self, record, stable_paths=config.stable_paths)
+                    # Parallel builds pass the refill check together; check again right before each add.
+                    refusal = self.disk_refusal()
+                    if refusal:
+                        raise ValueError(refusal)
                     wt.git(self.source(), "worktree", "add", "--detach", str(path), oid, env=preparation.checkout_env(record))
             record["upstream"] = {"ref": ref, "oid": oid}
             selected = (preparation.steps_to_refresh(record, config, preparation.inputs(config, path))
@@ -1320,7 +1328,7 @@ class Lifecycle:
                         if occupied + failed >= config.size:
                             break
                         disk = self.disk()
-                        disk["blocked"] = disk["free_percent"] <= disk["floor_percent"]
+                        disk["blocked"] = floor_refusal(disk["free_percent"], disk["floor_percent"]) is not None
                         result["disk"] = disk
                         if disk["blocked"]:
                             if not pending and not trimmed:

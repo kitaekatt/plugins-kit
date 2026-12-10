@@ -117,6 +117,31 @@ def test_target_repository_controls_gate(lifecycle, tmp_path):
     assert run_hook(obj.repo, "Agent", {"description": "ordinary agent"}) == {}
 
 
+def test_disk_floor_denies_every_creation(lifecycle, tmp_path):
+    obj = lifecycle
+    other = tmp_path / "disabled"
+    subprocess.run(["git", "clone", str(obj.repo), str(other)], check=True, capture_output=True)
+    (other / ".claude/bootstrap.json").unlink()
+    write_json(Path.home() / ".claude/bootstrap.json", {"git_kit": {"worktrees": {"disk_floor_percent": 0}}})
+    # Above the floor a clone and a disabled repository's worktree stay allowed.
+    assert run_hook(other, "Bash", {"command": f"git clone --local --no-checkout {obj.repo} ../copy"}) == {}
+    assert run_hook(other, "Bash", {"command": "git worktree add ../raw"}) == {}
+    write_json(Path.home() / ".claude/bootstrap.json", {"git_kit": {"worktrees": {"disk_floor_percent": 100}}})
+    for repo, tool, data in [
+            (other, "Bash", {"command": "git worktree add ../raw"}),
+            (obj.repo, "Bash", {"command": "git worktree add ../raw"}),
+            (other, "Bash", {"command": f"git clone -q --local --no-checkout {obj.repo} ../copy"}),
+            (other, "Bash", {"command": f"cd /tmp && git clone --shared -b main {obj.repo}"}),
+            (other, "Bash", {"command": f"bash -c 'git -c core.x=1 clone {obj.repo} ../copy'"}),
+            (other, "Agent", {"isolation": "worktree"})]:
+        response = run_hook(repo, tool, data)["hookSpecificOutput"]
+        assert response["permissionDecision"] == "deny", data
+        assert re.search(r"DISK_BELOW_FLOOR: free \d+(\.\d+)?% <= floor 100%", response["permissionDecisionReason"]), response
+    assert run_hook(other, "Bash", {"command": "git status"}) == {}
+    assert run_hook(other, "Bash", {"command": "echo 'git clone x y'"}) == {}
+    assert not (other.parent / "raw").exists() and not (other.parent / "copy").exists()
+
+
 @pytest.mark.parametrize("command", [
     "cat <<'EOF'\ngit worktree add ../raw\nEOF",
     "cat <<'EOF'\nIt's ordinary text.\nEOF",

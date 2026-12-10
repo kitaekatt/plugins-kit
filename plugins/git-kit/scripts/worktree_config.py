@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 import tempfile
@@ -17,21 +16,9 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_
 from bootstrap_guard import EXIT_BOOTSTRAP_MISSING, require_bootstrap
 
 import worktrees as wt
+from worktree_disk import floor_refusal, free_percent, home_config, read_object, user_disk_floor  # noqa: F401
 
 SETTINGS_FILE = ".claude/bootstrap.json"  # Tracked; lifecycle reads it from the upstream ref.
-
-
-def home_config() -> Path:
-    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
-
-
-def read_object(path: Path) -> dict[str, Any]:
-    if not path.exists():
-        return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict):
-        raise ValueError(f"{path}: expected a JSON object")
-    return data
 
 
 def check_delivery_ref(value: Any) -> str:
@@ -300,14 +287,7 @@ def load(repo: Path) -> Settings:
         config = validate_config(raw, repo, commit=commit) if raw is not None else None
     except ValueError as exc:
         raise ValueError(f"{ref}:{SETTINGS_FILE} ({commit}): {exc}") from exc
-    floor: float = 10
-    for name in ("bootstrap.json", "bootstrap.local.json"):
-        value = read_object(home_config() / name).get("git_kit", {}).get("worktrees", {})
-        if "disk_floor_percent" in value:
-            floor = value["disk_floor_percent"]
-    if isinstance(floor, bool) or not isinstance(floor, (int, float)) or not 0 <= floor <= 100:
-        raise ValueError("user git_kit.worktrees.disk_floor_percent must be between 0 and 100")
-    return Settings(raw, config, float(floor), ref, commit)
+    return Settings(raw, config, user_disk_floor(), ref, commit)
 
 
 def require_enabled(settings: Settings) -> None:
