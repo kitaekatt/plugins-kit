@@ -20,12 +20,34 @@ if TYPE_CHECKING:
     from worktree_lifecycle import Lifecycle
 
 
-def trim_parked_setup(obj: Lifecycle) -> dict[str, Any]:
-    """Recover disk space for spares without retiring their parked neighbors."""
+def aliases(rows: list[dict[str, Any]], record: dict[str, Any]) -> list[str]:
+    """IDs of the other snapshot records at the same path."""
+    identity = path_identity(Path(record["path"]))
+    return [row["id"] for row in rows if row["id"] != record["id"] and path_identity(Path(row["path"])) == identity]
+
+
+def alias_in_use(obj: Lifecycle, rows: list[dict[str, Any]], record: dict[str, Any]) -> bool:
+    """An alias still reports a holder or an uncertain worker. Each alias is read again by ID.
+
+    A terminal record that keeps a holder or worker is not archived, so the live snapshot names every alias that counts.
+    """
+    for identifier in aliases(rows, record):
+        other = obj.lookup(identifier)
+        if other and (other.get("holder") or (other.get("worker") and safety.process_state(other["worker"]) != "dead")):
+            return True
+    return False
+
+
+def trim_parked_setup(obj: Lifecycle, rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Recover disk space for spares without retiring their parked neighbors.
+
+    ``rows`` is the caller's live-record snapshot; it is read once here when absent.
+    """
     from worktree_pool import _file_lock
 
     result: dict[str, Any] = {"roots_removed": 0, "trimmed": [], "skipped": 0, "skip_reasons": []}
-    for listed in obj.read_records():
+    rows = obj.read_records() if rows is None else rows
+    for listed in rows:
         if listed["state"] != "parked":
             continue
         disk = obj.disk()
@@ -37,7 +59,7 @@ def trim_parked_setup(obj: Lifecycle) -> dict[str, Any]:
             if record["state"] != "parked":
                 continue
             try:
-                _trim_setup(obj, record, removed)
+                _trim_setup(obj, record, removed, rows)
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
                 result["skipped"] += 1
                 if len(result["skip_reasons"]) < 20:
@@ -50,7 +72,7 @@ def trim_parked_setup(obj: Lifecycle) -> dict[str, Any]:
     return result
 
 
-def _trim_setup(obj: Lifecycle, record: dict[str, Any], removed: list[str]) -> None:
+def _trim_setup(obj: Lifecycle, record: dict[str, Any], removed: list[str], rows: list[dict[str, Any]]) -> None:
     """Caller holds claim.lock through the evidence, journal write and removal."""
     if record.get("holder") or migration.legacy_problem(obj, record):
         return
@@ -58,12 +80,9 @@ def _trim_setup(obj: Lifecycle, record: dict[str, Any], removed: list[str]) -> N
     marker = path / ".git"
     if not marker.is_file() or marker.is_symlink():
         return
-    identity = path_identity(path)
     # Include inactive aliases if they still report a holder or uncertain worker.
-    for other in obj.read_records():
-        if other["id"] != record["id"] and path_identity(Path(other["path"])) == identity:
-            if other.get("holder") or (other.get("worker") and safety.process_state(other["worker"]) != "dead"):
-                return
+    if alias_in_use(obj, rows, record):
+        return
     config = obj.record_upstream(record).config.pool
     trimmed = record.get("setup", {}).get("trimmed_steps", {})
     definitions = validate_trimmed_setup(path, trimmed, config)
@@ -75,7 +94,7 @@ def _trim_setup(obj: Lifecycle, record: dict[str, Any], removed: list[str]) -> N
             disk = obj.disk()
             if disk["free_percent"] > disk["floor_percent"]:
                 return
-            obj.unheld_path(record)
+            obj.unheld_path(record, rows)
             migration.process_check([record])
             steps = record.setdefault("setup", {}).setdefault("trimmed_steps", {})
             if step.id not in steps:
@@ -138,13 +157,18 @@ def remove_setup_root(path: Path, name: str) -> None:
         target.unlink()
 
 
-def retire_duplicates(obj: Lifecycle) -> int:
-    """Retire alias records only; caller holds maintenance and claim locks."""
+def retire_duplicates(obj: Lifecycle, archived: list[dict[str, Any]] | None = None) -> int:
+    """Retire alias records only; caller holds maintenance and claim locks.
+
+    Removed records take part, so they come from the archive too. Only
+    maintenance and migrate change archived records, so ``archived`` may be read
+    before claim.lock was taken.
+    """
     from worktree_lifecycle import atomic_json
 
     groups: dict[tuple, list[dict[str, Any]]] = {}
-    records = obj.read_records()
-    for record in records:
+    stored = [*obj.read_records(), *(obj.read_archive() if archived is None else archived)]
+    for record in stored:
         if record["state"] != "retired-duplicate":
             groups.setdefault(path_identity(Path(record["path"])), []).append(record)
     retired = 0
@@ -177,7 +201,7 @@ def retire_duplicates(obj: Lifecycle) -> int:
     # Also finish a journal write interrupted after the durable record write.
     journal_path = obj.state / "migration.json"
     journal = read_object(journal_path)
-    retired_ids = {r["id"] for r in obj.read_records() if r["state"] == "retired-duplicate"}
+    retired_ids = {r["id"] for r in stored if r["state"] == "retired-duplicate"}
     changed = False
     for row in journal.get("candidates", []):
         if row["id"] in retired_ids and row["phase"] != "retired-duplicate":
@@ -231,7 +255,8 @@ def recheck_parked(obj: Lifecycle, *, exclude: set[str] | None = None, lock_each
     result: dict[str, Any] = {"rechecked": 0, "removed": 0, "still_parked": 0, "by_reason": {}}
     journal_path = obj.state / "migration.json"
     journal = read_object(journal_path)
-    for listed in obj.read_records():
+    rows = obj.read_records()
+    for listed in rows:
         if listed["state"] != "parked" or listed.get("closeout"):
             continue
         first = _unlocked_evidence(obj, listed, exclude, journal) if lock_each else None
@@ -247,7 +272,7 @@ def recheck_parked(obj: Lifecycle, *, exclude: set[str] | None = None, lock_each
                 _journal_row(journal, journal_path, record, atomic_json)
                 blockers = first["blockers"]
             else:
-                blockers = _recheck_one(obj, record, result, journal, journal_path, exclude, atomic_json)
+                blockers = _recheck_one(obj, record, result, journal, journal_path, exclude, atomic_json, rows)
             if record["state"] == "parked":
                 result["still_parked"] += 1
                 for reason in {blocker.split(":", 1)[0] for blocker in blockers}:
@@ -283,17 +308,14 @@ def _journal_row(journal: dict[str, Any], journal_path: Path, record: dict[str, 
 
 
 def _recheck_one(obj: Lifecycle, record: dict[str, Any], result: dict[str, Any], journal: dict[str, Any],
-                 journal_path: Path, exclude: set[str] | None, atomic_json) -> list[str]:
+                 journal_path: Path, exclude: set[str] | None, atomic_json, rows: list[dict[str, Any]]) -> list[str]:
     """Caller holds claim.lock through reservation and removal."""
     worker = record.get("worker")
     if record["id"] in (exclude or set()):
         return record["safety"]["blockers"]
     if record.get("holder"):
         return ["holder claim remains"]
-    if any(other["id"] != record["id"]
-           and (other.get("holder") or (other.get("worker") and safety.process_state(other["worker"]) != "dead"))
-           and path_identity(Path(other["path"])) == path_identity(Path(record["path"]))
-           for other in obj.read_records()):
+    if alias_in_use(obj, rows, record):
         return ["holder or live/uncertain worker remains on duplicate record"]
     if worker and safety.process_state(worker) != "dead":
         return ["live or uncertain worker"]

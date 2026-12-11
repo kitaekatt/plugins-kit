@@ -141,7 +141,7 @@ def test_real_case_variant_migration_is_one_clone_worktree(migration, tmp_path: 
     assert row["source_clone"] == str(clone)
     result = obj.migrate(apply=True)
     assert result["phase"] == "complete" and not path.exists()
-    assert len(obj.read_records()) == 1
+    assert obj.read_records() == [] and len(obj.read_archive()) == 1
 
 
 def test_discovery_uses_injected_path_identity(migration, monkeypatch) -> None:

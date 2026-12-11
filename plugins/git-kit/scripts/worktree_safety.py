@@ -17,6 +17,7 @@ import worktrees as wt
 from worktree_extensions import pending_blockers
 from worktree_config import rebuildable_matches, relative_path
 from worktree_paths import registration_matches
+from worktree_records import unique_blocker
 
 
 def process_identity(pid: int) -> dict[str, Any]:
@@ -362,7 +363,13 @@ def remove_directory(target: Path) -> None:
 
 
 def remove_outputs(path: Path, declared: list[str]) -> None:
-    """Collapse fully approved ignored directories, then delete remaining files."""
+    """Collapse fully approved ignored directories, then delete remaining files.
+
+    A stored record keeps long lists compacted (count, sample, digest). Deleting
+    from one would act on a partial list, so only freshly computed lists are accepted.
+    """
+    if isinstance(declared, dict):
+        raise ValueError("Refusing to remove outputs from compacted stored evidence; recompute safety evidence first")
     if not declared:
         return
     if any(parent.is_symlink() or parent.is_junction() for parent in (path, *path.parents)):
@@ -480,7 +487,7 @@ def inspect(record: dict[str, Any], upstream: str, declared: list[str], rebuilda
                 "excluded_callers": [caller["pid"] for caller in callers]}
     reproducible, unique = outputs(path, declared, rebuildable)
     if unique:
-        blockers.append(f"unique ignored data must be preserved: {unique}")
+        blockers.append(unique_blocker(unique))
     blockers.extend(declared_process_blockers(record))
     blockers.extend(path_processes(path, exclude={caller["pid"] for caller in callers}))
     # A PID can be reused only after its process exits; prove each one is unchanged.

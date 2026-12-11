@@ -213,7 +213,7 @@ def discover(obj: Lifecycle, clones: list[Path], previous: dict[str, Any],
     missing = {} if missing is None else missing
     sources: dict[tuple, dict[str, Any]] = {}
     queue: list[tuple[Path, bool, str]] = [(obj.repo, True, "repository"), *((p, True, "explicit") for p in clones)]
-    for value in [read_object(obj.state / "namespace.json"), *obj.read_records(), *(r for _, r in old)]:
+    for value in [read_object(obj.state / "namespace.json"), *obj.read_records(), *obj.read_archive(), *(r for _, r in old)]:
         nested = value.get("repo", value)
         origin = "record" if "repo" in value else "namespace" if "sources" in value else "legacy"
         for key in ("source_clone", "source"):
@@ -266,7 +266,8 @@ def discover(obj: Lifecycle, clones: list[Path], previous: dict[str, Any],
             queue.extend((sibling, False, "sibling") for sibling in sorted(main.parent.iterdir())
                          if sibling.is_dir() and not sibling.is_symlink() and (sibling / ".git").exists())
     entries: dict[tuple, dict[str, Any]] = {}
-    existing = {path_identity(Path(r["path"])): r for r in obj.read_records() if r["state"] != "retired-duplicate"}
+    existing = {path_identity(Path(r["path"])): r for r in [*obj.read_records(), *obj.read_archive()]
+                if r["state"] != "retired-duplicate"}
     known = {path_identity(Path(r["path"])): r for r in previous.get("candidates", []) if r["phase"] != "retired-duplicate"}
 
     def add(path: Path, source: dict[str, Any], origin: str, value: dict[str, Any] | None = None) -> None:
@@ -335,15 +336,16 @@ def discover(obj: Lifecycle, clones: list[Path], previous: dict[str, Any],
     return sorted(sources.values(), key=lambda row: row["path"]), sorted(entries.values(), key=lambda row: row["path"]), metadata
 
 
-def orphan_directories(obj: Lifecycle) -> list[dict[str, Any]]:
+def orphan_directories(obj: Lifecycle, archived: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """List directories whose ``.git`` file names a Git directory that is gone. Nothing is touched.
 
     Scope: every directory in this repository's namespace, and every directory
     one level below another namespace of the managed root whose Git directory
-    belonged to a source clone this repository once recorded.
+    belonged to a source clone this repository once recorded, archived records included.
     """
     known = {str(obj.repo)}
-    for value in [read_object(obj.state / "namespace.json"), *obj.read_records()]:
+    archived = obj.read_archive() if archived is None else archived
+    for value in [read_object(obj.state / "namespace.json"), *obj.read_records(), *archived]:
         source = value.get("repo", value).get("source_clone")
         known.update([str(source)] if source else [])
         known.update(str(source["path"]) for source in value.get("sources", []))
@@ -441,7 +443,7 @@ def evidence(obj: Lifecycle, record: dict[str, Any]) -> dict[str, Any]:
 
 
 def migrated_record(obj: Lifecycle, row: dict[str, Any]) -> dict[str, Any]:
-    prior = next((r for r in obj.read_records() if r["id"] == row["id"]), None)
+    prior = obj.lookup(row["id"])
     old = row["legacy"]
     record = prior or {"version": 1, "id": row["id"],
         "repo": {"remote": obj.url, "source_clone": row["source_clone"], "common_dir": row["common_dir"]},
@@ -493,10 +495,9 @@ def refresh_inventory(obj: Lifecycle, journal: dict[str, Any], clones: list[Path
 def verify_agreement(obj: Lifecycle, journal: dict[str, Any]) -> None:
     """A finished journal phase alone never authorizes retiring legacy metadata."""
     for row in journal["candidates"]:
-        matches = [record for record in obj.read_records() if record["id"] == row["id"]]
-        if len(matches) != 1:
+        record = obj.lookup(row["id"])
+        if record is None:
             raise ValueError(f"Migration agreement requires exactly one durable record: {row['id']}")
-        record = matches[0]
         path, source = Path(row["path"]), Path(row["source_clone"])
         if (record["path"] != row["path"] or record["repo"]["source_clone"] != row["source_clone"]
                 or record["repo"]["common_dir"] != row["common_dir"] or record.get("holder")
@@ -523,7 +524,7 @@ def run(obj: Lifecycle, *, apply: bool = False, clones: list[Path] | None = None
         raise ValueError("Refusing symlinked lifecycle namespace or state")
     for relative in ("ready", ".state", ".state/records", "ready/.state", "ready/.state/records", ".staging", "ready/.staging"):
         plain_path(obj.namespace, obj.namespace / relative)
-    for relative in ("records", "logs", "migration-legacy", "migration.json", "namespace.json",
+    for relative in ("records", "archive", "records-format.json", "logs", "migration-legacy", "migration.json", "namespace.json",
                      "migration.lock", "maintenance.lock", "claim.lock", "fetch.lock", "launch.lock"):
         plain_path(obj.state, obj.state / relative)
     identity = read_object(obj.state / "namespace.json")

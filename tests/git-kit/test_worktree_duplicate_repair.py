@@ -61,7 +61,8 @@ def test_duplicate_repair_is_record_only(migration, operation: str, kind: str) -
         assert repaired["duplicate_of"] == original["id"]
         journal = json.loads(journal_path.read_text())
         assert next(r for r in journal["candidates"] if r["id"] == duplicate["id"])["phase"] == "retired-duplicate"
-        assert next(r for r in obj.snapshot()["records"] if r["id"] == duplicate["id"])["state"] == "retired-duplicate"
+        # A retired record leaves the live set that status reads.
+        assert duplicate["id"] not in {r["id"] for r in obj.snapshot()["records"]}
         again = obj.maintain() if operation == "maintenance" else obj.migrate(apply=True)
         assert again["duplicates_retired"] == 0
     elif kind in {"holder", "holder-clean", "worker-clean"}:
@@ -105,7 +106,8 @@ def test_removed_migrated_record_does_not_retire_reused_live_path(migration, ope
     obj = migration
     path = legacy(obj, "reused-agent")
     obj.migrate(apply=True)
-    old = obj.read_records()[0]
+    assert obj.read_records() == []
+    old = obj.read_archive()[0]
     assert old["state"] == "removed"
     git(obj.repo, "worktree", "add", "-b", "current-task", str(path), "origin/main")
     (path / "unfinished").write_text("current work")

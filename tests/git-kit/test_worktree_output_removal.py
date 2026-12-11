@@ -311,7 +311,7 @@ def test_delete_failure_parks_only_failed_record(migration, monkeypatch, operati
 
     monkeypatch.setattr(safety, "remove_outputs", fail_one)
     result = obj.migrate(apply=True) if operation == "migrate" else obj.maintain()
-    records = [r for r in obj.read_records() if r["state"] != "ready"]
+    records = [r for r in [*obj.read_records(), *obj.read_archive()] if r["state"] != "ready"]
     failed = next(r for r in records if r["path"] == str(failed_path))
     assert failed["state"] == "parked" and failed["worker"] is None
     assert "delete denied" in str(failed["safety"]["blockers"])
@@ -344,3 +344,17 @@ def test_maintenance_removal_rechecks_after_reservation(lifecycle, monkeypatch) 
     assert obj.get(record["id"])["state"] == "parked"
     assert (path / "new-work").read_text() == "arrived after reservation"
     assert (path / "output").exists()
+
+
+def test_output_removal_refuses_compacted_evidence(git_repo) -> None:
+    """Trigger: a stored record keeps only a sample of a long list; deleting from it would be partial."""
+    git_repo.commit_file(".gitignore", "output/\n")
+    directory = git_repo.path / "output"
+    directory.mkdir()
+    names = [f"output/file-{index:03}" for index in range(30)]
+    for name in names:
+        (git_repo.path / name).write_text("rebuild")
+    compacted = {"count": 30, "sample": names[:20], "sha256": "0" * 64}
+    with pytest.raises(ValueError, match="compacted"):
+        safety.remove_outputs(git_repo.path, compacted)
+    assert all((git_repo.path / name).exists() for name in names)

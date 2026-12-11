@@ -741,7 +741,9 @@ Worktree checkouts remain under the configured root.
 | Path under the lifecycle state directory | Purpose |
 |---|---|
 | `namespace.json` | Version, remote URL, source clone, common Git directory, and migrated clone `sources`. |
-| `records/<stable-id>.json` | Durable record and current transition journal. |
+| `records/<stable-id>.json` | Durable record and current transition journal of a live worktree, or of a terminal one that still names a holder or worker (see `archive/`). |
+| `archive/<stable-id>.json` | A record in a terminal state (`removed`, `retired-duplicate`) with no holder or worker. A save moves it here at once; a terminal record that still names a holder or worker stays in `records/`. Lookups by ID, a repeated release, closeout delivery, duplicate retirement, orphan reports and migration read it; take, status, parked and pool filling do not. |
+| `records-format.json` | Storage format of `records/` and `archive/`, version 2: compact evidence and archived terminal records. It is separate from each record's own schema `version` (1). Maintenance converts older state at its start (see below). |
 | `logs/<stable-id>.log` | Setup command output and errors. |
 | `logs/<stable-id>-<phase>-<token>.log` | Extension command output and errors. |
 | `extensions/<stable-id>-<phase>-<token>.json` | Optional result written by an extension command. |
@@ -754,7 +756,7 @@ Worktree checkouts remain under the configured root.
 | `migration.json` | Clone identities, legacy-to-record mappings, and resumable cutover phases. |
 | `migration.lock`, `migration-legacy/` | Cutover exclusion and verified copies of retired legacy metadata. |
 
-Record version 1 contains `id`, `repo`, `path`, `state`, `operation`, `holder`,
+A record's schema (`"version": 1` in the record) contains `id`, `repo`, `path`, `state`, `operation`, `holder`,
 `task`, `branch`, `head`, `upstream`, `boundary`, `waiting`, `setup`,
 `processes`, `extension`, `safety`, `worker`, and `error`.
 Operation stores name, phase, previous state, time, and rename paths.
@@ -766,7 +768,29 @@ Adoption retains the prior waiting details in `last_waiting`.
 Optional `discard` stores the inventory-bound proposal, `user_direction`, and outcome,
 including a reconciled removal outcome after an interrupted discard.
 Status adds live `observed` fields and marks stored safety as historical.
-Status, parked, check-task-close and an empty-pool take print each record with
-bounded evidence. In `safety`, `discard` and `error`, a list other than
+Status, parked, check-task-close and an empty-pool take print each live record with
+bounded evidence; archived records do not appear. In `safety`, `discard` and `error`, a list other than
 `blockers` becomes `<key>_count`, and text over 500 characters is cut.
-`record_file` names the record file that keeps the full evidence.
+`record_file` names the stored record file.
+
+Stored evidence is bounded. A `migration.json` candidate keeps its phase and no
+`safety`; the record holds that evidence. In a record's `safety`, in
+`discard.proposal.lost_work`, and in migrated `legacy.safety`, a list longer
+than 20 items is stored as
+`{"count": <n>, "sample": <first 20 items>, "sha256": <digest>}`.
+Items are ordered by canonical JSON (`json.dumps(item, sort_keys=True,
+separators=(",", ":"))`); the digest is the SHA-256 of those canonical items,
+sorted and joined by newlines. A `blockers` entry for unique ignored data names
+the count, digest and first 20 paths instead of the full list. Only the
+operation that computed the evidence holds the full list; output removal refuses
+a stored compact list, so every removal recomputes its evidence first.
+A discard proposal is stored and returned in the same compact form; its
+`fingerprint` covers the full inventory, so a change to any file invalidates it.
+
+At its start, maintenance converts state written before format 2: under the
+maintenance lock it drops safety evidence from the migration journal, then compacts each record
+and archives each terminal record under its own short `claim.lock` hold, then
+writes `records-format.json`. A rerun changes nothing. A proposal made before
+the conversion no longer matches its stored compact form; propose again.
+`migration-history/` and `records-history/`, left by git-kit 0.75 and 0.76, have
+no reader and are safe to delete.

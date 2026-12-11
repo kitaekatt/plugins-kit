@@ -25,7 +25,7 @@ def raw(obj, name: str, *, agent: bool = False, age: float = 7200) -> Path:
 
 
 def records_at(obj, path: Path) -> list[dict]:
-    return [r for r in obj.read_records() if r["path"] == str(path)]
+    return [r for r in [*obj.read_records(), *obj.read_archive()] if r["path"] == str(path)]
 
 
 def test_maintenance_parks_unrecorded_worktrees_and_keeps_their_files(lifecycle) -> None:
