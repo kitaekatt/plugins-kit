@@ -500,8 +500,10 @@ The target ID and inventory must still match the proposal.
 A changed inventory requires another proposal and user direction.
 
 A holder, live or uncertain process evidence, or ambiguous scope blocks discard.
-Submodules and tracked files marked assume-unchanged or skip-worktree make the
-loss scope ambiguous and block discard.
+Submodules, tracked files marked assume-unchanged, and skip-worktree files make the
+loss scope ambiguous and block discard. A skip-worktree file does not block when the
+worktree is a sparse checkout, its own sparse patterns exclude the path, and the
+path is absent from disk (`pool.sparse_exclude` trees and trees made sparse by hand).
 `--force` supplies no authority and bypasses no guard.
 The record retains the identified lost work, user direction, and outcome.
 Ordinary retirement continues to require the full safety proof.
