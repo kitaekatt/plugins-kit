@@ -27,14 +27,41 @@ def file_fingerprint(root: Path, name: str) -> dict[str, Any]:
     return {"path": name, "sha256": digest, "mode": stat.S_IMODE(info.st_mode)}
 
 
+def hidden_index_flags(root: Path) -> None:
+    """Refuse index flags that can hide work; sparse-checkout exclusions are expected.
+
+    A skip-worktree entry is expected only in a sparse checkout, when the tree's own
+    sparse patterns exclude the path and the path is absent from disk.
+    """
+    skipped = []
+    for entry in wt.git(root, "ls-files", "-v", "-z").split("\0"):
+        if not entry:
+            continue
+        if entry[0].islower():
+            raise ValueError("Ambiguous discard scope: assume-unchanged index flags may hide work")
+        if entry[0] == "S":
+            skipped.append(entry[2:])
+    if not skipped:
+        return
+    if wt.git(root, "config", "--type=bool", "--default=false", "core.sparseCheckout") != "true":
+        raise ValueError("Ambiguous discard scope: skip-worktree index flags outside a sparse checkout may hide work")
+    # Git's own matcher reports which paths the tree's sparse patterns include.
+    included = [p for p in wt.git(root, "sparse-checkout", "check-rules", "-z",
+                                  input="\0".join(skipped) + "\0").split("\0") if p]
+    if included:
+        raise ValueError(f"Ambiguous discard scope: skip-worktree on {len(included)} path(s) the sparse patterns "
+                         f"include may hide work, e.g. {included[0]}")
+    present = next((name for name in skipped if os.path.lexists(root / name)), None)
+    if present:
+        raise ValueError(f"Ambiguous discard scope: skip-worktree path present on disk may hide work: {present}")
+
+
 def inventory(record: dict[str, Any], upstream: str, declared: list[str], rebuildable: Sequence[str] = ()) -> dict[str, Any]:
     path = Path(record["path"])
     index = wt.git(path, "ls-files", "--stage", "-z")
     if any(line.startswith("160000 ") for line in index.split("\0")):
         raise ValueError("Ambiguous discard scope: submodules require separate preservation")
-    flags = wt.git(path, "ls-files", "-v", "-z").split("\0")
-    if any(entry and (entry[0].islower() or entry[0] == "S") for entry in flags):
-        raise ValueError("Ambiguous discard scope: assume-unchanged or skip-worktree index flags may hide work")
+    hidden_index_flags(path)
     untracked = sorted(p for p in wt.git(path, "ls-files", "--others", "--exclude-standard", "-z").split("\0") if p)
     reproducible, unique = outputs(path, declared, rebuildable)
     patch = wt.git(path, "diff", "HEAD", "--binary", "--no-ext-diff", "--no-textconv")

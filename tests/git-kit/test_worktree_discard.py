@@ -1,6 +1,6 @@
 """User discard contracts. Run: uv run --extra dev pytest tests/git-kit/test_worktree_discard.py -q.
 
-Triggers: explicit loss approval, stale proposals, holders, processes, ambiguous targets.
+Triggers: explicit loss approval, stale proposals, holders, processes, ambiguous targets, sparse trees.
 """
 
 from __future__ import annotations
@@ -99,6 +99,73 @@ def test_discard_refuses_hidden_tracked_work(lifecycle, flag: str) -> None:
     with pytest.raises(ValueError, match="[Aa]mbiguous"):
         obj.discard(record["id"])
     assert (path / "lock.txt").read_text() == "hidden unique work"
+
+
+def sparse_parked(obj) -> tuple[dict, Path]:
+    """A parked tree made sparse by hand, as pool.sparse_exclude builds and older trees were converted."""
+    record = park(obj)
+    path = Path(record["path"])
+    (path / "research").mkdir()
+    (path / "research/big.txt").write_text("large", encoding="utf-8")
+    git(path, "add", "research")
+    git(path, "commit", "-qm", "research")
+    git(path, "sparse-checkout", "set", "--no-cone", "/*", "!/research")  # the pool form
+    assert not (path / "research").exists()
+    assert "S research/big.txt" in git(path, "ls-files", "-t").splitlines()
+    return record, path
+
+
+def test_discard_accepts_skip_worktree_that_its_sparse_patterns_exclude(lifecycle) -> None:
+    """Trigger: every pool tree built with sparse_exclude carries skip-worktree bits on the excluded paths."""
+    obj = lifecycle
+    record, path = sparse_parked(obj)
+    proposal = obj.discard(record["id"])["proposal"]
+    assert "unfinished" in proposal["lost_work"]["untracked"]
+    result = obj.discard(record["id"], approved=approve(proposal))
+    assert result["state"] == "removed" and not path.exists()
+
+
+def test_discard_refuses_skip_worktree_the_sparse_patterns_include(lifecycle) -> None:
+    """Trigger: a skip-worktree bit on an included path is not a sparse exclusion, even when the file is absent."""
+    obj = lifecycle
+    record, path = sparse_parked(obj)
+    git(path, "update-index", "--skip-worktree", "lock.txt")
+    (path / "lock.txt").unlink()
+    with pytest.raises(ValueError, match="sparse patterns include"):
+        obj.discard(record["id"])
+    assert obj.get(record["id"])["state"] == "parked"
+
+
+@pytest.mark.parametrize("hidden", ["included-skip", "assume-unchanged", "excluded-on-disk"])
+def test_discard_refuses_hidden_work_in_a_sparse_tree(lifecycle, hidden: str) -> None:
+    obj = lifecycle
+    record, path = sparse_parked(obj)
+    # Git keeps a skip-worktree bit on a present file only with this setting; then status cannot see the change.
+    git(path, "config", "sparse.expectFilesOutsideOfPatterns", "true")
+    if hidden == "included-skip":
+        git(path, "update-index", "--skip-worktree", "lock.txt")
+        target = path / "lock.txt"
+    elif hidden == "assume-unchanged":
+        git(path, "update-index", "--assume-unchanged", "lock.txt")
+        target = path / "lock.txt"
+    else:
+        (path / "research").mkdir()
+        target = path / "research/big.txt"
+    target.write_text("hidden unique work", encoding="utf-8")
+    with pytest.raises(ValueError, match="[Aa]mbiguous"):
+        obj.discard(record["id"])
+    assert target.read_text(encoding="utf-8") == "hidden unique work"
+    assert obj.get(record["id"])["state"] == "parked"
+
+
+def test_discard_lists_an_excluded_file_restored_on_disk(lifecycle) -> None:
+    """By default Git clears the skip-worktree bit of a present file, so the change is visible work."""
+    obj = lifecycle
+    record, path = sparse_parked(obj)
+    (path / "research").mkdir()
+    (path / "research/big.txt").write_text("restored work", encoding="utf-8")
+    proposal = obj.discard(record["id"])["proposal"]
+    assert "research/big.txt" in proposal["lost_work"]["tracked_status"]
 
 
 def test_discard_records_outcome_after_remove_crash(lifecycle) -> None:
