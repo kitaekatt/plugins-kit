@@ -1316,7 +1316,7 @@ def test_a_build_that_times_out_in_worktree_add_leaves_no_partial_tree(lifecycle
     monkeypatch.setattr(lc.wt, "git", real_git)
 
     assert result["failures"]
-    [record] = obj.read_records()
+    [record] = [*obj.read_records(), *obj.read_archive()]  # a removed record is archived (#57)
     assert record["state"] == "removed" and record["error"]["step"] == "git worktree add"
     assert not Path(record["path"]).exists()
     assert str(Path(record["path"]).resolve()) not in git(obj.repo, "worktree", "list", "--porcelain")
@@ -1373,7 +1373,7 @@ def test_reconcile_removes_a_partial_tree_left_by_an_earlier_failed_build(lifecy
 
     obj.reconcile()
 
-    [record] = obj.read_records()
+    [record] = [*obj.read_records(), *obj.read_archive()]  # a removed record is archived (#57)
     assert record["state"] == "removed"
     assert not Path(record["path"]).exists()
     assert str(Path(record["path"]).resolve()) not in git(obj.repo, "worktree", "list", "--porcelain")
