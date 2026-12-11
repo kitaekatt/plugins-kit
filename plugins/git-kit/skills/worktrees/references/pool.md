@@ -741,9 +741,9 @@ Worktree checkouts remain under the configured root.
 | Path under the lifecycle state directory | Purpose |
 |---|---|
 | `namespace.json` | Version, remote URL, source clone, common Git directory, and migrated clone `sources`. |
-| `records/<stable-id>.json` | Durable record and current transition journal of a live (non-terminal) worktree. |
+| `records/<stable-id>.json` | Durable record and current transition journal of a live worktree, or of a terminal one that still names a holder or worker (see `archive/`). |
 | `archive/<stable-id>.json` | A record in a terminal state (`removed`, `retired-duplicate`) with no holder or worker. A save moves it here at once; a terminal record that still names a holder or worker stays in `records/`. Lookups by ID, a repeated release, closeout delivery, duplicate retirement, orphan reports and migration read it; take, status, parked and pool filling do not. |
-| `records-format.json` | Stored record format, version 2. Maintenance converts older state at its start (see below). |
+| `records-format.json` | Storage format of `records/` and `archive/`, version 2: compact evidence and archived terminal records. It is separate from each record's own schema `version` (1). Maintenance converts older state at its start (see below). |
 | `logs/<stable-id>.log` | Setup command output and errors. |
 | `logs/<stable-id>-<phase>-<token>.log` | Extension command output and errors. |
 | `extensions/<stable-id>-<phase>-<token>.json` | Optional result written by an extension command. |
@@ -756,7 +756,7 @@ Worktree checkouts remain under the configured root.
 | `migration.json` | Clone identities, legacy-to-record mappings, and resumable cutover phases. |
 | `migration.lock`, `migration-legacy/` | Cutover exclusion and verified copies of retired legacy metadata. |
 
-Record version 1 contains `id`, `repo`, `path`, `state`, `operation`, `holder`,
+A record's schema (`"version": 1` in the record) contains `id`, `repo`, `path`, `state`, `operation`, `holder`,
 `task`, `branch`, `head`, `upstream`, `boundary`, `waiting`, `setup`,
 `processes`, `extension`, `safety`, `worker`, and `error`.
 Operation stores name, phase, previous state, time, and rename paths.
