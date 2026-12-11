@@ -1205,3 +1205,88 @@ def test_delivery_refs_are_off_by_default_and_validated(lifecycle):
     deliver(obj, config)
     import worktree_lifecycle as lc
     assert lc.Lifecycle(obj.repo).delivery_refs() == ["origin/*"]
+
+
+def test_a_build_that_times_out_in_worktree_add_leaves_no_partial_tree(lifecycle, monkeypatch):
+    """Trigger: jade-star and lark-bough (Afterplay, 2026-12-08 and 2026-12-10). `git worktree add` timed out
+    under load; the tree stayed on disk, locked "initializing" with an empty index, and nothing removed it.
+
+    Revert the partial-tree removal in prepare -> the tree and its registration stay (red).
+    """
+    import worktree_lifecycle as lc
+
+    obj = lifecycle
+    real_git = lc.wt.git
+
+    def add_then_time_out(repo, *args, env=None, **kwargs):
+        output = real_git(repo, *args, env=env)
+        if args[:2] == ("worktree", "add"):
+            raise subprocess.TimeoutExpired(["git", *args], 120)
+        return output
+
+    monkeypatch.setattr(lc.wt, "git", add_then_time_out)
+    result = obj.maintain()
+    monkeypatch.setattr(lc.wt, "git", real_git)
+
+    assert result["failures"]
+    [record] = obj.read_records()
+    assert record["state"] == "removed" and record["error"]["step"] == "git worktree add"
+    assert not Path(record["path"]).exists()
+    assert str(Path(record["path"]).resolve()) not in git(obj.repo, "worktree", "list", "--porcelain")
+    assert obj.maintain()["built"]  # the pool refills on the next run
+
+
+def test_each_build_uses_the_upstream_current_when_it_starts(lifecycle, monkeypatch):
+    """Trigger: jade-star (Afterplay, 2026-12-10 16:39) was built from 19730b, the upstream of about 15:30,
+    so it missed sparse_exclude pushed at 15:45. One maintenance run reused its first fetch for every build.
+
+    Revert the per-build fetch in prepare -> the build uses the first commit (red).
+    """
+    obj = lifecycle
+    obj.initialize()
+    obj._operation_upstreams = {}  # one long operation, as a refill run is
+    first = obj.clone_upstream(obj.source()).commit  # its first fetch, before the push
+    clone = obj.repo.parent / "pusher"
+    git(obj.repo.parent, "clone", "-q", str(obj.repo.parent / "remote.git"), str(clone))
+    (clone / "new.txt").write_text("new", encoding="utf-8")
+    git(clone, "add", "new.txt")
+    git(clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "new")
+    git(clone, "push", "-q", "origin", "HEAD:main")
+    pushed = git(clone, "rev-parse", "HEAD")
+
+    obj.maintain()
+
+    [record] = obj.read_records()
+    assert first != pushed and record["head"] == pushed
+
+
+def test_reconcile_removes_a_partial_tree_left_by_an_earlier_failed_build(lifecycle, monkeypatch):
+    """Trigger: jade-star (Afterplay, 2026-12-08). A build made before the partial-tree removal left its tree
+    locked "initializing"; the failed record had no holder and no worker, and nothing reaped it.
+
+    Revert the failed-build sweep in reconcile -> the tree and its registration stay (red).
+    """
+    import worktree_lifecycle as lc
+
+    obj = lifecycle
+    real_git = lc.wt.git
+
+    def add_then_time_out(repo, *args, env=None, **kwargs):
+        output = real_git(repo, *args, env=env)
+        if args[:2] == ("worktree", "add"):
+            raise subprocess.TimeoutExpired(["git", *args], 120)
+        return output
+
+    monkeypatch.setattr(lc.wt, "git", add_then_time_out)
+    monkeypatch.setattr(lc.Lifecycle, "remove_partial_build", lambda self, record: False)  # an older version
+    obj.maintain()
+    monkeypatch.undo()
+    [record] = obj.read_records()
+    assert record["state"] == "failed" and Path(record["path"]).exists()
+
+    obj.reconcile()
+
+    [record] = obj.read_records()
+    assert record["state"] == "removed"
+    assert not Path(record["path"]).exists()
+    assert str(Path(record["path"]).resolve()) not in git(obj.repo, "worktree", "list", "--porcelain")

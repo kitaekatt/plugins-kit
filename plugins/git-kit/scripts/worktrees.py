@@ -147,11 +147,11 @@ def ensure_permissions(root: Path) -> bool:
     return True
 
 
-def git(repo: Path, *args: str, env: dict[str, str] | None = None) -> str:
+def git(repo: Path, *args: str, env: dict[str, str] | None = None, timeout: int = 120) -> str:
     """Every Git failure is fatal, including fetch and status failures."""
     result = subprocess.run(
         ["git", "-C", str(repo), *args], capture_output=True, text=True,
-        encoding="utf-8", timeout=120, check=True,
+        encoding="utf-8", timeout=timeout, check=True,
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C", **(env or {})},
     )
     return result.stdout.rstrip("\n")

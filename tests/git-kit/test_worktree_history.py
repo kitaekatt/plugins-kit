@@ -60,6 +60,22 @@ def test_compaction_archives_history_and_keeps_live_evidence(lifecycle):
     assert {path: path.stat().st_mtime_ns for path in obj.state.rglob("*.json")} == before
 
 
+def test_compaction_leaves_cut_text_alone_on_a_later_pass(lifecycle):
+    # Live failure: a cut text is longer than the limit, so each pass cut it again and
+    # tried to archive the slim record over the full one.
+    obj = lifecycle
+    _seed(obj)
+    full = obj.get("w-0001")
+    full["discard"] = {"proposal": {"tracked_status": " M file\n" * 200}}
+    write_json(obj.record_file("w-0001"), full)
+    history.compact_history(obj)
+    slim = obj.get("w-0001")
+
+    assert history.compact_history(obj) == {"journal_archived": False, "records_archived": []}
+    assert obj.get("w-0001") == slim
+    assert _read(obj.state / "records-history" / "w-0001.json") == full
+
+
 def test_compaction_refuses_to_replace_a_different_archive(lifecycle):
     obj = lifecycle
     _seed(obj)

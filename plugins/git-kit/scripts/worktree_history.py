@@ -31,9 +31,22 @@ def _archive(source: Path, archive: Path) -> None:
     os.link(source, archive)
 
 
+def _bounded(value: Any, limit: int) -> bool:
+    """True when value is already in summarize_evidence's form. A text it cut is longer
+    than the limit, so comparing with a second summary would cut it again."""
+    if isinstance(value, dict):
+        return all(not (isinstance(item, list) and key != "blockers") and _bounded(item, limit)
+                   for key, item in value.items())
+    if isinstance(value, list):
+        return all(_bounded(item, limit) for item in value)
+    if isinstance(value, str):
+        return len(value) <= limit or value.endswith(" characters; full text in record_file)")
+    return True
+
+
 def compact_history(obj: Lifecycle) -> dict[str, Any]:
     """Idempotent. The caller holds claim.lock."""
-    from worktree_lifecycle import SUMMARIZED, atomic_json, summarize_evidence
+    from worktree_lifecycle import SUMMARIZED, TEXT_LIMIT, atomic_json, summarize_evidence
 
     result: dict[str, Any] = {"journal_archived": False, "records_archived": []}
     journal_path = obj.state / "migration.json"
@@ -49,9 +62,9 @@ def compact_history(obj: Lifecycle) -> dict[str, Any]:
         record = read_object(path)
         if record.get("state") not in TERMINAL:
             continue
-        summary = {key: summarize_evidence(record[key]) for key in SUMMARIZED if key in record}
-        if all(record[key] == value for key, value in summary.items()):
+        if all(_bounded(record[key], TEXT_LIMIT) for key in SUMMARIZED if key in record):
             continue
+        summary = {key: summarize_evidence(record[key]) for key in SUMMARIZED if key in record}
         _archive(path, obj.state / "records-history" / path.name)
         obj.save({**record, **summary})
         result["records_archived"].append(record["id"])

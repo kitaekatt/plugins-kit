@@ -30,6 +30,8 @@ import worktree_preparation as preparation
 import worktree_closeout as closeout
 
 ERRORS = (OSError, ValueError, subprocess.SubprocessError)
+# A full checkout of a large repository (Afterplay: 35k files, 6 GB) takes minutes under load.
+CHECKOUT_TIMEOUT = 1800
 TEXT_LIMIT = 500  # Characters of one stored text that status output keeps.
 SUMMARIZED = ("safety", "discard", "error")  # Record fields that hold unbounded evidence.
 STABLE_POOL_WAIT_SECONDS = 120
@@ -1088,6 +1090,10 @@ class Lifecycle:
                     record["discard"].update(outcome="removed", reconciled=True, finished=time.time())
                 self.transition(record, "reconcile", "never-created or already removed")
                 continue
+            if (record["state"] == "failed" and registered
+                    and (record.get("error") or {}).get("step") == "git worktree add"
+                    and self.remove_partial_build(record)):
+                continue  # A build that stopped inside `git worktree add` left only a partial tree.
             if record.get("holder"):
                 record["state"] = "taken"
                 state = safety.holder_state(record["holder"])
@@ -1158,6 +1164,10 @@ class Lifecycle:
                 "safety": None, "worker": safety.process_identity(os.getpid()), "error": None}
 
     def prepare(self, record: dict[str, Any], *, recycle: bool) -> None:
+        if self._operation_upstreams is not None:
+            # Fetch again per build: a long refill run must not build from the commit it saw at its start.
+            self._operation_upstreams.pop(Path(record["repo"]["source_clone"]).resolve(), None)
+        adding = False
         try:
             settings = self.record_upstream(record)
             ref, oid = settings.upstream_ref, settings.commit
@@ -1174,6 +1184,7 @@ class Lifecycle:
                 self.validate_path(path)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 self.transition(record, "build", "git worktree add")
+                adding = True
                 from worktree_enforcement import require_managed_build
                 # Serialize changes to shared Git worktree metadata. Checkout
                 # hooks can still inspect claims while Git creates the spare.
@@ -1185,13 +1196,17 @@ class Lifecycle:
                         raise ValueError(refusal)
                     env = preparation.checkout_env(record)
                     if not config.sparse_exclude:
-                        wt.git(self.source(), "worktree", "add", "--detach", str(path), oid, env=env)
+                        wt.git(self.source(), "worktree", "add", "--detach", str(path), oid, env=env,
+                               timeout=CHECKOUT_TIMEOUT)
                     else:
                         # Excluded paths are never written (and never smudged); the index keeps them, so commits do too.
                         wt.git(self.source(), "worktree", "add", "--no-checkout", "--detach", str(path), oid, env=env)
                         wt.git(path, "sparse-checkout", "set", "--no-cone", "/*",
                                *(f"!/{excluded}" for excluded in config.sparse_exclude))
-                        wt.git(path, "checkout", "--detach", oid, env=env)
+                        wt.git(path, "checkout", "--detach", oid, env=env, timeout=CHECKOUT_TIMEOUT)
+                adding = False
+                # Leave the add phase: a later failure must not look like a partial tree to reconcile.
+                self.transition(record, "build", "worktree added")
             record["upstream"] = {"ref": ref, "oid": oid}
             selected = (preparation.steps_to_refresh(record, config, preparation.inputs(config, path))
                         if recycle and stable else config.setup)
@@ -1208,7 +1223,27 @@ class Lifecycle:
             record["state"] = "failed"
             record["worker"] = None
             self.fail(record, exc)
+            if adding and self.remove_partial_build(record):
+                raise ValueError(f"prepare {record['id']} removed its partial tree: {exc}") from exc
             raise ValueError(f"prepare {record['id']} kept {record['path']}: {exc}; log: {record['error']['log']}") from exc
+
+    def remove_partial_build(self, record: dict[str, Any]) -> bool:
+        """Remove a tree whose build stopped while Git created it (callers check that).
+
+        Nobody took it and no setup ran, so it holds no work. A killed add leaves it
+        locked "initializing" with an empty index; "--force --force" removes it.
+        """
+        op = record["operation"]
+        if op.get("name") != "build" or record.get("holder"):
+            return False
+        path = Path(record["path"])
+        source = Path(record["repo"]["source_clone"])
+        if not any(registration_matches(r, path) for r in wt.records(source)):
+            return False
+        wt.git(source, "worktree", "remove", "--force", "--force", "--", str(path))
+        record.update(state="removed", worker=None)
+        self.transition(record, "build", "partial tree removed")
+        return True
 
     def maintain(self, *, closeouts_only: bool = False) -> dict[str, Any]:
         self.initialize()
