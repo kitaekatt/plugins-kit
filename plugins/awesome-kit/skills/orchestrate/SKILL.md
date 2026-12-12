@@ -260,6 +260,10 @@ technique_skill:
             Each brief names the goal, paths and exclusive file ownership, constraints,
             premises and dependency checks, named verification, authorized side effects,
             and return shape.
+            A check you ask a unit to run names the step it is for ("run the full suites before
+            this push", not "run the full suites"). The brief tells the unit that a requested
+            check is not a standing rule for later steps unless a document line (the
+            repository's AGENTS.md or guide, or this brief) states that rule.
             A Codex unit does not commit by default: dispatch it with `--no-commit` and say
             "do not commit; the orchestrator commits" in the brief. Only a repository that
             lists its `.git` paths as writable roots (Afterplay's `codex-sandbox-roots`)
