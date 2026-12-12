@@ -145,6 +145,11 @@ sits is COMPLIANT -- reaching the mature home is an opportunity, never a defect.
 
 CRP says: every reader who lands on the doc should need all of it.
 
+PD-3 and PD-7 apply only to agent-read docs: a seed (a SKILL.md, a CLAUDE.md, or
+a repo path named in a non-markdown file under `.claude/`) reaches the doc
+through read links (PD-13; `discover_all.py` field `readReach`). An unread doc
+is audited only on request, and no size criterion applies to it.
+
 ### PD-3. Unitary reading task
 
 **Rule:** all sections of the doc fire on the same sub-trigger. A doc bundling
@@ -237,6 +242,28 @@ never has to go and read it:
 
 **Severity:** FAIL (taxonomy G_claude_md_back_reference) on dependency
 back-citations.
+
+### PD-13. Link kind matches how the target is read
+
+**Rule:** a line that links to a document uses one of the link forms in
+[cohesion-principles](../cohesion-principles.md) `summarize_and_reference.link_forms`.
+A line with "Search when" is a search link; any other link is a read link. A
+read link puts its target in the agent-read group (PD-3 and PD-7 apply); a
+search link does not.
+
+**Why ADP:** the link kind is the edge type of the load graph. A read link to a
+record loads the whole record for a fact that a search finds. A search link to
+short guidance hides guidance that the reader needs whole.
+
+**Test:** for each link to a document, classify the target by its content.
+
+- A read link to a log, evidence, archive, dataset or corpus document is a FAIL
+  (taxonomy U_wrong_link_kind, disposition FIX): rewrite the line as a search
+  link and keep its trigger.
+- A search link to short guidance is a JUDGMENT (taxonomy U_wrong_link_kind,
+  disposition IMPROVE): rewrite the line as a read link.
+- A large target is a signal to check, not proof. Classify the target by its
+  content, not by its size.
 
 ## CCP (no duplication of skill content)
 
@@ -337,7 +364,7 @@ exempt only from criteria that assume live guidance: PD-2 maturation, PD-8
 duplication, PD-H1 link resolution, and the mechanical
 `N_broken_link_identified_target` and `R_stale_anchor` checks. Repointing or
 replacing historical evidence can falsify the record. All other criteria still
-apply, including PD-3 / PD-7 size limits, PD-4 discoverability, PD-11 ancestor
+apply, including PD-4 discoverability, PD-11 ancestor
 conventions, and the ASCII (`O_non_ascii_lookalike`) and absolute-path
 (`P_foreign_absolute_path`) checks.
 
@@ -427,10 +454,12 @@ exception is declared, the built-in checks behave exactly as before.
 - Any FAIL finding (PD-5 chain, PD-6 back-reference, PD-8 live duplication, PD-9
   stranded agent facts in README, PD-10 unverifiable generation provenance,
   PD-12 unverifiable observation provenance, PD-H1 broken link, PD-11
-  ancestor-convention violation) -> file is NON-COMPLIANT.
+  ancestor-convention violation, PD-13 read link to a record) -> file is
+  NON-COMPLIANT.
 - Only PASS / INFO / JUDGMENT findings, and no PD-1 decline -> file is
   COMPLIANT.
-- JUDGMENT findings (PD-2 maturation, PD-3 split candidacy, PD-4 orphan) and
+- JUDGMENT findings (PD-2 maturation, PD-3 split candidacy, PD-4 orphan, PD-13
+  search link to guidance) and
   INFO findings are advisory; they do not escalate to FAIL on subsequent runs
   even if unaddressed.
 
@@ -457,6 +486,7 @@ goldens all key on them, so they are carried verbatim.
 | `hygiene_thresholds` | FAIL (PD-H1, PD-7) | PD-7, PD-H1 |
 | `mechanical_convention_hygiene` | INFO | taxonomy N-R |
 | `ancestor_convention_conformance` | FAIL | PD-11 |
+| `link_kind_matches_reading` | FAIL (read link to a record) / JUDGMENT (search link to guidance) | PD-13 |
 
 ### Taxonomy ids
 
@@ -481,6 +511,7 @@ goldens all key on them, so they are carried verbatim.
 | `R_stale_anchor` | FIX |
 | `S_ancestor_convention_violation` | FIX |
 | `T_dated_record_missing_provenance` | IMPROVE |
+| `U_wrong_link_kind` | FIX |
 | `K_unclassified` | SPECIAL |
 | `N_user_standard_violation` | SERIOUS |
 

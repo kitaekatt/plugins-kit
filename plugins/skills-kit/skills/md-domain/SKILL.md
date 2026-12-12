@@ -37,13 +37,13 @@ For each task, load the selected lane procedure and artifact standards.
 
 ## Shipped size thresholds
 
-Configured values take precedence. Each overage is FAIL / FIX by default; `size_violation: improve` makes it advisory.
+Configured values take precedence. Each overage is FAIL / FIX by default; `size_violation: improve` makes it advisory. An unread project document has no size limit.
 
 | Artifact / check | Threshold |
 |---|---:|
 | SKILL.md or CLAUDE.md body | 500 effective lines or ~3000 tokens |
 | Root / child CLAUDE.md or AGENTS.md | 200 / 60 effective lines |
-| Project document | 500 effective lines or ~3000 tokens |
+| Project document read by agents (`readReach: agent-read`) | 500 effective lines or ~3000 tokens |
 | Skill description / name | 160 / 64 characters |
 | Technique wrapper / imported target | 40 / 50 lines |
 

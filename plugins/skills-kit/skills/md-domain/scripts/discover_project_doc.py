@@ -480,10 +480,34 @@ def _compile_mention_regex(basenames: set[str]):
     return re.compile(rf"(?<!{_MENTION_CHARS}){prefix}({alts})(?![\w-]|\.\w)")
 
 
+def resolve_path_reference(
+    target: str,
+    citer_dir: Path,
+    root: Path,
+    known: dict[str, Path],
+) -> Path | None:
+    """The known file a path written in a citer names, or None.
+
+    The path is tried relative to the citer's directory first, then relative
+    to the project root; `known` maps normalized path strings to files. Shared
+    by the inbound index and the read-reach closure so both resolve a link the
+    same way.
+    """
+    target = target.replace("\\", "/")
+    for base in (citer_dir, root):
+        hit = known.get(os.path.normpath(os.path.join(str(base), target)))
+        if hit is not None:
+            return hit
+    return None
+
+
 def _resolve_mention(
     mention: str,
     name: str,
     by_basename: dict[str, list[Path]],
+    citer_dir: Path | None = None,
+    root: Path | None = None,
+    by_path: dict[str, Path] | None = None,
 ) -> Path | None:
     """Which candidate (if any) a single citation mention refers to.
 
@@ -491,6 +515,9 @@ def _resolve_mention(
     is ambiguous whenever two candidates share it (two README.md files in
     different directories being the common case):
 
+      * A mention that names an existing candidate relative to the citer's
+        directory, or else relative to the project root, credits that
+        candidate (see `resolve_path_reference`).
       * If exactly one candidate in the whole tree carries this basename, the
         mention is unambiguous regardless of whether it was path-qualified --
         credit that candidate.
@@ -502,6 +529,10 @@ def _resolve_mention(
       * A bare mention (no separator) with more than one same-named candidate
         is ambiguous and credits nobody.
     """
+    if by_path is not None and citer_dir is not None and root is not None:
+        hit = resolve_path_reference(mention, citer_dir, root, by_path)
+        if hit is not None:
+            return hit
     same_name = by_basename.get(name, [])
     if len(same_name) == 1:
         return same_name[0]
@@ -521,6 +552,8 @@ def _index_citer(
     mention_re,
     by_basename: dict[str, list[Path]],
     inbound: dict[str, set[str]],
+    root: Path | None = None,
+    by_path: dict[str, Path] | None = None,
 ) -> None:
     """Record which candidates a single citer file's body mentions."""
     if mention_re is None:
@@ -532,7 +565,9 @@ def _index_citer(
     spath = str(path)
     for match in mention_re.finditer(text):
         prefix, name = match.group(1), match.group(2)
-        credited = _resolve_mention(prefix + name, name, by_basename)
+        credited = _resolve_mention(
+            prefix + name, name, by_basename, path.parent, root, by_path
+        )
         if credited is None:
             continue
         if str(credited) == spath:
@@ -561,17 +596,27 @@ def build_inbound_index(
     by_basename: dict[str, list[Path]] = {}
     for candidate in candidates:
         by_basename.setdefault(candidate.name, []).append(candidate)
+    by_path = {os.path.normpath(str(c)): c for c in candidates}
     mention_re = _compile_mention_regex(set(by_basename))
     inbound: dict[str, set[str]] = {str(c): set() for c in candidates}
 
-    for path in _walk_files(root, include_dirs=include_dirs):
-        if path.suffix.lower() not in _CITER_EXT and not path.name.lower().endswith(
-            MARKDEEP_SUFFIX
-        ):
+    citers = [
+        path
+        for path in _walk_files(root, include_dirs=include_dirs)
+        if (
+            path.suffix.lower() in _CITER_EXT
+            or path.name.lower().endswith(MARKDEEP_SUFFIX)
+        )
+        and not _has_skipped_segment(path, root)
+    ]
+    # Citers obey the same VCS ignore policy as subjects (collect_candidates):
+    # a copy of the tree under an ignored directory (an agent worktree) is
+    # not part of the project's load graph.
+    ignored = vcs_ignore.ignored_paths(citers, root=root)
+    for path in citers:
+        if path in ignored:
             continue
-        if _has_skipped_segment(path, root):
-            continue
-        _index_citer(path, mention_re, by_basename, inbound)
+        _index_citer(path, mention_re, by_basename, inbound, root, by_path)
 
     # Extra citers live OUTSIDE the project tree (plugin cache), so the
     # in-tree skip-segment check does not apply -- index them directly.
@@ -588,6 +633,8 @@ def describe(path: Path, inbound: dict[str, list[Path]], root: Path) -> dict:
     # Self-citation is already excluded during indexing (by exact path
     # equality); filtered again here as a cheap no-op safety net.
     citing = [c for c in citing if c != path]
+    # cited_by is a sample of at most 5 citers; inbound_citations is the
+    # full count.
     cited_by = []
     for c in citing[:5]:
         try:

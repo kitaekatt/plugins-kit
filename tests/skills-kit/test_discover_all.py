@@ -79,6 +79,13 @@ Run /ghost-skill for details.
 """
 
 
+ROOT_CLAUDE_MD = """# root
+
+- [Guide](docs/guide.md). Must read when you change the project.
+- [Output](docs/generated.md). Should read when you check the output.
+"""
+
+
 @pytest.fixture
 def project(tmp_path, monkeypatch):
     """A git project with one subject of each lane and the things to skip."""
@@ -88,7 +95,8 @@ def project(tmp_path, monkeypatch):
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     _write(root / ".gitignore", "ignored/\n")
 
-    _write(root / "CLAUDE.md", "# root\n")
+    # The root CLAUDE.md links both project docs, so both are agent-read.
+    _write(root / "CLAUDE.md", ROOT_CLAUDE_MD)
     _write(root / "sub" / "CLAUDE.md", "# sub\n")
     _write(root / "sub" / "AGENTS.md", "# shadowed by the CLAUDE.md beside it\n")
     _write(root / "agents" / "AGENTS.md", "# an AGENTS.md with no CLAUDE.md\n")
@@ -252,10 +260,91 @@ class TestExclusions:
         monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "config"))
         root = tmp_path / "bare"
         _write(root / "docs" / "only.md", "# only\n")
-        result = _build(root)
+        result = _build(root, project_docs="all")
         assert set(result["lanes"]) == {"audit_project_doc"}
         empty = {s["path"] for s in result["skipped"] if s["kind"] == "lane"}
         assert empty == {"audit_skill", "audit_claude_md", "audit_references"}
+
+
+class TestReadReach:
+    """Project docs split into agent-read (reached from an agent surface by
+    read links) and unread; the default audit takes only the agent-read."""
+
+    def _reach(self, result):
+        return {
+            f["path"]: f["readReach"] for f in result["lanes"]["audit_project_doc"]["files"]
+        }
+
+    def test_an_unlinked_doc_is_unread_and_left_out_by_default(self, project):
+        _write(project / "docs" / "notes.md", "# notes nobody links\n")
+        result = _build(project)
+        assert project / "docs" / "notes.md" not in _paths(result, "audit_project_doc")
+        assert result["readReach"]["unread"] == ["docs/notes.md"]
+        assert result["readReach"]["selected"] == "agent-read"
+        assert result["counts"]["projectDocAgentRead"] == 2
+        assert result["counts"]["projectDocUnread"] == 1
+        assert result["counts"]["audit_project_doc"] == 2
+
+    def test_read_links_are_followed_transitively(self, project):
+        _write(project / "docs" / "guide.md", "# Guide\n\nSee [deeper](deep/more.md).\n")
+        _write(project / "docs" / "deep" / "more.md", "Then [last](../../notes/last.md).\n")
+        _write(project / "notes" / "last.md", "# last\n")
+        result = _build(project)
+        assert {project / "docs" / "deep" / "more.md", project / "notes" / "last.md"} <= _paths(
+            result, "audit_project_doc"
+        )
+
+    def test_a_skill_subject_seeds_the_set(self, project):
+        skill_md = project / ".claude" / "skills" / "alpha" / "SKILL.md"
+        _write(skill_md, SKILL_MD + "\nRead `docs/from-skill.md` first.\n")
+        _write(project / "docs" / "from-skill.md", "# from skill\n")
+        assert project / "docs" / "from-skill.md" in _paths(_build(project), "audit_project_doc")
+
+    def test_a_search_link_does_not_add_its_target(self, project):
+        _write(project / "CLAUDE.md", ROOT_CLAUDE_MD + "- [Log](docs/log.md). Search when you trace a run.\n")
+        _write(project / "docs" / "log.md", "# log\n")
+        result = _build(project)
+        assert "docs/log.md" in result["readReach"]["unread"]
+
+    def test_a_read_link_wins_over_a_search_link(self, project):
+        _write(project / "CLAUDE.md", ROOT_CLAUDE_MD + "- [Log](docs/log.md). Search when you trace a run.\n")
+        _write(project / "sub" / "CLAUDE.md", "# sub\n\nRead [the log](../docs/log.md) before you start.\n")
+        _write(project / "docs" / "log.md", "# log\n")
+        assert project / "docs" / "log.md" in _paths(_build(project), "audit_project_doc")
+
+    def test_a_directory_link_reaches_its_index_doc(self, project):
+        _write(project / "CLAUDE.md", ROOT_CLAUDE_MD + "- [Area](docs/area/). Must read when you work there.\n")
+        _write(project / "docs" / "area" / "README.md", "# area\n")
+        assert project / "docs" / "area" / "README.md" in _paths(_build(project), "audit_project_doc")
+
+    def test_a_path_named_in_a_claude_script_seeds_the_set(self, project):
+        _write(project / ".gitignore", "ignored/\n.claude/worktrees/\n")
+        _write(project / ".claude" / "workflows" / "run.js", "const SHEET = 'docs/sheet.md'\n")
+        _write(project / "docs" / "sheet.md", "# sheet\n")
+        _write(project / ".claude" / "worktrees" / "w1" / "hook.sh", "cat docs/copy.md\n")
+        _write(project / "docs" / "copy.md", "# named only from an ignored worktree\n")
+        result = _build(project)
+        assert project / "docs" / "sheet.md" in _paths(result, "audit_project_doc")
+        assert "docs/copy.md" in result["readReach"]["unread"]
+
+    def test_records_carry_their_group(self, project):
+        _write(project / "docs" / "notes.md", "# notes\n")
+        reach = self._reach(_build(project, project_docs="all"))
+        assert reach[str(project / "docs" / "guide.md")] == "agent-read"
+        assert reach[str(project / "docs" / "notes.md")] == "unread"
+
+    def test_unread_selects_only_the_unread_group(self, project):
+        _write(project / "docs" / "notes.md", "# notes\n")
+        result = _build(project, project_docs="unread")
+        assert _paths(result, "audit_project_doc") == {project / "docs" / "notes.md"}
+        assert result["counts"]["audit_project_doc"] == 1
+
+    def test_the_cli_option_and_the_stderr_counts(self, project, capsys):
+        _write(project / "docs" / "notes.md", "# notes\n")
+        assert discover_all.main(_cli(project, "--project-docs", "all")) == 0
+        captured = capsys.readouterr()
+        assert len(json.loads(captured.out)["lanes"]["audit_project_doc"]["files"]) == 3
+        assert "projectDocAgentRead=2 projectDocUnread=1" in captured.err
 
 
 class TestOwnership:
