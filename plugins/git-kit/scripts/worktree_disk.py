@@ -51,4 +51,5 @@ def floor_refusal(free: float, floor: float) -> str | None:
             "until disk space is freed (user git_kit.worktrees.disk_floor_percent). To free space from a Claude "
             f"session, run {script} reap-aged --min-hours 72 --repo <source clone> (a dry run; add --apply to "
             "retire unused worktrees older than 72 h), and report which worktrees were old so the gap that "
-            "left them can be found")
+            "left them can be found. Do not work around this limit: make no clone, copy or checkout in another "
+            "place. If reap-aged frees nothing, stop and ask the user how to free disk space")

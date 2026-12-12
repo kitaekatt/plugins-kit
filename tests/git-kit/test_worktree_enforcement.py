@@ -137,6 +137,7 @@ def test_disk_floor_denies_every_creation(lifecycle, tmp_path):
         response = run_hook(repo, tool, data)["hookSpecificOutput"]
         assert response["permissionDecision"] == "deny", data
         assert re.search(r"DISK_BELOW_FLOOR: free \d+(\.\d+)?% <= floor 100%", response["permissionDecisionReason"]), response
+        assert "Do not work around this limit" in response["permissionDecisionReason"], response
     assert run_hook(other, "Bash", {"command": "git status"}) == {}
     assert run_hook(other, "Bash", {"command": "echo 'git clone x y'"}) == {}
     assert not (other.parent / "raw").exists() and not (other.parent / "copy").exists()
