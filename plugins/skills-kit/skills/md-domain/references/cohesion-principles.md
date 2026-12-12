@@ -667,8 +667,10 @@ content_allocation:
         - [Name](path). Must read when <trigger>.
         - [Name](path). Should read when <trigger>.
         - [Name](path). Search when <trigger>.
+      Inside a sentence, a search link can also be: search `<path>` for "<section>".
       A line with "Search when" is a search link: the reader searches the target for what it
-      needs. Any other link is a read link: the reader reads the target whole. Link a log,
+      needs. In the inline form, only the path right after "search" is a search link. Any
+      other link is a read link: the reader reads the target whole. Link a log,
       evidence, archive, dataset or corpus document with a search link; link short guidance with
       a read link. The audit criterion is link_kind_matches_reading (project-doc-standards.md
       PD-13).

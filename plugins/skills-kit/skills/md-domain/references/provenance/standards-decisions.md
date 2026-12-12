@@ -839,7 +839,7 @@ claude_md:
 
     - id: read_reach_and_link_kind
       keywords: [read reach, agent-read, unread, readReach, read_reach.py, link forms, Search when, link_kind_matches_reading, U_wrong_link_kind, PD-13, PD-3, PD-7, PD-12, size limits, discover_all.py, cited_by]
-      summary: "Size criteria (PD-3, PD-7) apply only to project docs that agents read: the seeds and their read-link closure. Every other project doc is audited on request only, with no size criterion. Link lines use three forms (Must read / Should read / Search when), owned by cohesion-principles summarize_and_reference.link_forms; criterion link_kind_matches_reading (PD-13) checks that the link kind matches the target."
+      summary: "Size criteria (PD-3, PD-7) apply only to project docs that agents read: the seeds and their read-link closure. Every other project doc is audited on request only, with no size criterion. Link lines use three forms (Must read / Should read / Search when), plus the inline search form search `<path>` for \"<section>\" (user, 2026-12-12), owned by cohesion-principles summarize_and_reference.link_forms; criterion link_kind_matches_reading (PD-13) checks that the link kind matches the target."
       detail: |
         Surface: discover_all.py (read_reach.py) splits project docs into
         agent-read and unread; project-doc-detect.js drops size criteria for
