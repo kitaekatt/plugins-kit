@@ -12,9 +12,12 @@ are the agent surfaces:
 
 A link is a markdown link target, a backtick-quoted doc path, or an `@path`
 import. A link on a line that says "Search when" is a search link and adds no
-target; any other link is a read link. A doc reached by any read link is
-agent-read, so a read link wins over a search link to the same doc. The link
-forms are owned by cohesion-principles.md `summarize_and_reference`.
+target. So is the link right after the word "search" in the inline form
+search `<path>` for "<section>" (or search [Name](path) for "<section>");
+other links on that line stay read links. Any other link is a read link.
+A doc reached by any read link is agent-read, so a read link wins over a
+search link to the same doc. The link forms are owned by cohesion-principles.md
+`summarize_and_reference`.
 
 A path resolves against the citer's directory, then the project root
 (discover_project_doc.resolve_path_reference). A directory target reaches its
@@ -44,6 +47,10 @@ _LINK_RE = re.compile(
 # A repo path named in a script, hook or settings file.
 _SURFACE_PATH_RE = re.compile(rf"(?<![\w./-])((?:\.{{1,2}}/)?[\w.-]+(?:/[\w.-]+)*{_DOC_SUFFIX})(?![\w-])")
 _SEARCH_RE = re.compile(r"\bsearch when\b", re.IGNORECASE)
+# Inline search link: search `<path>` for "<section>" (or a markdown link).
+_INLINE_SEARCH_RE = re.compile(
+    r'\bsearch\s+(?:`[^`\s]+`|\[[^\]]*\]\([^)\s]+\))\s+for\s+"', re.IGNORECASE
+)
 _INDEX_NAMES = ("README.md", "AGENTS.md", "index.md")
 
 
@@ -78,7 +85,10 @@ def read_link_targets(citer: Path, root: Path, known: dict[str, Path]) -> list[P
     for line in _read(citer).splitlines():
         if _SEARCH_RE.search(line):
             continue
+        searched = [m.span() for m in _INLINE_SEARCH_RE.finditer(line)]
         for match in _LINK_RE.finditer(line):
+            if any(start <= match.start() < end for start, end in searched):
+                continue
             target = next(g for g in match.groups() if g)
             out.extend(_resolve(target, citer, root, known))
     return out

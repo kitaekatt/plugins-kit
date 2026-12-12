@@ -247,7 +247,10 @@ back-citations.
 
 **Rule:** a line that links to a document uses one of the link forms in
 [cohesion-principles](../cohesion-principles.md) `summarize_and_reference.link_forms`.
-A line with "Search when" is a search link; any other link is a read link. A
+A line with "Search when" is a search link. The inline form
+search `<path>` for "<section>" (for example: search `docs/DECISIONS.md` for
+"Moments (5 Dec)") is also a search link, for that path only. Any other link is
+a read link. A
 read link puts its target in the agent-read group (PD-3 and PD-7 apply); a
 search link does not.
 

@@ -315,6 +315,31 @@ class TestReadReach:
         result = _build(project)
         assert "docs/log.md" in result["readReach"]["unread"]
 
+    def test_an_inline_search_link_does_not_add_its_target(self, project):
+        _write(
+            project / "CLAUDE.md",
+            ROOT_CLAUDE_MD
+            + 'Details: read `docs/rules.md`, then search `docs/log.md` for "Moments (5 Dec)".\n'
+            + 'Or SEARCH [the archive](docs/archive.md) for "Runs".\n',
+        )
+        _write(project / "docs" / "log.md", "# log\n")
+        _write(project / "docs" / "archive.md", "# archive\n")
+        _write(project / "docs" / "rules.md", "# rules\n")
+        result = _build(project)
+        assert {"docs/log.md", "docs/archive.md"} <= set(result["readReach"]["unread"])
+        assert project / "docs" / "rules.md" in _paths(result, "audit_project_doc")
+
+    def test_a_backtick_path_without_search_for_is_a_read_link(self, project):
+        _write(project / "CLAUDE.md", ROOT_CLAUDE_MD + "Search the code, then read `docs/log.md` for context.\n")
+        _write(project / "docs" / "log.md", "# log\n")
+        assert project / "docs" / "log.md" in _paths(_build(project), "audit_project_doc")
+
+    def test_a_read_link_wins_over_an_inline_search_link(self, project):
+        _write(project / "CLAUDE.md", ROOT_CLAUDE_MD + 'Search `docs/log.md` for "Runs".\n')
+        _write(project / "sub" / "CLAUDE.md", "# sub\n\nRead [the log](../docs/log.md) before you start.\n")
+        _write(project / "docs" / "log.md", "# log\n")
+        assert project / "docs" / "log.md" in _paths(_build(project), "audit_project_doc")
+
     def test_a_read_link_wins_over_a_search_link(self, project):
         _write(project / "CLAUDE.md", ROOT_CLAUDE_MD + "- [Log](docs/log.md). Search when you trace a run.\n")
         _write(project / "sub" / "CLAUDE.md", "# sub\n\nRead [the log](../docs/log.md) before you start.\n")
