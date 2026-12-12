@@ -2,8 +2,7 @@
 
 Covers the shipped defaults, layer precedence (a later layer's list replaces
 the lower list wholesale), every loud error, effort findings collected across
-all layers, the describe-ranked lane_route (and the deprecated agent_route
-shim), the resolve_standards JSON block, the
+all layers, the describe-ranked lane_route, the resolve_standards JSON block, the
 `skills_kit_tool.py lane-models` CLI, and the parity between CORE_IDS and the
 core-id list the generated LANE_ROUTE_CHUNK carries.
 """
@@ -30,8 +29,6 @@ from skills_kit_lib.lane_models import (
     IncompleteLaneModelsError,
     LaneModelsError,
     NoRunnableLaneModelError,
-    agent_route,
-    agent_routes,
     lane_route,
     lane_routes,
     load_lane_models,
@@ -230,33 +227,6 @@ def test_an_error_in_any_layer_outranks_findings(roots):
     with pytest.raises(LaneModelsError) as exc:
         load_lane_models(project, home)
     assert not isinstance(exc.value, IncompleteLaneModelsError)
-
-
-# -- agent_route (deprecated shim) ---------------------------------------------
-
-
-def test_agent_route_is_a_deprecated_shim_that_keeps_the_core_id_filter():
-    # Revert that turns this RED: drop the DeprecationWarning, or change the
-    # shim's behaviour (it must stay the old filter for the policy window).
-    entries = [
-        {"id": "luna", "effort": "high"},
-        {"id": "sonnet", "effort": "low"},
-        {"id": "qwen38-5090", "effort": "medium"},
-        {"id": "haiku", "effort": "low"},
-    ]
-    with pytest.warns(DeprecationWarning, match="use lane_route"):
-        route = agent_route(entries)
-    assert route["run"] == [{"id": "sonnet", "effort": "low"}, {"id": "haiku", "effort": "low"}]
-    assert route["dropped"] == [
-        {"id": "luna", "effort": "high", "reason": "not runnable by agent()/Agent"},
-        {"id": "qwen38-5090", "effort": "medium", "reason": "not runnable by agent()/Agent"},
-    ]
-    with pytest.warns(DeprecationWarning, match="use lane_route"):
-        with pytest.raises(NoRunnableLaneModelError, match="luna \\(high\\)"):
-            agent_route([{"id": "luna", "effort": "high"}])
-    with pytest.warns(DeprecationWarning, match="use lane_routes"):
-        block = agent_routes(load_lane_models())
-    assert list(block) == list(AGENT_ONLY_FAMILIES)
 
 
 # -- lane_route: describe ranking --------------------------------------------

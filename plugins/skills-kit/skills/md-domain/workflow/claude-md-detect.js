@@ -178,6 +178,23 @@ if (sizeViolation !== 'fail' && sizeViolation !== 'improve') {
   throw new Error(`md-domain detect lane requires args.sizeViolation = fail | improve, got ${JSON.stringify(sizeViolation)}.`)
 }
 
+// sizeCutClause states the cut target for each breached size limit as a
+// number: 0.8 of the limit (audit-lane.md, "Size remediation target"). lines
+// and tokens are the measured counts, or null when not precomputed; then each
+// limit gets a conditional target.
+function sizeCutClause(maxLines, maxTokens, lines, tokens) {
+  const lineCut = `cut to at most ${Math.floor(maxLines * 4 / 5)} lines`
+  const tokenCut = `cut to at most ~${Math.floor(maxTokens * 4 / 5)} tokens`
+  const tail = 'State the target and the current size in the finding.'
+  if (typeof lines !== 'number' || typeof tokens !== 'number') {
+    return `Target: over ${maxLines} lines -> ${lineCut}; over ~${maxTokens} tokens -> ${tokenCut}. ${tail}`
+  }
+  const parts = []
+  if (lines > maxLines) parts.push(`${lines} lines is over ${maxLines}: ${lineCut}`)
+  if (tokens > maxTokens) parts.push(`~${tokens} tokens is over ~${maxTokens}: ${tokenCut}`)
+  return parts.length === 0 ? '' : `Target for each breached limit: ${parts.join('; ')}. ${tail}`
+}
+
 // lane-route: begin (shared chunk; the generator rewrites this region)
 // laneModels is REQUIRED: this lane family's resolved route from
 // scripts/resolve_standards.py (lane_models.<family>), threaded by the caller.
@@ -497,7 +514,7 @@ function lanePrompt(f) {
     : `No criteria were disabled for this run; apply every criterion normally.`
   const sizeViolationClause = sizeViolation === 'improve'
     ? `SIZE POLICY. Every mechanical size overage (body limits and @import target limits) is advisory: emit severity INFO and disposition IMPROVE; do not instruct FAIL or FIX. This is the configured audit.size_violation: improve exception.`
-    : `SIZE POLICY. Every mechanical size overage (body limits and @import target limits) is FAIL and disposition FIX. Remediate each to 0.8X or less; CRP guides placement but cannot waive the finding.`
+    : `SIZE POLICY. Every mechanical size overage (body limits and @import target limits) is FAIL and disposition FIX. Each finding states its cut target as a number; for the body, use the targets in step 1; for an @import target, the target is 0.8 of the limit the validator row names. CRP guides placement but cannot waive the finding.`
 
   // f.dimension is a HINT from the caller, never a fact -- see the
   // CLAUDE_MD_CONTRACT_BLOCK_RE comment above. When the caller already
@@ -557,7 +574,7 @@ Dimension: ${dimension}
 ${routingClause}
 
 Steps:
-1. Read the target file. Count its lines (report as \`lines\`) and estimate tokens, ~chars/4 (report as \`approx_tokens\`). R-3 limits: root CLAUDE.md bodies are at most 200 effective lines; child bodies are at most 60; every body is also at most 500 lines and ~3000 tokens. Include all breached values in one size finding; if the mechanical validator already reports the body-size finding, add the role-specific breach to that finding rather than duplicating it. ${sizeViolation === 'improve' ? 'Overages are advisory (severity INFO, disposition IMPROVE); do not treat size as a gate or require a reduction. CRP can guide placement.' : 'Exceeding ANY applicable limit is FAIL, taxonomy F_hygiene_threshold, disposition FIX, with a target of 0.8X or less. CRP can guide placement but never waive the FAIL.'}
+1. Read the target file. Count its lines (report as \`lines\`) and estimate tokens, ~chars/4 (report as \`approx_tokens\`). R-3 limits: root CLAUDE.md bodies are at most 200 effective lines; child bodies are at most 60; every body is also at most 500 lines and ~3000 tokens. Include all breached values in one size finding; if the mechanical validator already reports the body-size finding, add the role-specific breach to that finding rather than duplicating it. ${sizeViolation === 'improve' ? 'Overages are advisory (severity INFO, disposition IMPROVE); do not treat size as a gate or require a reduction. CRP can guide placement.' : 'Exceeding ANY applicable limit is FAIL, taxonomy F_hygiene_threshold, disposition FIX. ' + sizeCutClause(f.role === 'root' ? 200 : f.role === 'child' ? 60 : 500, 3000, null, null) + ' CRP can guide placement but never waive the FAIL.'}
 2. Read the audit criteria and role-to-criteria map at ${refs.criteria}. This file is self-contained: every testable rule is stated together with the CCP / CRP / ADP principle it derives from. Do NOT load any other framework document -- everything needed to classify is in this one file. (Principle recap so you can apply them without re-derivation: CCP = content that changes for the same reason belongs together; a rule duplicated across scopes is a FAIL. CRP = a fact lives in the smallest scope whose readers all need it. ADP = cross-file references must resolve and run downward in load order; a broken or stale reference is a FAIL.)
 3. ${parentClause}
 3.5. ${ancestorConventionsClause}

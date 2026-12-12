@@ -89,7 +89,7 @@ LANE_CORE_IDS = tuple(sorted(model_declaration.CORE_IDS))
 # ---------------------------------------------------------------------------
 # Lane route chunk: shared by every md-domain workflow script that dispatches an
 # agent. It guards the REQUIRED args.laneModels = {run, dropped} (resolved by
-# scripts/resolve_standards.py through skills_kit_lib.lane_models.agent_route),
+# scripts/resolve_standards.py through skills_kit_lib.lane_models.lane_route),
 # and defines laneAgent(key, prompt, opts), which tries the run entries in order
 # and moves to the next when agent() throws or returns nothing. laneRoutes()
 # is the {dropped, perFile: [{path, used, failed}]} record every script returns
@@ -865,6 +865,29 @@ DETECT_SIZE_VIOLATION_CHUNK = (
     "}\n"
 )
 
+# The size remediation target (references/lanes/audit-lane.md, "Size
+# remediation target"): a cut goes to 0.8 of each breached limit, and the
+# finding states the number. The detect prompts state the numbers so the lane
+# model computes none.
+DETECT_SIZE_CUT_CHUNK = """\
+// sizeCutClause states the cut target for each breached size limit as a
+// number: 0.8 of the limit (audit-lane.md, "Size remediation target"). lines
+// and tokens are the measured counts, or null when not precomputed; then each
+// limit gets a conditional target.
+function sizeCutClause(maxLines, maxTokens, lines, tokens) {
+  const lineCut = `cut to at most ${Math.floor(maxLines * 4 / 5)} lines`
+  const tokenCut = `cut to at most ~${Math.floor(maxTokens * 4 / 5)} tokens`
+  const tail = 'State the target and the current size in the finding.'
+  if (typeof lines !== 'number' || typeof tokens !== 'number') {
+    return `Target: over ${maxLines} lines -> ${lineCut}; over ~${maxTokens} tokens -> ${tokenCut}. ${tail}`
+  }
+  const parts = []
+  if (lines > maxLines) parts.push(`${lines} lines is over ${maxLines}: ${lineCut}`)
+  if (tokens > maxTokens) parts.push(`~${tokens} tokens is over ~${maxTokens}: ${tokenCut}`)
+  return parts.length === 0 ? '' : `Target for each breached limit: ${parts.join('; ')}. ${tail}`
+}
+"""
+
 # Only one totals-reducer chunk is shipped: DETECT_REVIEW_TOTALS_CHUNK below,
 # shared verbatim by the three lanes that implement `--review` (audit_claude_md,
 # audit_skill, audit_project_doc). A prior non-review variant, DETECT_TOTALS_CHUNK,
@@ -941,9 +964,9 @@ const totals = results.reduce((acc, r) => {
 WORKFLOW_DIR = MD_DOMAIN / "workflow"
 
 SHARED_CHUNK_TARGETS = {
-    WORKFLOW_DIR / "claude-md-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, DETECT_SIZE_VIOLATION_CHUNK, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
-    WORKFLOW_DIR / "skill-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, DETECT_SIZE_VIOLATION_CHUNK, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
-    WORKFLOW_DIR / "project-doc-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, DETECT_SIZE_VIOLATION_CHUNK, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
+    WORKFLOW_DIR / "claude-md-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, DETECT_SIZE_VIOLATION_CHUNK, DETECT_SIZE_CUT_CHUNK, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
+    WORKFLOW_DIR / "skill-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, DETECT_SIZE_VIOLATION_CHUNK, DETECT_SIZE_CUT_CHUNK, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
+    WORKFLOW_DIR / "project-doc-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, DETECT_SIZE_VIOLATION_CHUNK, DETECT_SIZE_CUT_CHUNK, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
     WORKFLOW_DIR / "coverage-detect.js": [DETECT_DISABLED_CRITERIA_CHUNK, LANE_ROUTE_CHUNK],
     WORKFLOW_DIR / "references-classify.js": [ARGS_NORM_CHUNK, LANE_ROUTE_CHUNK],
     WORKFLOW_DIR / "claude-md-generate.js": [LANE_ROUTE_CHUNK],

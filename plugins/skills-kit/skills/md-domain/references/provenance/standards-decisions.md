@@ -824,11 +824,11 @@ claude_md:
         former evaluate(description, thresholds) shape cannot be adapted to the
         context argument without guessing which shape a callable expects.
         They are not listed in the contract.
-        Follow-up: delete the shims, their tests, and the deprecated entries
-        of contract/public-surface.json (recording them as removed) in the
-        release that carries 0.99.0 or later; the shim
-        test module (test_audit_deprecation_shims.py) fails once the plugin version reaches
-        remove_after. Verification: each shim's rows matched the original
+        Follow-up: done in skills-kit 0.101.0 (user approved the deletion).
+        The shims, their test module and the lane_models agent_route /
+        agent_routes shims are deleted; their contract entries are listed
+        removed; the test module test_public_surface_contract.py is the
+        guard. Verification: each shim's rows matched the original
         functions (commit efd43c8b, skills-kit 0.92.1) over 40229 comparisons
         (6428 generated bodies and the 29 SKILL.md files of the repo through
         each type function, 50 YAML documents through the floors, 45

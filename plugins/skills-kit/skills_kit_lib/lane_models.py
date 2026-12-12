@@ -39,15 +39,13 @@ usable entry its dispatch route: ``agent`` (a Claude core id run by Workflow
 ``agent()`` or the Agent tool) or ``codex`` (a codex harness entry run through
 the md-lane bridge, ``scripts/run_lane.py``). Every other entry is dropped and
 reported with its reason. ``audit_job`` never goes through it, because its
-jobs are ranked by llm-kit's job runner. ``agent_route`` / ``agent_routes`` are
-the deprecated core-id filter (docs/reference/deprecation-policy.md).
+jobs are ranked by llm-kit's job runner.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
-import warnings
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -65,9 +63,6 @@ FAMILIES = AGENT_ONLY_FAMILIES + ("audit_job",)
 SLOT_KEY = "lane_models"
 ENTRY_FIELDS = frozenset({"id", "effort"})
 DEFAULTS_PATH = Path(__file__).resolve().parent / "defaults" / "lane_models.yaml"
-
-#: The reason the deprecated agent_route records for every dropped entry.
-DROP_REASON = "not runnable by agent()/Agent"
 
 #: Dispatch routes lane_route assigns. ``agent``: Workflow agent() or the Agent
 #: tool runs the id. ``codex``: the md-lane bridge runs the codex harness entry.
@@ -105,7 +100,7 @@ class IncompleteLaneModelsError(LaneModelsError):
 
 
 class NoRunnableLaneModelError(LaneModelsError):
-    """agent_route dropped every entry of a family, so nothing can run it."""
+    """lane_route dropped every entry of a family, so nothing can run it."""
 
 
 def _fail(source: str, location: str, message: str) -> None:
@@ -377,64 +372,6 @@ def lane_routes(
         declared = [dict(e) for e in resolved[family]]
         try:
             route = lane_route(declared, project_root=project_root, describe=describe)
-        except NoRunnableLaneModelError as exc:
-            raise NoRunnableLaneModelError(f"{SLOT_KEY}.{family}: {exc}") from exc
-        block[family] = {"declared": declared, **route}
-    return block
-
-
-def _deprecated(old: str, new: str) -> None:
-    warnings.warn(
-        f"skills_kit_lib.lane_models.{old} is deprecated since 0.98.12 and is removed "
-        f"after 0.100.0; use {new}, which ranks with llm-kit describe() and routes codex "
-        "entries (docs/reference/deprecation-policy.md)",
-        DeprecationWarning, stacklevel=3,
-    )
-
-
-def agent_route(entries: list[dict]) -> dict[str, list[dict]]:
-    """Deprecated: the core-id filter. Use :func:`lane_route`.
-
-    Splits ``entries`` into the ids agent()/Agent can run and the dropped
-    rest. Returns ``{"run": [{id, effort}, ...], "dropped": [{id, effort,
-    reason}, ...]}``, each in declaration order. Raises
-    ``NoRunnableLaneModelError`` when no entry is runnable.
-    """
-    _deprecated("agent_route", "lane_route")
-    return _core_id_route(entries)
-
-
-def _core_id_route(entries: list[dict]) -> dict[str, list[dict]]:
-    run: list[dict] = []
-    dropped: list[dict] = []
-    for entry in entries:
-        if not isinstance(entry, dict) or "id" not in entry or "effort" not in entry:
-            raise LaneModelsError(f"agent_route: not an {{id, effort}} entry: {entry!r}")
-        if model_declaration.is_core_id(entry["id"]):
-            run.append({"id": entry["id"].strip(), "effort": entry["effort"]})
-        else:
-            dropped.append({"id": entry["id"], "effort": entry["effort"], "reason": DROP_REASON})
-    if not run:
-        names = ", ".join(f"{d['id']} ({d['effort']})" for d in dropped) or "none"
-        raise NoRunnableLaneModelError(
-            f"no declared entry is runnable by agent()/Agent (core ids: "
-            f"{', '.join(sorted(model_declaration.CORE_IDS))}); dropped: {names}"
-        )
-    return {"run": run, "dropped": dropped}
-
-
-def agent_routes(resolved: dict[str, list[dict]]) -> dict[str, dict[str, list[dict]]]:
-    """Deprecated: the core-id filter per family. Use :func:`lane_routes`.
-
-    Covers the agent-only families only. Raises ``NoRunnableLaneModelError``,
-    naming the family, when one of them has nothing runnable.
-    """
-    _deprecated("agent_routes", "lane_routes")
-    block: dict[str, dict[str, list[dict]]] = {}
-    for family in AGENT_ONLY_FAMILIES:
-        declared = [dict(e) for e in resolved[family]]
-        try:
-            route = _core_id_route(declared)
         except NoRunnableLaneModelError as exc:
             raise NoRunnableLaneModelError(f"{SLOT_KEY}.{family}: {exc}") from exc
         block[family] = {"declared": declared, **route}

@@ -210,7 +210,7 @@ def test_a_non_core_run_id_throws_before_any_dispatch(tmp_path: Path, lane: str)
 
 @pytest.mark.parametrize("lane", ["claude-md-detect.js", "project-doc-remediate.js"])
 def test_a_luna_first_declaration_reports_the_drop(tmp_path: Path, lane: str) -> None:
-    # What agent_route makes of [{luna, high}, {sonnet, low}]: luna dropped,
+    # A route for [{luna, high}, {sonnet, low}] with luna dropped and
     # sonnet run. The lane runs sonnet only and carries the drop to its caller.
     dropped = [{"id": "luna", "effort": "high", "reason": "not runnable by agent()/Agent"}]
     args, reply = _args_for(tmp_path, lane)

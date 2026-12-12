@@ -157,6 +157,23 @@ if (sizeViolation !== 'fail' && sizeViolation !== 'improve') {
   throw new Error(`md-domain detect lane requires args.sizeViolation = fail | improve, got ${JSON.stringify(sizeViolation)}.`)
 }
 
+// sizeCutClause states the cut target for each breached size limit as a
+// number: 0.8 of the limit (audit-lane.md, "Size remediation target"). lines
+// and tokens are the measured counts, or null when not precomputed; then each
+// limit gets a conditional target.
+function sizeCutClause(maxLines, maxTokens, lines, tokens) {
+  const lineCut = `cut to at most ${Math.floor(maxLines * 4 / 5)} lines`
+  const tokenCut = `cut to at most ~${Math.floor(maxTokens * 4 / 5)} tokens`
+  const tail = 'State the target and the current size in the finding.'
+  if (typeof lines !== 'number' || typeof tokens !== 'number') {
+    return `Target: over ${maxLines} lines -> ${lineCut}; over ~${maxTokens} tokens -> ${tokenCut}. ${tail}`
+  }
+  const parts = []
+  if (lines > maxLines) parts.push(`${lines} lines is over ${maxLines}: ${lineCut}`)
+  if (tokens > maxTokens) parts.push(`~${tokens} tokens is over ~${maxTokens}: ${tokenCut}`)
+  return parts.length === 0 ? '' : `Target for each breached limit: ${parts.join('; ')}. ${tail}`
+}
+
 // lane-route: begin (shared chunk; the generator rewrites this region)
 // laneModels is REQUIRED: this lane family's resolved route from
 // scripts/resolve_standards.py (lane_models.<family>), threaded by the caller.
@@ -482,7 +499,7 @@ function lanePrompt(f) {
     : `No criteria were disabled for this run; apply every criterion normally.`
   const sizeViolationClause = sizeViolation === 'improve'
     ? `SIZE POLICY. Every mechanical size overage (name, description, body, technique-wrapper, or imported target) is advisory: emit severity INFO and disposition IMPROVE; do not instruct FAIL or FIX. This is the configured audit.size_violation: improve exception.`
-    : `SIZE POLICY. Every mechanical size overage (name, description, body, technique-wrapper, or imported target) is FAIL and disposition FIX. Remediate to 0.8X or less; CRP guides placement but cannot waive the finding.`
+    : `SIZE POLICY. Every mechanical size overage (name, description, body, technique-wrapper, or imported target) is FAIL and disposition FIX. Each finding states its cut target as a number; for the body, use the targets in the size step below; for another limit, the target is 0.8 of the limit the validator row names. CRP guides placement but cannot waive the finding.`
 
   const readStep = isRef
     ? `Read the target reference document. Note the OWNING skill (the \`skills/<name>/\` directory it sits under) and read that skill's SKILL.md too -- you need its index entry for this file and its section headings to judge SR-1 and the back-reference check. Count lines (report as \`lines\`) and estimate tokens, ~chars/4 (report as \`approx_tokens\`). Report \`skill_name\` = the owning skill's name and \`skill_type\` = "(skill reference)".`
@@ -507,21 +524,22 @@ function lanePrompt(f) {
   // further reference documents (skill-standards.md section 10.2).
   const refSplit = `Remediation: split it into further reference documents; the parent lists each one with a link form from cohesion-principles.md summarize_and_reference.link_forms (Must read when / Should read when / Search when).`
   const hasSize = typeof f.lines === 'number' && typeof f.approx_tokens === 'number'
+  const sizeCut = sizeCutClause(500, 3000, f.lines, f.approx_tokens)
   const refHygieneStep = !hasSize
     ? sizeViolation === 'improve'
       ? `Hygiene: size was not precomputed; use the counts from step 1. Over 500 lines OR ~3000 tokens -> one advisory finding, group Hygiene, taxonomy J, severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction. ${refSplit}`
-      : `Hygiene: size was not precomputed; use the counts from step 1. Over 500 lines OR ~3000 tokens -> one FAIL finding, group Hygiene, taxonomy J, disposition FIX. Cut to at most 0.8X for every breached threshold. CRP cannot waive this failure. ${refSplit}`
+      : `Hygiene: size was not precomputed; use the counts from step 1. Over 500 lines OR ~3000 tokens -> one FAIL finding, group Hygiene, taxonomy J, disposition FIX. ${sizeCut} CRP cannot waive this failure. ${refSplit}`
     : (f.lines > 500 || f.approx_tokens > 3000)
       ? sizeViolation === 'improve'
         ? `Hygiene: size is OVER the limit: ${f.lines} effective lines / ~${f.approx_tokens} tokens. Emit one advisory finding, group Hygiene, taxonomy J, severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction. ${refSplit}`
-        : `Hygiene: size is OVER the hard limit: ${f.lines} effective lines / ~${f.approx_tokens} tokens. Emit one FAIL finding, group Hygiene, taxonomy J, disposition FIX. Cut to at most 0.8X for every breached threshold. CRP cannot waive this failure. ${refSplit}`
+        : `Hygiene: size is OVER the hard limit: ${f.lines} effective lines / ~${f.approx_tokens} tokens. Emit one FAIL finding, group Hygiene, taxonomy J, disposition FIX. ${sizeCut} CRP cannot waive this failure. ${refSplit}`
       : `Hygiene: size (${f.lines} lines / ~${f.approx_tokens} tokens) is within the size limit (500 lines, ~3000 tokens). Do not emit a size finding.`
 
   const hygieneStep = isRef
     ? refHygieneStep
     : sizeViolation === 'improve'
       ? `Hygiene: body over 500 lines OR ~3000 tokens -> one advisory finding, group Hygiene, taxonomy J, severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction; CRP can guide placement.`
-      : `Hygiene: body over 500 lines OR ~3000 tokens -> one FAIL finding, group Hygiene, taxonomy J, disposition FIX. Cut to at most 0.8X for every breached threshold. This failure is independent of references/ and cannot be downgraded by CRP, an absent extraction candidate, or a declined IMPROVE.`
+      : `Hygiene: body over 500 lines OR ~3000 tokens -> one FAIL finding, group Hygiene, taxonomy J, disposition FIX. ${sizeCut} This failure is independent of references/ and cannot be downgraded by CRP, an absent extraction candidate, or a declined IMPROVE.`
 
   const wrongTypeStep = isRef
     ? `Wrong-type signal does NOT apply to a reference document (it declares no type). Emit no taxonomy C finding.`

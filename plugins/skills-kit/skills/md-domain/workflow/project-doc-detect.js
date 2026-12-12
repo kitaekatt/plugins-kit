@@ -150,6 +150,23 @@ if (sizeViolation !== 'fail' && sizeViolation !== 'improve') {
   throw new Error(`md-domain detect lane requires args.sizeViolation = fail | improve, got ${JSON.stringify(sizeViolation)}.`)
 }
 
+// sizeCutClause states the cut target for each breached size limit as a
+// number: 0.8 of the limit (audit-lane.md, "Size remediation target"). lines
+// and tokens are the measured counts, or null when not precomputed; then each
+// limit gets a conditional target.
+function sizeCutClause(maxLines, maxTokens, lines, tokens) {
+  const lineCut = `cut to at most ${Math.floor(maxLines * 4 / 5)} lines`
+  const tokenCut = `cut to at most ~${Math.floor(maxTokens * 4 / 5)} tokens`
+  const tail = 'State the target and the current size in the finding.'
+  if (typeof lines !== 'number' || typeof tokens !== 'number') {
+    return `Target: over ${maxLines} lines -> ${lineCut}; over ~${maxTokens} tokens -> ${tokenCut}. ${tail}`
+  }
+  const parts = []
+  if (lines > maxLines) parts.push(`${lines} lines is over ${maxLines}: ${lineCut}`)
+  if (tokens > maxTokens) parts.push(`~${tokens} tokens is over ~${maxTokens}: ${tokenCut}`)
+  return parts.length === 0 ? '' : `Target for each breached limit: ${parts.join('; ')}. ${tail}`
+}
+
 // lane-route: begin (shared chunk; the generator rewrites this region)
 // laneModels is REQUIRED: this lane family's resolved route from
 // scripts/resolve_standards.py (lane_models.<family>), threaded by the caller.
@@ -420,6 +437,7 @@ function lanePrompt(f) {
       : `No inbound-citation signal was provided (e.g. a review-mode subject-lens call, where the discover_project_doc.py citer scan does not run). Orphan status is UNKNOWABLE without that scan, so PD-4 is N/A here -- do NOT emit an H_orphan finding. Report \`inbound_citations: null\` in your output -- do NOT fabricate a number, and never guess 0: a fabricated 0 is indistinguishable downstream from a genuine orphan.`
 
   const hasSize = typeof f.lines === 'number' || typeof f.approx_tokens === 'number'
+  const sizeCut = sizeCutClause(500, 3000, f.lines, f.approx_tokens)
   // Size criteria apply only to agent-read docs; an unread doc is audited on
   // request with no size criterion (project-doc-standards.md, PD-3 and PD-7).
   const sizeClause = f.readReach === 'unread'
@@ -427,11 +445,11 @@ function lanePrompt(f) {
     : !hasSize
     ? sizeViolation === 'improve'
       ? `Size was not precomputed. Count effective body lines and approximate tokens in step 1. Over 500 lines OR ~3000 tokens is advisory (PD-7, taxonomy J_size_signal, group Hygiene), severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction.`
-      : `Size was not precomputed. Count effective body lines and approximate tokens in step 1. Over 500 lines OR ~3000 tokens is a hard FAIL (PD-7, taxonomy J_size_signal, group Hygiene), disposition FIX, regardless of CRP. Set the target to 0.8X or less.`
+      : `Size was not precomputed. Count effective body lines and approximate tokens in step 1. Over 500 lines OR ~3000 tokens is a hard FAIL (PD-7, taxonomy J_size_signal, group Hygiene), disposition FIX, regardless of CRP. ${sizeCut}`
     : (f.lines > 500 || f.approx_tokens > 3000)
       ? sizeViolation === 'improve'
         ? `Size is OVER the limit: ${f.lines} effective lines / ~${f.approx_tokens} tokens. Emit PD-7 as advisory (taxonomy J_size_signal, group Hygiene), severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction.`
-        : `Size is OVER the hard limit: ${f.lines} effective lines / ~${f.approx_tokens} tokens. Emit PD-7 as FAIL (taxonomy J_size_signal, group Hygiene), disposition FIX; target at most 0.8X for each breached threshold. CRP cannot waive this failure.`
+        : `Size is OVER the hard limit: ${f.lines} effective lines / ~${f.approx_tokens} tokens. Emit PD-7 as FAIL (taxonomy J_size_signal, group Hygiene), disposition FIX. ${sizeCut} CRP cannot waive this failure.`
       : `Size (${f.lines} lines / ~${f.approx_tokens} tokens) is within the PD-7 limit. Do not emit a size finding.`
 
   const reviewClause = !review
@@ -471,7 +489,7 @@ function lanePrompt(f) {
     : `No criteria were disabled for this run; apply every criterion normally.`
   const sizeViolationClause = sizeViolation === 'improve'
     ? `SIZE POLICY. A PD-7 size overage is advisory: emit severity INFO and disposition IMPROVE; do not instruct FAIL or FIX. This is the configured audit.size_violation: improve exception.`
-    : `SIZE POLICY. A PD-7 size overage is FAIL and disposition FIX. Remediate to 0.8X or less; CRP guides placement but cannot waive the finding.`
+    : `SIZE POLICY. A PD-7 size overage is FAIL and disposition FIX. Remediate to the target numbers the size step states. CRP guides placement but cannot waive the finding.`
 
   return `You are ONE lane of a project-document audit. Audit exactly one file and return structured findings. This is DETECTION ONLY — do not modify any file.
 
