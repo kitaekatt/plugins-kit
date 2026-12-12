@@ -128,7 +128,7 @@ const FILE_FINDINGS_SCHEMA = {
           line: { type: ['integer', 'null'], description: 'line number in the file, or null' },
           taxonomy: {
             type: 'string',
-            enum: ['A_wrong_role_content', 'B_ccp_cross_file_duplication', 'C_crp_split_candidate', 'D_adp_forward_dependency', 'E_schema_failure', 'F_hygiene_threshold', 'G_descendant_role_mismatch', 'H_stale_anchor', 'H2_inverted_absence', 'I_claim_drift', 'I2_line_drift', 'J_low_value_insight', 'K_unclassified', 'L_verbose_in_place', 'M_extract_to_reference', 'N_intra_file_redundancy', 'O_low_value_verbose', 'P_stale_factual_claim', 'Q_skill_content_duplication', 'R_ancestor_convention_violation', 'N_user_standard_violation', 'none'],
+            enum: ['A_wrong_role_content', 'B_ccp_cross_file_duplication', 'C_crp_split_candidate', 'D_adp_forward_dependency', 'E_schema_failure', 'F_hygiene_threshold', 'G_descendant_role_mismatch', 'H_stale_anchor', 'H2_inverted_absence', 'I_claim_drift', 'I2_line_drift', 'J_low_value_insight', 'K_unclassified', 'L_verbose_in_place', 'M_extract_to_reference', 'N_intra_file_redundancy', 'O_low_value_verbose', 'P_stale_factual_claim', 'Q_skill_content_duplication', 'R_ancestor_convention_violation', 'U_wrong_link_kind', 'N_user_standard_violation', 'none'],
             description: 'canonical suffixed taxonomy id (see the taxonomy table in references/standards/claude-md-standards.md); "none" for PASS/INFO/JUDGMENT that need no remediation, and for the artifact-shape decline finding',
           },
           bucket: { type: 'string', enum: ['FIX', 'SERIOUS', 'IMPROVE', 'SILENT', 'SPECIAL', 'NONE'], description: 'per-finding disposition assigned instance-level by the classifier (step 8)' },
@@ -566,6 +566,7 @@ Steps:
 3.8. ${sizeViolationClause}
 4. Apply the criteria that the role-to-criteria map says apply to role=${f.role}. Produce findings tagged with group (CCP / CRP / ADP / Hygiene) and severity (PASS / FAIL / INFO / JUDGMENT). For role=local, only the D-group / local criteria apply (skip Hygiene and ADP per the map).
 4.5. ${countClaimsClause}
+4.6. LINK KIND (criterion link_kind_matches_reading, project-doc-standards.md PD-13; the link forms are in cohesion-principles.md summarize_and_reference.link_forms): a line that links to a document and contains "Search when" is a search link; any other link to a document is a read link. A read link to a log, evidence, archive, dataset or corpus document is a FAIL (group ADP, taxonomy U_wrong_link_kind, bucket FIX; remediation: rewrite the line as a search link, "[Name](path). Search when <trigger>.", and keep its trigger). A search link to short guidance is a JUDGMENT (group ADP, taxonomy U_wrong_link_kind, bucket IMPROVE; remediation: rewrite it as "Must read when <trigger>." or "Should read when <trigger>."). A large target is a signal to check, not proof: read the target's opening and classify it by its content, not by its size.
 5. ${schemaClause}
 6. ${codeDirClause}
 6.5. ${invariantClause}

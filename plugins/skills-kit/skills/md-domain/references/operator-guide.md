@@ -277,9 +277,13 @@ its owner (a skill's reference documents stay with `audit_skill`; CLAUDE.md,
 AGENTS.md and SKILL.md stay with their own lanes), resolves standards and each
 file's ancestor chain, and prints `lanes.<lane id>`: the exact `args` of that
 lane's detect script, `workflow/references-classify.js` for `audit_references`. A
-lane with no subjects is absent from `lanes` and named in `skipped`. Announce the
-per-lane counts and the skipped list as "Naming and scope announcement" requires,
-then make one top-level Workflow call per lane, passing `lanes.<lane id>` verbatim
+lane with no subjects is absent from `lanes` and named in `skipped`. By default
+the project-document lane gets only the agent-read group (documents a skill,
+CLAUDE.md or `.claude/` file reaches through read links); the unread group is
+audited only when the user asks (`--project-docs unread`), and size is not a
+criterion for it. Announce the per-lane counts, both read-reach groups with
+their counts (`counts.projectDocAgentRead`, `counts.projectDocUnread`) and the
+skipped list as "Naming and scope announcement" requires, then make one top-level Workflow call per lane, passing `lanes.<lane id>` verbatim
 as `args`. Never nest the lane scripts into one driver. The gate, remediation and
 review-mode rules stay in `references/lanes/audit-lane.md`. `analyze` is not part
 of it: it reads one directory and has no whole-repo default.

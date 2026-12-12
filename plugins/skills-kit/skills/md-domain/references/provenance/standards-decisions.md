@@ -835,4 +835,33 @@ claude_md:
         captured original rows are pinned in the test.
       origin: Surface, finding and follow-up above; review of skills-kit 0.92.1 to 0.97.0 against the marketplace deprecation policy.
       added: "2026-10-16"
+
+    - id: read_reach_and_link_kind
+      keywords: [read reach, agent-read, unread, readReach, read_reach.py, link forms, Search when, link_kind_matches_reading, U_wrong_link_kind, PD-13, PD-3, PD-7, PD-12, size limits, discover_all.py, cited_by]
+      summary: "Size criteria (PD-3, PD-7) apply only to project docs that agents read: the seeds and their read-link closure. Every other project doc is audited on request only, with no size criterion. Link lines use three forms (Must read / Should read / Search when), owned by cohesion-principles summarize_and_reference.link_forms; criterion link_kind_matches_reading (PD-13) checks that the link kind matches the target."
+      detail: |
+        Surface: discover_all.py (read_reach.py) splits project docs into
+        agent-read and unread; project-doc-detect.js drops size criteria for
+        unread docs; PD-13 and the U_wrong_link_kind rows are in the
+        project-doc, skill and claude-md standards and the three detect
+        prompts; PD-12 no longer names PD-3 / PD-7 among the criteria that
+        still apply to a dated record.
+        Finding: an Afterplay size audit reported 182 oversized files, many of
+        them evidence or research notes. The user: "Generally the size limit
+        only applies to files AI is reasonably expected to want to read fully
+        into context." The set "includes agent instruction files, skills, and
+        documents referenced from those files", checked deterministically when
+        the file list is built; audits focus on that group, and the other group
+        "is audited on request by the user (with the understanding that size
+        is not an audit criteria)". A link "lists the reference document and
+        states either when it must be read, or when it should be read"; a
+        search link says "search when". The user confirmed: the set is followed
+        transitively; a search link does not add its target; a read link wins
+        over a search link; a read link to a log, evidence, archive, dataset or
+        corpus doc is FAIL and a search link to short guidance is IMPROVE; repo
+        paths named in non-markdown files under .claude/ also seed the set; the
+        PD-12 sentence that kept size limits for records is removed.
+        Follow-up: none.
+      origin: Surface, finding and follow-up above; user rulings relayed by the orchestrator for the Afterplay size audit.
+      added: "2026-12-12"
 ```

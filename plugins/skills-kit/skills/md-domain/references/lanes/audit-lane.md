@@ -164,7 +164,8 @@ run, then one top-level Workflow call per lane. The entry point is
 
 ```
 "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${SKILLS_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}/skills/md-domain/scripts/discover_all.py" \
-  [--out FILE] [--max-concurrent N] [--scope SCOPES] [--sources project|all] [--include-dir NAME]
+  [--out FILE] [--max-concurrent N] [--scope SCOPES] [--sources project|all] [--include-dir NAME] \
+  [--project-docs agent-read|unread|all]
 ```
 
 It performs Step 1 for every lane at once: the discoverers of the three
@@ -180,7 +181,18 @@ composition, which read one directory and have no whole-repo default.
 
 The JSON it prints has `lanes`, `skipped` (pruned directories, files no lane
 took, empty lanes, each with its reason), `deduplicated`, `counts`, `fixMode`,
-`notes`, `projectRoot` and `scanRoot`. `lanes.<lane id>` is the `args` object of
+`notes`, `readReach`, `projectRoot` and `scanRoot`.
+
+Read reach splits the project documents into two groups. The seeds are the
+skill and CLAUDE.md subjects plus the repo paths named in non-markdown files
+under `.claude/`. `agent-read` is every project document a seed reaches through
+read links (project-doc-standards.md PD-13); `unread` is every other project
+document. `--project-docs` selects the group that `audit_project_doc` gets:
+`agent-read` by default, `unread` only when the user asks for it, `all` for
+both. Size criteria do not apply to an unread document (PD-3, PD-7). Each
+project-document record carries `readReach`; the output's `readReach` lists the
+seed files and both groups, and `counts` gives `projectDocAgentRead` and
+`projectDocUnread`. `lanes.<lane id>` is the `args` object of
 that lane's detect script, to pass VERBATIM as the `args` of one Workflow call:
 `workflow/skill-detect.js`, `workflow/claude-md-detect.js`,
 `workflow/project-doc-detect.js`, and `workflow/references-classify.js` for
@@ -600,7 +612,7 @@ addition crosses X again, and the audit repeats to remove a few lines.
   and gives the shortfall. It does not present a cut that stops just under
   X as complete.
 - Every size threshold breach is FAIL by default and routes to FIX; `size_violation: improve` makes it advisory with disposition IMPROVE, including R-3,
-  PD-7 and skill-standards 3.1. Remediation targets 0.8X or less. CRP can
+  PD-7 (agent-read documents only) and skill-standards 3.1. Remediation targets 0.8X or less. CRP can
   guide placement, but cannot waive the threshold.
 - A harness limit reaches the audit only through the request or the
   harness message that names it. Carry X and the files it totals into the

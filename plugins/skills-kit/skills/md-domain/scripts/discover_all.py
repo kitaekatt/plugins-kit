@@ -11,7 +11,7 @@ Usage (from the project to audit):
     "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" \\
         "${SKILLS_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}/skills/md-domain/scripts/discover_all.py" \\
         [--out FILE] [--max-concurrent N] [--scope SCOPES] [--sources project|all] \\
-        [--include-dir NAME ...]
+        [--include-dir NAME ...] [--project-docs agent-read|unread|all]
 
 Lanes covered, with the subjects each takes:
 
@@ -19,7 +19,7 @@ Lanes covered, with the subjects each takes:
     audit_claude_md    every CLAUDE.md (AGENTS.md where no CLAUDE.md sits
                        beside it) and CLAUDE.local.md at or below the scan root
     audit_project_doc  project documents (discover_project_doc.py kind
-                       `project_doc`)
+                       `project_doc`) in the selected read-reach group
     audit_references   the cross-reference scan's findings, grouped by file
 
 NOT covered, by decision: `analyze` (the coverage lane) and composition. Both
@@ -43,11 +43,18 @@ run-level `fixMode` come from one resolve_standards.py run; a failure there
 stops this script. `--max-concurrent N` (a positive integer) becomes
 `maxConcurrent` in every lane's args and is absent when not given.
 
+Read reach (read_reach.py) splits the project docs into two groups. The seeds
+are the skill and CLAUDE.md subjects plus the repo paths named in non-markdown
+files under .claude/. `agent-read` is the seeds' read-link closure; `unread` is
+every other project doc. `--project-docs` selects the group the project-doc
+lane gets (default `agent-read`; `all` takes both). Each project-doc record
+carries `readReach`, and the output's `readReach` lists both groups.
+
 Output is one JSON object: `lanes` (a lane appears only when it has subjects),
 `skipped` (each pruned directory, each file no lane would take, each empty
 lane, with its reason), `deduplicated`, `counts`, `fixMode`, `notes`,
-`projectRoot`, `scanRoot`. The counts
-also go to stderr. Exit 0 on success; 1 when standards or the lane models
+`projectRoot`, `readReach`, `scanRoot`. The counts (with
+`projectDocAgentRead` and `projectDocUnread`) also go to stderr. Exit 0 on success; 1 when standards or the lane models
 cannot be resolved or the venv interpreter cannot be located; 2 on a usage
 error or an ownership collision.
 """
@@ -77,6 +84,7 @@ import bootstrap_guard  # noqa: E402  (vendored, stdlib-only)
 import discover_claude_md  # noqa: E402
 import discover_project_doc  # noqa: E402
 import discover_skill  # noqa: E402
+import read_reach  # noqa: E402
 import references_audit  # noqa: E402
 import resolve_standards  # noqa: E402
 import vcs_ignore  # noqa: E402
@@ -86,6 +94,9 @@ LANE_CLAUDE_MD = "audit_claude_md"
 LANE_PROJECT_DOC = "audit_project_doc"
 LANE_REFERENCES = "audit_references"
 LANES = (LANE_SKILL, LANE_CLAUDE_MD, LANE_PROJECT_DOC, LANE_REFERENCES)
+
+#: --project-docs choices: which read-reach group the project-doc lane takes.
+PROJECT_DOC_GROUPS = (read_reach.AGENT_READ, read_reach.UNREAD, "all")
 
 #: The file-type primitives this script resolves standards for; one lane takes
 #: two (skill_md for a SKILL.md, reference_doc for a skill reference).
@@ -321,7 +332,10 @@ def build(
     config_dir: Path | None = None,
     skip_plugin_cache: bool = False,
     venv_python_override: str | None = None,
+    project_docs: str = read_reach.AGENT_READ,
 ) -> dict:
+    if project_docs not in PROJECT_DOC_GROUPS:
+        raise ValueError(f"project_docs must be one of {PROJECT_DOC_GROUPS}, got {project_docs!r}")
     root = Path(root).resolve()
     _clear_caches()
     home_claude = Path.home() / ".claude"
@@ -407,6 +421,22 @@ def build(
             "standardsPaths": list(standards["plain_md"]),
         })
 
+    # Read reach: the default audit takes only the agent-read project docs.
+    groups, seed_count = read_reach.classify(
+        (Path(f["path"]) for f in doc_files),
+        (Path(f["path"]) for f in skill_files + claude_files),
+        workspace,
+        include_dirs,
+    )
+    for f in doc_files:
+        f["readReach"] = groups[f["path"]]
+    reach_lists = {
+        group: sorted(_rel(f["path"], root) for f in doc_files if f["readReach"] == group)
+        for group in (read_reach.AGENT_READ, read_reach.UNREAD)
+    }
+    if project_docs != "all":
+        doc_files = [f for f in doc_files if f["readReach"] == project_docs]
+
     # --- audit_references --------------------------------------------------
     findings = run_references_scan(root, user_dir, plugins_dir, scope, sources)
     ref_files = group_reference_findings(findings, skipped)
@@ -469,6 +499,8 @@ def build(
     counts["skipped"] = len(skipped)
     counts["deduplicated"] = len(deduplicated)
     counts["ownedByOtherLane"] = owned_elsewhere
+    counts["projectDocAgentRead"] = len(reach_lists[read_reach.AGENT_READ])
+    counts["projectDocUnread"] = len(reach_lists[read_reach.UNREAD])
     return {
         "projectRoot": str(workspace),
         "scanRoot": str(root),
@@ -479,6 +511,12 @@ def build(
         "skipped": skipped,
         "deduplicated": deduplicated,
         "counts": counts,
+        "readReach": {
+            "selected": project_docs,
+            "seedFiles": seed_count,
+            "agentRead": reach_lists[read_reach.AGENT_READ],
+            "unread": reach_lists[read_reach.UNREAD],
+        },
     }
 
 
@@ -504,6 +542,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--include-dir", action="append", default=None, metavar="NAME",
         help="directory NAME to walk into although pruned as noise (repeatable); "
              "falls back to MD_DOMAIN_INCLUDE_DIRS",
+    )
+    parser.add_argument(
+        "--project-docs", choices=PROJECT_DOC_GROUPS, default=PROJECT_DOC_GROUPS[0],
+        help="which project docs the project-doc lane audits: agent-read (default; reached from an "
+             "agent surface by read links), unread (on request; size criteria do not apply), or all",
     )
     parser.add_argument("--user-dir", default=None, help="user skills directory (default: ~/.claude/skills)")
     parser.add_argument("--plugins-dir", default=None, help="plugins directory (default: ~/.claude/plugins)")
@@ -531,6 +574,7 @@ def main(argv: list[str] | None = None) -> int:
             config_dir=Path(args.config_dir).expanduser() if args.config_dir else None,
             skip_plugin_cache=args.skip_plugin_cache,
             venv_python_override=args.venv_python,
+            project_docs=args.project_docs,
         )
     except OwnershipCollision as exc:
         print(f"discover_all: {exc}", file=sys.stderr)
@@ -549,7 +593,9 @@ def main(argv: list[str] | None = None) -> int:
     print(
         "discover_all: " + " ".join(f"{lane}={counts[lane]}" for lane in LANES)
         + f" skipped={counts['skipped']} deduplicated={counts['deduplicated']}"
-        + f" ownedByOtherLane={counts['ownedByOtherLane']} root={result['projectRoot']}",
+        + f" ownedByOtherLane={counts['ownedByOtherLane']}"
+        + f" projectDocAgentRead={counts['projectDocAgentRead']}"
+        + f" projectDocUnread={counts['projectDocUnread']} root={result['projectRoot']}",
         file=sys.stderr,
     )
     return 0

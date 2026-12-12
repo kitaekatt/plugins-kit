@@ -220,3 +220,32 @@ def test_a_codex_first_route_captures_the_same_prompts_and_writes_bridge_inputs(
         assert payload["v"] == 1 and payload["access"] == "read-only"
         assert payload["prompt"] == expected["dispatchPrompt"][: expected["lanePromptLength"]]
         assert json.dumps(payload["schema"], separators=(",", ":")) in expected["dispatchPrompt"]
+
+
+def test_an_unread_project_doc_gets_no_size_finding(tmp_path):
+    # Size criteria apply only to agent-read docs (read_reach.py). An oversized
+    # unread doc is audited on request without PD-3 / PD-7; the same doc in
+    # the agent-read group still breaks the hard limit.
+    def prompt_for(reach: str) -> str:
+        args = _args("project-doc")
+        args["files"] = [{"path": "/w/big.md", "preImagePath": None, "standardsPaths": [],
+                          "kind": "project_doc", "lines": 900, "approx_tokens": 9000,
+                          "readReach": reach}]
+        args["review"] = False
+        path = _write(tmp_path, args, f"{reach}.json")
+        return _workflow_dispatches(tmp_path, LANES["project-doc"], path)[0]["prompt"]
+
+    unread = prompt_for("unread")
+    assert "Size criteria (PD-3, PD-7) do not apply" in unread
+    assert "OVER the hard limit" not in unread
+    assert "OVER the hard limit" in prompt_for("agent-read")
+
+
+@pytest.mark.parametrize("lane", sorted(LANES))
+def test_every_lane_checks_the_link_kind(tmp_path, lane):
+    # link_kind_matches_reading (project-doc-standards.md PD-13) runs in the
+    # skill, claude-md and project-doc lanes: the prompt names the criterion and
+    # the findings schema accepts its taxonomy id.
+    dispatch = _workflow_dispatches(tmp_path, LANES[lane], _write(tmp_path, _args(lane)))[0]
+    assert "link_kind_matches_reading" in dispatch["prompt"]
+    assert "U_wrong_link_kind" in json.dumps(dispatch["schema"])

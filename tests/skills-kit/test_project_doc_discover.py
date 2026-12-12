@@ -261,6 +261,40 @@ class TestCitationResolution:
         assert api_rec["inbound_citations"] == 0
         assert other_rec["inbound_citations"] == 0
 
+    def test_relative_mention_resolves_against_the_citer_directory(self, tmp_path):
+        # Two candidates share a basename; a bare mention in a citer that sits
+        # beside one of them names that one (a relative link), not neither.
+        near = tmp_path / "relay" / "chat" / "notes.md"
+        far = tmp_path / "docs" / "notes.md"
+        _write(near)
+        _write(far)
+        _write(tmp_path / "relay" / "chat" / "AGENTS.md", "See [notes](notes.md).\n")
+
+        cands = pd.collect_candidates(tmp_path)
+        inbound = pd.build_inbound_index(tmp_path, cands)
+
+        assert pd.describe(near, inbound, tmp_path)["cited_by"] == [
+            "relay/chat/AGENTS.md"
+        ]
+        assert pd.describe(far, inbound, tmp_path)["inbound_citations"] == 0
+
+    def test_a_citer_in_a_gitignored_directory_is_not_counted(self, tmp_path):
+        # Citers obey the same ignore policy as subjects: a copy of the tree
+        # under an ignored worktree directory cites nothing.
+        subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+        _write(tmp_path / ".gitignore", ".claude/worktrees/\n")
+        doc = tmp_path / "docs" / "rules.md"
+        _write(doc)
+        _write(tmp_path / "AGENTS.md", "Read docs/rules.md.\n")
+        _write(tmp_path / ".claude" / "worktrees" / "w1" / "AGENTS.md", "Read docs/rules.md.\n")
+
+        cands = pd.collect_candidates(tmp_path)
+        inbound = pd.build_inbound_index(tmp_path, cands)
+
+        rec = pd.describe(doc, inbound, tmp_path)
+        assert rec["cited_by"] == ["AGENTS.md"]
+        assert rec["inbound_citations"] == 1
+
 
 class TestWalkAndScanEfficiency:
     """collect_candidates and build_inbound_index used to walk the same tree

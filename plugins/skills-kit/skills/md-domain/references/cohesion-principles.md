@@ -662,6 +662,16 @@ content_allocation:
       Beyond that budget: reference ONLY, no restatement, because a longer inline copy re-creates
       the drift the SSOT exists to prevent.
     example: '"Never p4 submit without user approval -- see /submit." (reminder + reference, within budget)'
+    link_forms: |
+      A line that links to a document states when to read it, in one of three forms:
+        - [Name](path). Must read when <trigger>.
+        - [Name](path). Should read when <trigger>.
+        - [Name](path). Search when <trigger>.
+      A line with "Search when" is a search link: the reader searches the target for what it
+      needs. Any other link is a read link: the reader reads the target whole. Link a log,
+      evidence, archive, dataset or corpus document with a search link; link short guidance with
+      a read link. The audit criterion is link_kind_matches_reading (project-doc-standards.md
+      PD-13).
     loss_free_guard: |
       Before collapsing a duplicate to a reference, fold any local delta -- an extra fact, a
       directory-specific anchor the surviving copy lacks -- into the SSOT (or the reminder line)

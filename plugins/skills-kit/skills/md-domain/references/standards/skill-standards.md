@@ -802,6 +802,7 @@ the same file.
 | `references_reachable_from_skill_md` | 5.4 -- every member is reachable from SKILL.md; every structured index path resolves. | FAIL | Mechanical `check_references_reachable_from_skill_md`. FAIL: a true orphan under references/, or an index/members path pointing at a missing file. JUDGMENT: a two-hop-only reference, a non-md references/ file with no edge, a member directory with no SKILL.md edge, or an index entry whose keywords omit a searcher's terms. |
 | `decision_provenance` | 5.5 -- Dec-N entries, audit-finding logs, and decision history do not bleed into SKILL.md. | FAIL | Scan the body for Dec-N patterns or "audit-finding" / "decision log" markers. Always a CCP failure. |
 | `hygiene_thresholds` | 3.1 -- body length is at most 500 lines and 3000 tokens. | FAIL | Mechanical line/token count. Any overage is a hard failure routed to FIX. |
+| `link_kind_matches_reading` | A line that links to a document uses the link form that matches how its target is read (cohesion-principles `summarize_and_reference.link_forms`). | FAIL / JUDGMENT | Judgment, by the test in project-doc-standards.md PD-13: a read link to a log, evidence, archive, dataset or corpus document is a FAIL; a search link to short guidance is a JUDGMENT. |
 
 ### 7.2 Taxonomy (bucket is the default disposition)
 
@@ -825,6 +826,7 @@ disposition from fixed predicates.
 | `L_load_graph_gap` | Load-graph edge gap -- a member exists but SKILL.md cannot route to it | IMPROVE | `audit.py` FAIL or JUDGMENT on `references_reachable_from_skill_md`: an orphaned references/ file, a member directory with no SKILL.md edge, a two-hop-only reference, or a dangling index path. Judgment extension: an index entry whose keywords omit the terms a searcher would use. A dangling index path with an identified correct target is a mechanical FIX; an accepted internal-helper orphan is SILENT. |
 | `M_ancestor_convention_violation` | SKILL.md violates a convention an ancestor CLAUDE.md explicitly declares (H-11) | FIX | The SKILL.md violates a convention EXPLICITLY declared in an ancestor CLAUDE.md, with the declared rule quotable VERBATIM from that ancestor (no inferred or generic conventions). Fires only when the ancestor chain is supplied and non-empty. SERIOUS instead when the violation reveals a real-world problem the rule exists to prevent. |
 | `N_user_standard_violation` | SKILL.md violates a user-authored standards criterion (`standards_set`) | SERIOUS | A criterion from a resolved `*-standards.md` governing the `skill_md` primitive is violated, with the statement quotable VERBATIM. Judgment criteria only -- mechanical criteria are `audit.py`'s job under `--config`. Suppressed when the criterion id is in `disabledCriteria`. Disposition follows the criterion's declared severity: fail -> SERIOUS, info -> IMPROVE, judgment -> JUDGMENT. Never auto-applied. |
+| `U_wrong_link_kind` | Link kind does not match how the target is read | FIX | `link_kind_matches_reading` hit (project-doc-standards.md PD-13). The read-link-to-a-record case is FIX; the search-link-to-guidance case is IMPROVE. |
 
 ### 7.3 Verdict
 
