@@ -249,3 +249,38 @@ def test_every_lane_checks_the_link_kind(tmp_path, lane):
     dispatch = _workflow_dispatches(tmp_path, LANES[lane], _write(tmp_path, _args(lane)))[0]
     assert "link_kind_matches_reading" in dispatch["prompt"]
     assert "U_wrong_link_kind" in json.dumps(dispatch["schema"])
+
+
+def test_a_skill_reference_has_the_skill_md_size_limit(tmp_path):
+    # A skill reference document has the SKILL.md size limit (user ruling,
+    # 2026-12-12; skill-standards.md section 10.2). Over the limit is a FAIL,
+    # taxonomy J, cut to 0.8X; within the limit gets no size finding.
+    def prompt_for(lines: int, tokens: int) -> str:
+        args = _args("skill")
+        args["files"] = [{"path": "/w/skills/s/references/r.md", "preImagePath": None,
+                          "standardsPaths": [], "kind": "skill_reference",
+                          "lines": lines, "approx_tokens": tokens}]
+        args["review"] = False
+        path = _write(tmp_path, args, f"ref-{tokens}.json")
+        return _workflow_dispatches(tmp_path, LANES["skill"], path)[0]["prompt"]
+
+    big = prompt_for(400, 3600)
+    assert "OVER the hard limit: 400 effective lines / ~3600 tokens" in big
+    assert "taxonomy J" in big and "0.8X" in big
+    assert "Must read when / Should read when / Search when" in big
+    assert "a reference being long is the point of L3" not in big
+    small = prompt_for(120, 900)
+    assert "within the size limit" in small
+    assert "OVER the hard limit" not in small
+
+
+def test_a_skill_reference_size_is_advisory_under_improve(tmp_path):
+    args = _args("skill")
+    args["sizeViolation"] = "improve"
+    args["files"] = [{"path": "/w/skills/s/references/r.md", "preImagePath": None,
+                      "standardsPaths": [], "kind": "skill_reference",
+                      "lines": 700, "approx_tokens": 2000}]
+    prompt = _workflow_dispatches(tmp_path, LANES["skill"], _write(tmp_path, args))[0]["prompt"]
+    assert "OVER the limit: 700 effective lines / ~2000 tokens" in prompt
+    assert "severity INFO, disposition IMPROVE" in prompt
+    assert "OVER the hard limit" not in prompt

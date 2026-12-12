@@ -360,6 +360,9 @@ def build(
         record = {"path": str(path), "kind": kind}
         if kind == "skill":
             record["skillType"] = skill_type
+        else:
+            # A reference has the SKILL.md size limit (skill-standards.md 10.2).
+            record["lines"], record["approx_tokens"] = discover_project_doc.measure(path)
         primitive = "skill_md" if kind == "skill" else "reference_doc"
         record["ancestorClaudeMdPaths"] = ancestor_chain(path, workspace)
         record["standardsPaths"] = list(standards[primitive])

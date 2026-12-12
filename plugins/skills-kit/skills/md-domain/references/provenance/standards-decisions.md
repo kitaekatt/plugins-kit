@@ -214,7 +214,8 @@ claude_md:
         (no frontmatter, no type, no schema on a reference), CCP/CRP placement
         (the L2->L3 split belongs to the owning SKILL.md's audit, which sees both
         sides), reachability (owned by the SKILL.md subject), and hygiene
-        thresholds (a reference being long is the point of L3). Enumerated in
+        thresholds (a reference being long is the point of L3; reversed by
+        skill_reference_size_limit). Enumerated in
         10.1 so the next reader does not add them back.
         HELD-OUT MEASUREMENT, and it changed the rules twice. Two precision runs
         on seven reference documents from four plugins the criteria were NOT
@@ -863,5 +864,23 @@ claude_md:
         PD-12 sentence that kept size limits for records is removed.
         Follow-up: none.
       origin: Surface, finding and follow-up above; user rulings relayed by the orchestrator for the Afterplay size audit.
+      added: "2026-12-12"
+
+    - id: skill_reference_size_limit
+      keywords: [skill reference, size limit, hygiene_thresholds, J_hygiene_threshold, section 10.2, split, link forms, discover_all.py, lines, approx_tokens]
+      summary: "A skill reference document has the SKILL.md size limit and the same remedy: split it into further reference documents that the parent lists with the link forms."
+      detail: |
+        Surface: skill-standards.md 10.1 listed hygiene_thresholds as not
+        applied to a reference ("a reference being long is the point of L3",
+        entry sr_criteria_skill_reference_subject). 10.2 now names the SKILL.md
+        size rule as applying unchanged; skill-detect.js applies it to the
+        skill_reference subject; discover_all.py gives each skill_reference
+        record its lines and approx_tokens.
+        Finding: the user: "skill reference files should have the same size
+        limit as skills themselves, with the same break down into reference
+        documents strategy".
+        Follow-up: md-domain's own oversized references are not cut in this
+        change; that is separate work.
+      origin: User ruling relayed by the orchestrator, 2026-12-12.
       added: "2026-12-12"
 ```

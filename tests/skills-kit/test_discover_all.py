@@ -186,6 +186,15 @@ class TestChains:
         assert [Path(p) for p in rec["ancestorClaudeMdPaths"]] == [skill / "CLAUDE.md", project / "CLAUDE.md"]
         assert rec["kind"] == "skill_reference"
 
+    def test_a_reference_document_carries_its_size(self, project):
+        # The skill lane applies the SKILL.md size limit to a reference
+        # (skill-standards.md section 10.2), so discovery gives it the counts.
+        result = _build(project)
+        ref = project / ".claude" / "skills" / "alpha" / "references" / "ref.md"
+        rec = _record(result, "audit_skill", ref)
+        text = ref.read_text(encoding="utf-8")
+        assert (rec["lines"], rec["approx_tokens"]) == (len(text.rstrip().splitlines()), len(text) // 4)
+
     def test_claude_md_roles_parents_and_chains(self, project):
         result = _build(project)
         root_rec = _record(result, "audit_claude_md", project / "CLAUDE.md")

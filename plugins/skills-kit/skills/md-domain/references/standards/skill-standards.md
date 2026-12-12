@@ -939,7 +939,7 @@ Stated explicitly, because half of section 7 looks applicable and is not:
 
 | Not applied | Why |
 |---|---|
-| `required_frontmatter`, `description_quality`, `yaml_contract_block`, `mixed_type_signal`, `hygiene_thresholds` | All are SKILL.md contract rows. A reference has no frontmatter and no type, and a reference being long is the point of L3. |
+| `required_frontmatter`, `description_quality`, `yaml_contract_block`, `mixed_type_signal` | All are SKILL.md contract rows. A reference has no frontmatter and no type. |
 | The mechanical validator (`skills_kit_lib.audit`) | Its subject is a SKILL.md or a CLAUDE.md. Do not run it on a reference; do not emit a "validator unavailable" finding for one either. |
 | `ccp_placement`, `crp_placement` | The L2 -> L3 split decision belongs to the owning SKILL.md's audit, which sees both sides of it. A reference-document audit does not re-litigate whether the reference should exist. |
 | `references_reachable_from_skill_md` | The reachability edge is owned by the SKILL.md subject (5.4); auditing the reference alone cannot see the index. |
@@ -964,6 +964,13 @@ are named here so section 10 does not grow a second copy of them:
   the reference as subject rather than reached through the SKILL.md.
 - **Broken OUTBOUND links and dead cross-references across the corpus** --
   the `audit_references` lane. Do not re-derive its scan here.
+- **Size** -- the SKILL.md size rule applies unchanged: criterion
+  `hygiene_thresholds` (7.1), taxonomy `J_hygiene_threshold` (7.2), the
+  remediation in 3.1, and the `size_violation: improve` exception (7.4). The
+  remedy is the SKILL.md remedy: split the reference into further reference
+  documents. The parent lists each one with a link form from
+  [cohesion-principles](../cohesion-principles.md)
+  `summarize_and_reference.link_forms`.
 
 ### 10.3 Criteria
 
@@ -1096,8 +1103,9 @@ home).
 
 The lettered ids continue the section 7.2 sequence and are scoped to this
 lane, exactly like `A_*`..`N_*`. The shared ids that also fire on this shape
-(`H_adp_back_reference`, `M_ancestor_convention_violation`,
-`N_user_standard_violation`, `K_unclassified`, `none`) keep their section 7.2
+(`H_adp_back_reference`, `J_hygiene_threshold`,
+`M_ancestor_convention_violation`, `N_user_standard_violation`,
+`K_unclassified`, `none`) keep their section 7.2
 meanings.
 
 ### 10.5 Verdict
