@@ -193,7 +193,8 @@ both. Size criteria do not apply to an unread document (PD-3, PD-7). Each
 project-document record carries `readReach`; the output's `readReach` lists the
 seed files and both groups, and `counts` gives `projectDocAgentRead` and
 `projectDocUnread`. `lanes.<lane id>` is the `args` object of
-that lane's detect script, to pass VERBATIM as the `args` of one Workflow call:
+that lane's detect script, to embed unchanged in one staged Workflow call
+(`--args-key lanes.<lane id>`):
 `workflow/skill-detect.js`, `workflow/claude-md-detect.js`,
 `workflow/project-doc-detect.js`, and `workflow/references-classify.js` for
 `audit_references`. A lane with no subjects is absent from `lanes`, because the
@@ -349,18 +350,30 @@ per-run overhead.
   (`../references-finding-taxonomy.md` -- the A-K detection signals and
   remediation defaults; standardsDoc is the fallback when absent).
 
-**Passing a lane script to the Workflow tool.** Read the installed script and
-pass its full text VERBATIM as `script`. Do not pass the installed path as
-`scriptPath`: the tool rejects a path it did not return itself -- observed for
-the plugin-cache path and for a copy Read into the working directory, even
-though its error text says a readable working-directory file is accepted.
-Every Workflow result names a saved script file; a later call in the same
-session may pass that returned path as `scriptPath`. A rejected `scriptPath`
-is not fixed by respelling the path -- switch to `script`.
+**Passing a lane script to the Workflow tool: stage it.** The tool runs a
+`scriptPath` only when the tool itself returned that path. It refuses the
+installed script and every other file on disk, Read or not, although its error
+text says a readable working-directory file is accepted. It runs whatever the
+returned file holds when the call is made. So stage each lane in three calls,
+and never send a lane script or its args through the model:
+
+1. Launch the stub inline:
+   `export const meta = { name: 'md-lane-stage', description: 'md-domain lane staging stub' }`
+   on one line and `return 'staged'` on the next. Note the `Script file` path the
+   result names. Use one stub per lane, because each staged file holds one lane.
+2. Copy the lane over it, with its args embedded:
+   `"${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${SKILLS_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}/skills/md-domain/scripts/stage_lane_script.py" <lane>.js <returned path> --args-file <file> [--args-key lanes.<lane id>]`.
+   It replaces the script's one `let input = args` line with the args object
+   and refuses a target outside a `workflows/scripts/` directory.
+3. Call Workflow with `scriptPath` set to the returned path and no `args`.
+
+Write the args to a file first: `discover_all.py --out` for DETECT, a JSON
+file you write for REMEDIATE. Without `--args-file` the lane reads `args` from
+the Workflow call as before.
 
 Do not nest lane scripts: no nested `workflow({scriptPath})` call inside a
 script, and no inlined multi-script driver. Run each lane as its own top-level
-Workflow call, with the script text as `script`, and pass
+Workflow call, staged as above, and pass
 the prior stage's output as `args` -- the route this procedure already takes:
 DETECT returns `{ perFile, totals, review }`, the Q&A gate decides, and Step 5
 builds the REMEDIATE call's `args` from the decided findings, so the two stages

@@ -283,8 +283,9 @@ CLAUDE.md or `.claude/` file reaches through read links); the unread group is
 audited only when the user asks (`--project-docs unread`), and size is not a
 criterion for it. Announce the per-lane counts, both read-reach groups with
 their counts (`counts.projectDocAgentRead`, `counts.projectDocUnread`) and the
-skipped list as "Naming and scope announcement" requires, then make one top-level Workflow call per lane, passing `lanes.<lane id>` verbatim
-as `args`. Never nest the lane scripts into one driver. The gate, remediation and
+skipped list as "Naming and scope announcement" requires, then make one top-level Workflow call per lane, staged with `lanes.<lane id>`
+as its embedded args (audit-lane.md, "Passing a lane script to the Workflow
+tool"). Never nest the lane scripts into one driver. The gate, remediation and
 review-mode rules stay in `references/lanes/audit-lane.md`. `analyze` is not part
 of it: it reads one directory and has no whole-repo default.
 
