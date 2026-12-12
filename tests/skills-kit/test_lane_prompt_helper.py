@@ -249,3 +249,81 @@ def test_every_lane_checks_the_link_kind(tmp_path, lane):
     dispatch = _workflow_dispatches(tmp_path, LANES[lane], _write(tmp_path, _args(lane)))[0]
     assert "link_kind_matches_reading" in dispatch["prompt"]
     assert "U_wrong_link_kind" in json.dumps(dispatch["schema"])
+
+
+def test_a_skill_reference_has_the_skill_md_size_limit(tmp_path):
+    # A skill reference document has the SKILL.md size limit (user ruling,
+    # 2026-12-12; skill-standards.md section 10.2). Over the limit is a FAIL,
+    # taxonomy J; within the limit gets no size finding.
+    def prompt_for(lines: int, tokens: int) -> str:
+        args = _args("skill")
+        args["files"] = [{"path": "/w/skills/s/references/r.md", "preImagePath": None,
+                          "standardsPaths": [], "kind": "skill_reference",
+                          "lines": lines, "approx_tokens": tokens}]
+        args["review"] = False
+        path = _write(tmp_path, args, f"ref-{tokens}.json")
+        return _workflow_dispatches(tmp_path, LANES["skill"], path)[0]["prompt"]
+
+    big = prompt_for(400, 3600)
+    assert "OVER the hard limit: 400 effective lines / ~3600 tokens" in big
+    assert "taxonomy J" in big
+    assert "Must read when / Should read when / Search when" in big
+    assert "a reference being long is the point of L3" not in big
+    small = prompt_for(120, 900)
+    assert "within the size limit" in small
+    assert "OVER the hard limit" not in small
+
+
+def _size_prompt(tmp_path, lane: str, name: str, **file) -> str:
+    args = _args(lane)
+    args["files"] = [{"path": "/w/x.md", "preImagePath": None, "standardsPaths": [], **file}]
+    args["review"] = False
+    return _workflow_dispatches(tmp_path, LANES[lane], _write(tmp_path, args, name))[0]["prompt"]
+
+
+def test_a_size_fail_states_the_target_numbers_not_a_ratio(tmp_path):
+    # audit-lane.md "Size remediation target": the cut goes to 0.8 of each
+    # breached limit X, and the finding states the number. The prompt states
+    # the numbers, so the model does not compute them (a lane once gave 0.8 of
+    # the current size: 106 lines / ~3498 tokens -> "2800 tokens").
+    lines_cut, tokens_cut = "cut to at most 400 lines", "cut to at most ~2400 tokens"
+
+    ref = _size_prompt(tmp_path, "skill", "ref.json", kind="skill_reference",
+                       path="/w/skills/s/references/r.md", lines=106, approx_tokens=3498)
+    assert tokens_cut in ref
+    assert lines_cut not in ref  # 106 lines is within 500: no line cut
+    assert "2800" not in ref
+
+    both = _size_prompt(tmp_path, "skill", "both.json", kind="skill_reference",
+                        path="/w/skills/s/references/r.md", lines=700, approx_tokens=200)
+    assert lines_cut in both and tokens_cut not in both
+
+    skill = _size_prompt(tmp_path, "skill", "skill.json")
+    doc = _size_prompt(tmp_path, "project-doc", "doc.json", kind="project_doc",
+                       lines=900, approx_tokens=9000)
+    doc_uncounted = _size_prompt(tmp_path, "project-doc", "doc0.json", kind="project_doc")
+    for prompt in (skill, doc, doc_uncounted):
+        assert lines_cut in prompt and tokens_cut in prompt
+
+    root = _size_prompt(tmp_path, "claude-md", "root.json", role="root",
+                        dimension="classic", parentPath=None)
+    child = _size_prompt(tmp_path, "claude-md", "child.json", role="child",
+                         dimension="classic", parentPath="/w/CLAUDE.md",
+                         parentPreImagePath=None)
+    assert "cut to at most 160 lines" in root and tokens_cut in root
+    assert "cut to at most 48 lines" in child and tokens_cut in child
+
+    for prompt in (ref, both, skill, doc, doc_uncounted, root, child):
+        assert "0.8X" not in prompt
+
+
+def test_a_skill_reference_size_is_advisory_under_improve(tmp_path):
+    args = _args("skill")
+    args["sizeViolation"] = "improve"
+    args["files"] = [{"path": "/w/skills/s/references/r.md", "preImagePath": None,
+                      "standardsPaths": [], "kind": "skill_reference",
+                      "lines": 700, "approx_tokens": 2000}]
+    prompt = _workflow_dispatches(tmp_path, LANES["skill"], _write(tmp_path, args))[0]["prompt"]
+    assert "OVER the limit: 700 effective lines / ~2000 tokens" in prompt
+    assert "severity INFO, disposition IMPROVE" in prompt
+    assert "OVER the hard limit" not in prompt

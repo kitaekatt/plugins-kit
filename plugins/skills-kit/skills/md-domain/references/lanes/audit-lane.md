@@ -612,7 +612,7 @@ addition crosses X again, and the audit repeats to remove a few lines.
   and gives the shortfall. It does not present a cut that stops just under
   X as complete.
 - Every size threshold breach is FAIL by default and routes to FIX; `size_violation: improve` makes it advisory with disposition IMPROVE, including R-3,
-  PD-7 (agent-read documents only) and skill-standards 3.1. Remediation targets 0.8X or less. CRP can
+  PD-7 (agent-read documents only), skill-standards 3.1 and skill reference documents (skill-standards 10.2). Remediation targets 0.8X or less. CRP can
   guide placement, but cannot waive the threshold.
 - A harness limit reaches the audit only through the request or the
   harness message that names it. Carry X and the files it totals into the

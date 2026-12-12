@@ -377,7 +377,7 @@ class TestMeasure:
     def test_counts_effective_lines_and_tokens(self, tmp_path):
         doc = tmp_path / "Docs" / "sized.md"
         _write(doc, "line one\nline two\n\n\n")  # trailing blanks dropped
-        lines, approx_tokens = pd._measure(doc)
+        lines, approx_tokens = pd.measure(doc)
         assert lines == 2
         assert approx_tokens > 0
 

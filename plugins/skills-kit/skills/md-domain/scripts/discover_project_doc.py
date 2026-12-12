@@ -411,7 +411,7 @@ def _walk_files(
     yield from collected
 
 
-def _measure(path: Path) -> tuple[int, int]:
+def measure(path: Path) -> tuple[int, int]:
     """Return (effective_lines, approx_tokens) for a doc, best-effort."""
     try:
         text = path.read_text(encoding="utf-8", errors="ignore")
@@ -628,7 +628,7 @@ def build_inbound_index(
 
 def describe(path: Path, inbound: dict[str, list[Path]], root: Path) -> dict:
     kind = classify_kind(path)
-    lines, approx_tokens = _measure(path)
+    lines, approx_tokens = measure(path)
     citing = inbound.get(str(path), [])
     # Self-citation is already excluded during indexing (by exact path
     # equality); filtered again here as a cheap no-op safety net.

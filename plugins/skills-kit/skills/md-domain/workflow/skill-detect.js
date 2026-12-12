@@ -157,6 +157,23 @@ if (sizeViolation !== 'fail' && sizeViolation !== 'improve') {
   throw new Error(`md-domain detect lane requires args.sizeViolation = fail | improve, got ${JSON.stringify(sizeViolation)}.`)
 }
 
+// sizeCutClause states the cut target for each breached size limit as a
+// number: 0.8 of the limit (audit-lane.md, "Size remediation target"). lines
+// and tokens are the measured counts, or null when not precomputed; then each
+// limit gets a conditional target.
+function sizeCutClause(maxLines, maxTokens, lines, tokens) {
+  const lineCut = `cut to at most ${Math.floor(maxLines * 4 / 5)} lines`
+  const tokenCut = `cut to at most ~${Math.floor(maxTokens * 4 / 5)} tokens`
+  const tail = 'State the target and the current size in the finding.'
+  if (typeof lines !== 'number' || typeof tokens !== 'number') {
+    return `Target: over ${maxLines} lines -> ${lineCut}; over ~${maxTokens} tokens -> ${tokenCut}. ${tail}`
+  }
+  const parts = []
+  if (lines > maxLines) parts.push(`${lines} lines is over ${maxLines}: ${lineCut}`)
+  if (tokens > maxTokens) parts.push(`~${tokens} tokens is over ~${maxTokens}: ${tokenCut}`)
+  return parts.length === 0 ? '' : `Target for each breached limit: ${parts.join('; ')}. ${tail}`
+}
+
 // lane-route: begin (shared chunk; the generator rewrites this region)
 // laneModels is REQUIRED: this lane family's resolved route from
 // scripts/resolve_standards.py (lane_models.<family>), threaded by the caller.
@@ -482,7 +499,7 @@ function lanePrompt(f) {
     : `No criteria were disabled for this run; apply every criterion normally.`
   const sizeViolationClause = sizeViolation === 'improve'
     ? `SIZE POLICY. Every mechanical size overage (name, description, body, technique-wrapper, or imported target) is advisory: emit severity INFO and disposition IMPROVE; do not instruct FAIL or FIX. This is the configured audit.size_violation: improve exception.`
-    : `SIZE POLICY. Every mechanical size overage (name, description, body, technique-wrapper, or imported target) is FAIL and disposition FIX. Remediate to 0.8X or less; CRP guides placement but cannot waive the finding.`
+    : `SIZE POLICY. Every mechanical size overage (name, description, body, technique-wrapper, or imported target) is FAIL and disposition FIX. Each finding states its cut target as a number; for the body, use the targets in the size step below; for another limit, the target is 0.8 of the limit the validator row names. CRP guides placement but cannot waive the finding.`
 
   const readStep = isRef
     ? `Read the target reference document. Note the OWNING skill (the \`skills/<name>/\` directory it sits under) and read that skill's SKILL.md too -- you need its index entry for this file and its section headings to judge SR-1 and the back-reference check. Count lines (report as \`lines\`) and estimate tokens, ~chars/4 (report as \`approx_tokens\`). Report \`skill_name\` = the owning skill's name and \`skill_type\` = "(skill reference)".`
@@ -495,7 +512,7 @@ function lanePrompt(f) {
    - SR-3 claim calibration (criterion "SR-3", taxonomy Q_overstated_claim, group Hygiene, severity JUDGMENT): an unhedged universal or guarantee about BEHAVIOR -- "always", "never", "every", "cannot", "guaranteed", "impossible", "silently handles" -- needs a basis the reader can reach: a named source (a path, a test, a command), or the mechanism that makes it true, stated in the document. No basis and no hedge is a violation, anchored on the claim. SCOPE GUARD, load-bearing -- THREE genres, and only the FIRST is in scope: (1) a CLAIM reports what the system DOES ("this file can never drift") -- in scope; (2) an INSTRUCTION tells the reader what to do ("never hand-edit this file") -- OUT of scope, the document is entitled to state a rule absolutely; (3) a NORMATIVE DESIGN PRINCIPLE or declared INVARIANT states what the system MUST hold, as a rule it holds itself to rather than a report of observed behavior ("a pipeline never wildcard-adds"; "every stochastic decision is seeded deterministically") -- OUT of scope. A document whose declared genre is principles (a Principle / Why / Embodied-by structure, an "invariants" section) is MADE of genre 3, so treating those as claims turns the whole document into findings. Genres 2 and 3 are this criterion's two measured false-positive modes. When a declared invariant is contradicted by the document's own text, that is SR-2, not SR-3. CONSEQUENCE BAR: even inside genre 1, raise it ONLY when a reader who believed the claim AS STATED could act wrongly -- rely on a guarantee that does not hold, or skip a check the claim says is unnecessary. A rhetorical universal inside an argument, where the argument survives the qualification, is NOT a finding: the remediation would be cosmetic and the reader was never going to be misled. Disposition IMPROVE.
    - SR-4 reader fit (criterion "SR-4", taxonomy R_maintainer_only_material, group CCP, severity JUDGMENT): the content must be what the READER needs when the situation that loads this L3 document fires. Material whose ONLY reader is someone maintaining the document's own PRODUCTION PIPELINE belongs elsewhere -- decision provenance and derivation history (home: the co-located CLAUDE.md), regeneration instructions naming a tool the reader's install does not contain, generator plumbing colocated with the artifact for build convenience. SCOPE GUARD: guidance addressed to someone maintaining the SYSTEM the document describes is content the reader NEEDS, not maintainer-only material -- only the document's own production pipeline is in scope, and reading the rule more broadly than that is this criterion's measured false-positive mode. Per section, name the reader and the situation that loads it; a section whose only reader is someone editing the document's production pipeline is a violation. Sharpest signal: an instruction the reader cannot execute. Disposition IMPROVE -- a RELOCATION, never a silent deletion; the content has a correct home, so name it.
    - Back-reference (adp_back_reference, taxonomy H_adp_back_reference, group ADP, severity FAIL): this document must be one hop deep from its owning SKILL.md and must NOT cite that SKILL.md's sections (a back-reference is a cycle). Disposition FIX (mechanical rewrite).
-   - NOT APPLICABLE to this subject, do not emit: taxonomies A, B, C, D, E (SKILL.md contract rows -- a reference has no frontmatter, no type and no schema), F and G (the L2->L3 placement/split call belongs to the owning SKILL.md's own audit), I (that row is about provenance leaking into a SKILL.md; provenance inside a reference is SR-4), J (hygiene thresholds -- a reference being long is the point of L3), L (reachability is owned by the SKILL.md subject, which can see the index).`
+   - NOT APPLICABLE to this subject, do not emit: taxonomies A, B, C, D, E (SKILL.md contract rows -- a reference has no frontmatter, no type and no schema), F and G (the L2->L3 placement/split call belongs to the owning SKILL.md's own audit), I (that row is about provenance leaking into a SKILL.md; provenance inside a reference is SR-4), L (reachability is owned by the SKILL.md subject, which can see the index).`
     : `Apply the cohesion-principle judgment for SKILL.md (this recap is self-contained; do NOT load any framework doc):
    - CCP (ccp_placement): SKILL.md content belongs here only when it changes WITH the skill's contract. Project-convention content (local code-review rules, project tool prefs — content that changes with project conventions) is misallocated; its home is the co-located CLAUDE.md. A violation is taxonomy F (DISCUSS), group CCP, severity JUDGMENT.
    - decision_provenance: Dec-N entries, "audit-finding" tags, dated decision-log lines change with audits, not the contract. In a SKILL.md body they are a FAIL — taxonomy I (FIX -- mechanical move to the co-located CLAUDE.md), group CCP. Detect Dec-\\d patterns / "audit-finding" / "decision log" markers.
@@ -503,11 +520,26 @@ function lanePrompt(f) {
    - ADP (adp_back_reference): reference docs under this skill's references/ must be one hop deep from SKILL.md and must NOT cite SKILL.md sections (a back-reference is a cycle). Read each references/*.md (if any) and check for back-citations to this SKILL.md. A back-reference is a FAIL — taxonomy H (FIX -- mechanical rewrite), group ADP.
    - Load-graph routing (references_reachable_from_skill_md, judgment half): the validator already surfaces missing edges mechanically; the lane adds only the keyword-adequacy call — for content a reference doc owns (its headings, entity names, script names), do the SKILL.md index entry's keywords carry the exact terms a searcher would use? A clear routing gap is taxonomy L (IMPROVE), group ADP, severity JUDGMENT.`
 
+  // A reference has the SKILL.md size limit and the same remedy: split it into
+  // further reference documents (skill-standards.md section 10.2).
+  const refSplit = `Remediation: split it into further reference documents; the parent lists each one with a link form from cohesion-principles.md summarize_and_reference.link_forms (Must read when / Should read when / Search when).`
+  const hasSize = typeof f.lines === 'number' && typeof f.approx_tokens === 'number'
+  const sizeCut = sizeCutClause(500, 3000, f.lines, f.approx_tokens)
+  const refHygieneStep = !hasSize
+    ? sizeViolation === 'improve'
+      ? `Hygiene: size was not precomputed; use the counts from step 1. Over 500 lines OR ~3000 tokens -> one advisory finding, group Hygiene, taxonomy J, severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction. ${refSplit}`
+      : `Hygiene: size was not precomputed; use the counts from step 1. Over 500 lines OR ~3000 tokens -> one FAIL finding, group Hygiene, taxonomy J, disposition FIX. ${sizeCut} CRP cannot waive this failure. ${refSplit}`
+    : (f.lines > 500 || f.approx_tokens > 3000)
+      ? sizeViolation === 'improve'
+        ? `Hygiene: size is OVER the limit: ${f.lines} effective lines / ~${f.approx_tokens} tokens. Emit one advisory finding, group Hygiene, taxonomy J, severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction. ${refSplit}`
+        : `Hygiene: size is OVER the hard limit: ${f.lines} effective lines / ~${f.approx_tokens} tokens. Emit one FAIL finding, group Hygiene, taxonomy J, disposition FIX. ${sizeCut} CRP cannot waive this failure. ${refSplit}`
+      : `Hygiene: size (${f.lines} lines / ~${f.approx_tokens} tokens) is within the size limit (500 lines, ~3000 tokens). Do not emit a size finding.`
+
   const hygieneStep = isRef
-    ? `Hygiene thresholds do NOT apply to a reference document (taxonomy J is out of scope for this subject) -- L3 content is where the long-form material is supposed to live. Emit no size finding.`
+    ? refHygieneStep
     : sizeViolation === 'improve'
       ? `Hygiene: body over 500 lines OR ~3000 tokens -> one advisory finding, group Hygiene, taxonomy J, severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction; CRP can guide placement.`
-      : `Hygiene: body over 500 lines OR ~3000 tokens -> one FAIL finding, group Hygiene, taxonomy J, disposition FIX. Cut to at most 0.8X for every breached threshold. This failure is independent of references/ and cannot be downgraded by CRP, an absent extraction candidate, or a declined IMPROVE.`
+      : `Hygiene: body over 500 lines OR ~3000 tokens -> one FAIL finding, group Hygiene, taxonomy J, disposition FIX. ${sizeCut} This failure is independent of references/ and cannot be downgraded by CRP, an absent extraction candidate, or a declined IMPROVE.`
 
   const wrongTypeStep = isRef
     ? `Wrong-type signal does NOT apply to a reference document (it declares no type). Emit no taxonomy C finding.`
@@ -536,7 +568,7 @@ Steps:
 4. ${hygieneStep}
 4a. LINK KIND (criterion link_kind_matches_reading, project-doc-standards.md PD-13; the link forms are in cohesion-principles.md summarize_and_reference.link_forms): a line that links to a document and contains "Search when" is a search link; any other link to a document is a read link. A read link to a log, evidence, archive, dataset or corpus document is a FAIL (group ADP, taxonomy U_wrong_link_kind, bucket FIX; remediation: rewrite the line as a search link, "[Name](path). Search when <trigger>.", and keep its trigger). A search link to short guidance is a JUDGMENT (group ADP, taxonomy U_wrong_link_kind, bucket IMPROVE; remediation: rewrite it as "Must read when <trigger>." or "Should read when <trigger>."). A large target is a signal to check, not proof: read the target's opening and classify it by its content, not by its size.
 5. ${wrongTypeStep}
-6. DISPOSITION CLASSIFIER. Assign EVERY non-PASS finding a taxonomy id (A-N for a SKILL.md subject, O-R plus H/M/N/K for a skill-reference subject, U for either; U_wrong_link_kind is the link-kind finding from step 4a, group ADP; M_ancestor_convention_violation is the H-11 ancestor-convention finding from step 3.5, group Hygiene; N_user_standard_violation is the user-authored-standards finding from step 3.6, group Hygiene, disposition driven by the criterion's declared severity -- fail -> SERIOUS, info -> IMPROVE, judgment -> JUDGMENT) and one of four dispositions -- FIX / SERIOUS / IMPROVE / SILENT (K -> SPECIAL). The taxonomy default bucket is a starting point only; decide instance-level against these predicates.
+6. DISPOSITION CLASSIFIER. Assign EVERY non-PASS finding a taxonomy id (A-N for a SKILL.md subject, O-R plus H/J/M/N/K for a skill-reference subject, U for either; U_wrong_link_kind is the link-kind finding from step 4a, group ADP; M_ancestor_convention_violation is the H-11 ancestor-convention finding from step 3.5, group Hygiene; N_user_standard_violation is the user-authored-standards finding from step 3.6, group Hygiene, disposition driven by the criterion's declared severity -- fail -> SERIOUS, info -> IMPROVE, judgment -> JUDGMENT) and one of four dispositions -- FIX / SERIOUS / IMPROVE / SILENT (K -> SPECIAL). The taxonomy default bucket is a starting point only; decide instance-level against these predicates.
 
    Classifier prod (read this FIRST -- it overrides your default caution): You are biased toward conservatism; the user's time and attention are the scarce resources; source control and CL review are the safety net. If the edit very likely improves the doc, apply it.
 
