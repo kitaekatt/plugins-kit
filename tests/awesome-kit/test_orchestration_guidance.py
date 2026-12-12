@@ -3419,3 +3419,14 @@ class TestNewestCachedRenderer:
             old, [str(old)], "/python", {"CLAUDE_PLUGIN_TEST": "1"}
         ) is False
         assert calls == []
+
+
+def test_skill_scopes_requested_checks_to_a_step():
+    """Step 5 briefs name the step a check is for and bar standing rules."""
+    skill = " ".join(
+        (og.DEFAULTS_PATH.parent.parent / "SKILL.md")
+        .read_text(encoding="utf-8")
+        .split()
+    )
+    assert "names the step it is for" in skill
+    assert "not a standing rule for later steps unless a document line" in skill
