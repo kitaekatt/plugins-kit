@@ -268,21 +268,21 @@ class TestMdDomainContributorPresent:
         assert "never from within a reviewer subagent" not in body
 
     @pytest.mark.parametrize("vcs", ["git", "p4"])
-    def test_detect_lanes_pass_script_text_not_installed_path(self, vcs: str) -> None:
-        """The Workflow tool refuses a plugin-cache `scriptPath`.
-
-        Each lane must be passed as `script` text; naming the installed path as
-        `scriptPath` sends every review down the manual route.
+    def test_detect_lanes_are_staged_to_workflow_returned_path(self, vcs: str) -> None:
+        """Workflow refuses plugin-cache scriptPaths, and pasting 60-70 KB of
+        lane source costs roughly 75k tokens. Staging avoids both problems.
         """
         body = gen.render_skill_corpus(vcs)
         ref = gen.render_md_domain_review(vcs)
-        assert "`scriptPath = <root>/" not in ref
+        flat_ref = " ".join(ref.split())
+        assert "Passing a lane script to the Workflow tool: stage it." in flat_ref
         for lane in ("claude-md-detect.js", "skill-detect.js", "project-doc-detect.js"):
-            assert f"`script` = the text of `<root>/skills/md-domain/workflow/{lane}`" in ref
-        assert "**Passing a lane script to the Workflow tool.**" in ref
-        assert "Do not pass the installed path as `scriptPath`" in " ".join(ref.split())
-        assert "rejects the installed script path" not in body
-        assert "(never its installed path as `scriptPath`)" in " ".join(body.split())
+            assert f"lane = `<root>/skills/md-domain/workflow/{lane}`" in flat_ref
+        assert "stage_lane_script.py" in flat_ref
+        assert "`scriptPath` = the returned path" in flat_ref
+        assert "`script`" not in flat_ref
+        assert "installed path as `scriptPath`" not in flat_ref
+        assert "(never its text as `script`, never its installed path as `scriptPath`)" in " ".join(body.split())
 
     def test_both_skills_carry_probe_and_fallback(self):
         for vcs in ("git", "p4"):

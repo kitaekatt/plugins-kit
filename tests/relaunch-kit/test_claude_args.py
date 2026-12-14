@@ -341,7 +341,7 @@ def test_every_flag_that_mentions_resuming_is_a_reviewed_choice():
     """A new flag that picks or continues a session must be classified, not silently carried."""
     options, _commands, descriptions = parse_help(_help_text())
     reviewed_not_selectors = {
-        "--bg", "--cloud", "--desktop", "--no-session-persistence", "--name", "--system-prompt-snapshot",
+        "--allow-account-switch", "--bg", "--cloud", "--desktop", "--no-session-persistence", "--name", "--system-prompt-snapshot",
     }
     mentions = re.compile(r"\bresum|\bcontinu|session id|session_id", re.I)
     selectors = {n for f in SELECTOR_FLAGS for n in f.names}
