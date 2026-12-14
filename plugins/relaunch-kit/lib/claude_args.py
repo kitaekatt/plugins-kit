@@ -60,13 +60,14 @@ class Flag:
     role: str = ""
 
 
-# Every option in `claude --help` (2.1.308). tests/relaunch-kit/test_claude_args.py
+# Every option in `claude --help` (2.1.346). tests/relaunch-kit/test_claude_args.py
 # compares this table, alias by alias and arity by arity, with the live help.
 FLAGS: Tuple[Flag, ...] = (
     Flag(("--add-dir",), VARIADIC),
     Flag(("--agent",), REQUIRED),
     Flag(("--agents",), REQUIRED),
     Flag(("--allow-dangerously-skip-permissions",), NONE),
+    Flag(("--allow-account-switch",), NONE),
     Flag(("--allowedTools", "--allowed-tools"), VARIADIC),
     Flag(("--append-system-prompt",), REQUIRED),
     Flag(("--autocompact",), REQUIRED),
