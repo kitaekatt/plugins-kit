@@ -223,8 +223,10 @@ technique_skill:
           detail: >-
             Evaluate routing rows in declaration order; the first row whose shape matches the
             unit is its row. The row's menu lists the models it declares that are real on this
-            machine, ordered by pace, and marks the first usable one `[default]`. Choose one
-            usable entry and announce it as the `Rule:` line printed under the rows says; that
+            machine, ranked by usage headroom, and marks the first usable one `[default]`.
+            Dispatch to that `[default]` unless a named exception in the printed `Rule:` line
+            applies; then take the first remaining eligible entry in ranked order and announce
+            it as that line requires. That
             line, the `Re-select:` line, and any `Independence:` line come from
             llm-kit and govern the choice. Every announcement line, that `route:` line
             included, ends with the recipient suffix the rendered Announce block gives

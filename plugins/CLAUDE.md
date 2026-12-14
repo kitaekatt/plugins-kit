@@ -116,8 +116,9 @@ unconfigurable opinion whose test passes is a finding.
 - **llm-kit selects deterministically: a run is explainable from the declared list plus
   the logged pace readings.** No scoring, no learned or adaptive routing: a job's
   `models` declaration is ranked by llm-kit's `describe(caller="process")` --
-  unusable entries skipped silently, paced entries ordered by pace, unpaced entries in
-  their declared places -- and the first usable entry runs. Every attempt row records the
+  unusable entries skipped silently, usable reset entries first, unpaced local entries in
+  place, paced entries filling other positions by highest pace, then unpaced nonlocal entries
+  in declaration order -- and the first usable entry runs. Every attempt row records the
   pace readings it was selected from. A user who wants "pick whichever is cheapest or
   fastest right now" has no way to express it, and that is the point -- an UNATTENDED run
   must be explainable from what it recorded, because nobody is watching to notice that

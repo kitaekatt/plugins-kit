@@ -301,8 +301,8 @@ LANE_ROUTING = """\
               running on, so that entry is marked `[author]`. Run every such describe
               before the fan-out, in one message. For each, print its stdout verbatim:
               the menu, its `[default]` mark, and its `Rule:` and `Re-select:` lines (and
-              `Independence:` when present). Choose one usable entry as that printed rule
-              says, and announce the choice in the form that rule gives, with
+              `Independence:` when present). Take the entry the printed rule
+              requires, and announce the choice in the form that rule gives, with
               the reviewer name as the unit. The same entry serves every chunk of that
               reviewer. The menu shows only entries that are real on this machine; a
               declared entry it leaves out is skipped, and you say nothing about it.
@@ -907,8 +907,8 @@ full_review_reference:
               bundle has one, plus `--self <id>` when one declared entry is the model you are
               running on. Never pass `--dispatchable transport`: a transport entry is not a
               validator route. Run every such describe before the validator wave, in one message,
-              print each stdout verbatim, choose one usable entry per reason as its printed rule
-              says, and announce it once per reason as
+              print each stdout verbatim, take the entry the printed rule requires for each
+              reason, and announce it once per reason as
               `route: validator <reason> -> <id> <effort>; <clause>`, where `<clause>` is a reason
               the printed rule allows.
             - When describe exits 1, no entry is usable for that reason: report every issue of

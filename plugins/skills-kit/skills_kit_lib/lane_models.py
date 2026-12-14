@@ -302,7 +302,8 @@ def lane_route(
 
     Returns ``{"run": [{id, effort, route}, ...], "dropped": [{id, effort,
     reason}, ...]}``. ``run`` is in describe's order: a usable reset entry
-    first, paced entries by pace, unpaced entries in their declared places.
+    first, unpaced local entries in place, paced entries filling other positions
+    by highest pace, then unpaced nonlocal entries in declaration order.
     ``dropped`` is in declaration order and names every declared entry that is
     not in ``run``, with describe's disposition or the missing route. A drop is
     not an error. ``describe`` defaults to
