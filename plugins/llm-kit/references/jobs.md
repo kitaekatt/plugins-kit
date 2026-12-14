@@ -56,11 +56,12 @@ jobs:
   llm-kit registry ids in the one declaration format (bootstrap's
   plugin-dev skill, `references/model-declaration.md`); a scalar is a
   one-element list. Each attempt calls `llm_kit.dispatch.declaration.describe(caller="process")` over it and takes the FIRST USABLE entry of the
-  pace-ordered list. An entry is skipped, silently, when it does not resolve,
+  ranked list. An entry is skipped, silently, when it does not resolve,
   does not advertise the `requirements` the job states, is out of quota, is
-  probed unreachable, or is excluded by a halt. Paced entries (those declaring
-  `conserve_usage`) are ordered by pace, highest first; unpaced entries keep
-  their declared places. Every attempt records the pace readings it was
+  probed unreachable, or is excluded by a halt. Usable reset entries rank
+  first; unpaced local entries keep their positions; paced entries fill the
+  other positions by highest pace, then unpaced nonlocal entries follow in
+  declaration order. Every attempt records the pace readings it was
   selected from (`pace_readings` in `llm-kit jobs status`), so a run is explainable
   from the declared list plus those readings. When no declared entry is usable
   the job ends with the floor: an error naming every declared id and why it

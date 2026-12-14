@@ -751,8 +751,10 @@ whether it can do the job at all, which outranks how much budget is left.
 
 `llm_kit.dispatch.declaration` is the consumer-facing half and the one API over a
 model declaration. `describe` classifies every declared id, keeps usable,
-out-of-quota and unreachable entries in the render, hides the rest SILENTLY, orders
-the render by pace (`order_by_pace`), marks the default, and emits the choice and
+out-of-quota and unreachable entries in the render, hides the rest SILENTLY, ranks
+usable reset entries first, keeps unpaced local entries in place, fills other
+positions with paced entries by highest pace and then unpaced nonlocal entries in
+declaration order, marks the first usable entry as default, and emits the choice and
 re-selection rule text (`Ranking.rule`). It raises `NoUsableRoutingTarget`, which
 itemises every declared id, when nothing usable remains. It RANKS and does not
 dispatch, which is what lets `llm_kit.jobs` pass its own requirements, capabilities,

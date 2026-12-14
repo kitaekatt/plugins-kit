@@ -134,9 +134,11 @@ for an in-session caller:
   CLI's authentication state. Without llm-kit, or when its describe() fails, the
   render says the scope was not applied and shows no cost class. An unreadable consent
   file fails closed: the render shows no routing rows and names the file to fix.
-- Entries with a pace reading (quota remaining divided by window remaining) are re-sorted,
-  highest pace first; entries without one keep their declared places. The first usable entry
-  is marked `[default]`, and an entry matching `--self` is marked `[author]`.
+- Usable reset entries rank first in declaration order. Unpaced local entries keep their
+  positions; paced entries fill the other positions by highest pace, followed by unpaced
+  subscription, metered, and unknown-cost entries in declaration order. The first usable
+  entry is marked `[default]`, and an entry matching `--self` is marked `[author]`. The
+  printed `Rule:` requires dispatch to `[default]` unless a named exception applies.
 - The `Rule:`, `Re-select:`, and `Independence:` lines under the rows are printed by
   llm-kit; they say how to choose, announce, and re-select.
 

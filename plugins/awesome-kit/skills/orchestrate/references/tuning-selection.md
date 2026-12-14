@@ -65,10 +65,11 @@ narrow case should win. Keep the empty-shape row last unless it is intentionally
 
 ### Changing model priority
 
-A row's `models` is a model declaration, in preference order. Entries with a pace reading are
-re-sorted by pace in the rendered menu, entries without one keep their places, and the first
-usable entry is the default. Later entries are the other choices and the re-selection targets
-after a failed dispatch. An id is a core id (`fable`, `opus`, `sonnet`, `haiku`) or an entry
+A row's `models` is a model declaration. Usable reset entries rank first; unpaced local
+entries keep their positions; paced entries fill other positions by highest pace, followed by
+unpaced nonlocal entries in declaration order. The first usable entry is the default and is
+required unless a named exception in the printed `Rule:` applies. An id is a core id (`fable`,
+`opus`, `sonnet`, `haiku`) or an entry
 exposed by `llm_kit`.
 
 ```yaml

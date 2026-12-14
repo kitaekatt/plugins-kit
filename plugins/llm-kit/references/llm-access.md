@@ -279,21 +279,24 @@ llm-kit models describe fable astra sol opus sonnet --self opus
 ```
 
 ```
-Declared models (ordered by pace): choose one; default is marked.
+Declared models, ranked by usage headroom: dispatch to [default].
   fable   claude/agent   under quota  38% left, 50% of window   pace 76%   [default]  shares seven_day with opus
   astra   codex          out of quota until 2026-09-19 15:34 UTC
   sol     codex          out of quota until 2026-09-19 15:34 UTC
   opus    claude/agent   under quota  38% left, 50% of window   pace 76%   [author]  shares seven_day with fable
   sonnet  claude/agent   n/a (unpaced)
-Rule: any usable entry may be chosen; ...
+Rule: dispatch to the [default] entry; take another only for a named exception, then take the first remaining eligible entry in ranked order: independence (the default is the author of the work under review), row constraint (quote the clause and triggering fact), or default dispatch failed (Re-select). Announce reasons as default, independence, row constraint: <clause>, or <prior entry> failed: <kind>.
 ```
 
 **Pace** is `remaining / window_remaining`: 100% is exactly on pace, above is
-ahead, below is behind. Entries that have a pace are re-sorted by it, highest
-first, among their own positions; entries without one (unpaced, no reading,
-out of quota, about to reset) keep their places, and ties keep your order. The
-first usable entry is `[default]`. The status and `[default]` come from this
-session's pinned verdict; only the pace number is read fresh.
+ahead, below is behind. Usable reset entries come first in declaration order.
+Unpaced local entries keep their positions. Paced entries fill the other
+positions by highest pace, with an about-to-reset entry ahead of every ordinary
+pace; unpaced subscription, metered, and unknown-cost entries fill what remains
+in declaration order. Front-door groups move as one block. This ranking applies
+to session and process callers. The first usable entry is `[default]`. The
+status and `[default]` come from this session's pinned verdict; only the pace
+number is read fresh.
 
 What is shown and what is not:
 
@@ -497,8 +500,7 @@ observer needs bootstrap >= 0.135.0; when `bootstrap_lib.execution_event` is
 absent or older, `run` raises `DeclarationSupportError` before any dispatch.
 Without an observer nothing is imported and nothing changes.
 
-`order_by_pace(items)` is the ordering rule on its own. `check_registry_entry(id,
-merged)` reports a core id (`fable`, `opus`, `sonnet`, `haiku`) whose merged
+`check_registry_entry(id, merged)` reports a core id (`fable`, `opus`, `sonnet`, `haiku`) whose merged
 entry is not a Claude harness.
 
 ## Completion seam
