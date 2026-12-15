@@ -6,14 +6,14 @@
       }
     },
     "katsoft-llm-kit": {
-      "1.50.0": {
-        "version": "1.50.0"
+      "1.51.0": {
+        "version": "1.51.0"
       }
     }
   },
   "schema": 1,
   "source": {
-    "commit": "42d16a05af1b416d6300b9d6335a2114d73ff29f",
+    "commit": "093718e762065d0d75880ad3965cd89725e07e80",
     "repository": "https://github.com/kitaekatt/katsoft-libs"
   }
 }
