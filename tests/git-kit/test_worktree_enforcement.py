@@ -69,7 +69,7 @@ def test_enabled_creation_paths_block(lifecycle, command):
         assert response["permissionDecision"] == "deny"
         reason = response["permissionDecisionReason"]
         # The reason is a runnable command for the installed version, and it
-        # says the agent ID is a unique claim ID that names the folder.
+        # says the agent ID is a unique claim ID and the returned path finds the folder.
         command = re.search(r'"\$\{?BOOTSTRAP_PYTHON[^"]*" "\$\{?GIT_KIT_ROOT[^"]*/(scripts/worktrees\.py)" take --agent ',
                             reason)
         assert command and (PLUGIN / command[1]).is_file(), reason

@@ -209,6 +209,9 @@ def main(argv: list[str]) -> int:
         else:
             result = obj.maintain(closeouts_only=args.closeouts_only)
         print(json.dumps(result, indent=2))
+        if args.command == "take":
+            # The JSON path is easy to miss in a long object; end on one plain line.
+            print(f"git-kit worktrees: worktree path: {result['path']}", file=sys.stderr, flush=True)
         return 2 if result.get("outcome") in {"failed", "pending"} else 0
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         detail = exc.stderr if isinstance(exc, subprocess.CalledProcessError) else str(exc)
