@@ -98,9 +98,9 @@ def test_swapper_error_classes_are_one_class_across_the_swapper_modules(name):
 # --------------------------------------------------------------------------
 
 _READERS = (
-    "_HOUR", "_DAY", "_CLAUDE_WINDOW_SECONDS", "CLAUDE_SNAPSHOT", "CODEX_SESSIONS_DIR",
+    "_HOUR", "_DAY", "_CLAUDE_WINDOW_SECONDS", "CODEX_SESSIONS_DIR",
     "_PACE_EPSILON", "_CODEX_TAIL_BYTES", "_CODEX_EXHAUSTION_LATCH_SECONDS", "_RESET_TEXT_RE",
-    "_epoch", "_used_percentage", "_verdict", "_load_json", "_read_model_scoped",
+    "_epoch", "_used_percentage", "_verdict", "_load_json",
     "read_claude_pool", "_newest_codex_rollout", "_CodexRateLimitReading",
     "_last_codex_rate_limits", "_find_rate_limits", "_find_usage_limit_message",
     "_parse_reset_text", "read_codex_pool",
@@ -169,16 +169,18 @@ def test_a_patched_codex_sessions_dir_on_dispatch_reaches_the_policy(ub, src, tm
     assert src.CODEX_SESSIONS_DIR == real and ub.CODEX_SESSIONS_DIR == real
 
 
-def test_a_patched_claude_snapshot_on_dispatch_reaches_the_policy(ub, src, tmp_path, monkeypatch):
-    snapshot = tmp_path / "rate-limits.json"
-    limits = {"seven_day": {"used_percentage": 10.0, "resets_at": NOW + WEEK // 2}}
-    snapshot.write_text(json.dumps({"rate_limits": limits}), encoding="utf-8")
-    real = src.CLAUDE_SNAPSHOT
-    monkeypatch.setattr(ub, "CLAUDE_SNAPSHOT", snapshot)
+def test_host_usage_on_dispatch_reaches_the_policy(ub, src, monkeypatch):
+    host_usage = src.parse_host_plan_usage({
+        "status": "ok", "plan": "Pro", "windows": [{
+            "label": "Weekly all models", "percentUsed": 10.0,
+            "resetsAt": NOW + WEEK // 2,
+        }],
+    })
+    monkeypatch.setattr(src, "_HOST_CLAUDE_USAGE", host_usage)
     budget = ub.evaluate(ub.ConserveSpec(pool="seven_day"), "claude", now=NOW)
     assert budget.status == ub.STATUS_AVAILABLE
-    monkeypatch.undo()
-    assert src.CLAUDE_SNAPSHOT == real
+    assert budget.remaining == pytest.approx(0.9)
+    assert "desktop account (Pro)" in budget.detail
 
 
 def test_a_patched_read_codex_pool_on_dispatch_reaches_evaluate_and_the_final_backend(ub, src, monkeypatch):
@@ -198,7 +200,7 @@ def test_a_patched_read_codex_pool_on_dispatch_reaches_evaluate_and_the_final_ba
 
 
 def test_a_patched_read_claude_pool_on_dispatch_reaches_evaluate(ub, src, monkeypatch):
-    def fake(spec, *, now=None, snapshot=None):
+    def fake(spec, *, now=None):
         return ub.Budget(status=ub.STATUS_UNDER_QUOTA, pool=spec.pool, detail="faked")
 
     monkeypatch.setattr(ub, "read_claude_pool", fake)
@@ -219,21 +221,21 @@ def _pin_args(ub):
 
 
 def test_a_patched_verdict_cache_on_dispatch_reaches_pinned_evaluate(ub, tmp_path, monkeypatch):
-    # Legacy suites isolate the verdict cache by patching VERDICT_CACHE through
-    # the dispatch name; the pinned verdict must land in that file, not the real one.
+    # Isolate the verdict cache through the dispatch name; pinned results must
+    # land in this file, not the real one.
     cache = tmp_path / "usage-verdicts.json"
-    snapshot = tmp_path / "rate-limits.json"
-    snapshot.write_text(json.dumps({"rate_limits": {"seven_day": {
-        "used_percentage": 10.0, "resets_at": NOW + WEEK // 2}}}), encoding="utf-8")
+    src = _mod("llm_kit.adapters.usage_sources")
+    monkeypatch.setattr(src, "_read_claude_process_windows", lambda: (
+        {"seven_day": (10.0, NOW + WEEK // 2)}, None
+    ))
     monkeypatch.setattr(ub, "VERDICT_CACHE", cache)
-    monkeypatch.setattr(ub, "CLAUDE_SNAPSHOT", snapshot)
     environ = {"CLAUDE_CODE_SESSION_ID": "verdict-cache-session"}
     first = ub.pinned_evaluate(*_pin_args(ub), now=NOW, environ=environ)
     assert first.status == ub.STATUS_AVAILABLE
     stored = json.loads(cache.read_text(encoding="utf-8"))
     assert stored["session_key"] == "verdict-cache-session" and "entry-a" in stored["verdicts"]
-    # The pin holds: with the snapshot gone, the stored verdict is served.
-    snapshot.unlink()
+    # The pin holds even when the live process reader has no data.
+    monkeypatch.setattr(src, "_read_claude_process_windows", lambda: (None, "login expired"))
     assert ub.pinned_evaluate(*_pin_args(ub), now=NOW, environ=environ).status == ub.STATUS_AVAILABLE
     monkeypatch.undo()
     assert ub.VERDICT_CACHE != cache

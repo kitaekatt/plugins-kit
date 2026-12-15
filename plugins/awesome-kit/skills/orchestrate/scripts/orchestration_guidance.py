@@ -308,8 +308,8 @@ def strip_executable_fields(data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[
     """Remove every field this script would EXECUTE. Returns (data, removed).
 
     Applied to the project layer only. That layer is a file inside whatever
-    repository happens to be the cwd, so honoring `detect.command` or
-    `capacity.command` from it would mean that merely rendering the policy
+    repository happens to be the cwd, so honoring `detect.command` from it
+    would mean that merely rendering the policy
     inside a cloned repo runs programs that repo chose. Machine-level trust
     (the shipped, machine, and user layers) is a different question from repo-level
     trust, and only the former gets to name an executable.
@@ -327,10 +327,6 @@ def strip_executable_fields(data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[
                 removed.append(f"backends[{backend.get('id')}].detect.command")
             cleaned.append(backend)
         result["backends"] = cleaned
-    capacity = result.get("capacity")
-    if isinstance(capacity, dict) and capacity.get("command") is not None:
-        result["capacity"] = {k: v for k, v in capacity.items() if k != "command"}
-        removed.append("capacity.command")
     return result, removed
 
 
@@ -535,106 +531,23 @@ def detect_backend(backend: Dict[str, Any]) -> Tuple[bool, str]:
 # --------------------------------------------------------------------------
 
 
-def load_snapshot(capacity: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], str]:
-    """Load the rate-limit snapshot. Returns (snapshot, note)."""
-    source = capacity.get("source", "auto")
-    if source == "none":
-        return None, "reporting disabled (capacity.source: none)"
+def _read_claude_capacity(spec: Any) -> Any:
+    """Read the all-model weekly pool through llm-kit for this login."""
+    return _llm_kit_member("llm_kit.adapters.usage_sources", "read_claude_pool")(spec)
 
-    raw: Optional[str] = None
-    origin = ""
-    if source == "command":
-        command = capacity.get("command")
-        if not command:
-            return None, "capacity.source is `command` but no command is configured"
-        argv = command if isinstance(command, list) else [str(command)]
-        try:
-            proc = subprocess.run(
-                [str(a) for a in argv],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                timeout=10,
-            )
-        except (OSError, subprocess.SubprocessError) as exc:
-            return None, f"capacity command failed ({type(exc).__name__})"
-        if proc.returncode != 0:
-            return None, f"capacity command exited {proc.returncode}"
-        raw = proc.stdout.decode("utf-8", "replace")
-        origin = "capacity.command"
-    else:
-        configured = capacity.get("snapshot_path")
-        if not configured:
-            return None, "no snapshot_path configured"
-        path = Path(os.path.expanduser(str(configured)))
-        if not path.is_file():
-            return None, (
-                f"no snapshot at {path} -- install plugins-kit:claude-ui-kit "
-                "(its statusline writes one) or set capacity.source"
-            )
-        raw = path.read_text(encoding="utf-8")
-        origin = str(path)
 
+def capacity_budget(capacity: Dict[str, Any]) -> Optional[Any]:
+    """Read live Claude capacity, unless reporting is disabled."""
+    if capacity.get("source", "auto") == "none":
+        return None
     try:
-        snapshot = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        return None, f"snapshot at {origin} is not valid JSON ({exc.msg})"
-    if not isinstance(snapshot, dict):
-        return None, f"snapshot at {origin} is not a JSON object"
-    return snapshot, origin
-
-
-def format_reset(delta_min: float) -> str:
-    """Human-scaled reset distance. Minutes read as noise beyond an hour or two."""
-    if delta_min <= 0:
-        return "reset due"
-    if delta_min < 120:
-        return f"resets in ~{int(delta_min)}min"
-    if delta_min < 48 * 60:
-        return f"resets in ~{int(round(delta_min / 60.0))}h"
-    return f"resets in ~{int(round(delta_min / 1440.0))}d"
-
-
-def window_rows(snapshot: Dict[str, Any], capacity: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], Optional[str]]:
-    """Turn a snapshot into per-window remaining-capacity rows, plus a staleness note."""
-    limits = snapshot.get("rate_limits")
-    if not isinstance(limits, dict):
-        # load_snapshot degrades carefully on bad input; do not undo that here.
-        return [], None
-    captured_at = snapshot.get("captured_at")
-    stale: Optional[str] = None
-    if isinstance(captured_at, (int, float)):
-        age_min = (time.time() - float(captured_at)) / 60.0
-        max_age = capacity.get("max_age_minutes")
-        if isinstance(max_age, (int, float)) and age_min > float(max_age):
-            stale = f"snapshot is {int(age_min)}min old (max_age_minutes: {int(max_age)}) -- treat as indicative only"
-
-    # `or {}` not a get() default: a key present-but-null yields None, which a
-    # default only covers when the key is ABSENT.
-    thresholds = capacity.get("thresholds") or {}
-    warn = thresholds.get("warn_remaining_pct", 25)
-    critical = thresholds.get("critical_remaining_pct", 10)
-
-    rows: List[Dict[str, Any]] = []
-    for key, label in (("five_hour", "5-hour"), ("seven_day", "7-day")):
-        window = limits.get(key)
-        if not isinstance(window, dict):
-            continue
-        used = window.get("used_percentage")
-        if not isinstance(used, (int, float)):
-            continue
-        remaining = max(0, int(round(100 - float(used))))
-        if remaining <= critical:
-            state = "CRITICAL"
-        elif remaining <= warn:
-            state = "low"
-        else:
-            state = "ok"
-        resets_at = window.get("resets_at")
-        resets = ""
-        if isinstance(resets_at, (int, float)):
-            resets = format_reset((float(resets_at) - time.time()) / 60.0)
-        rows.append({"label": label, "remaining": remaining, "state": state, "resets": resets})
-    return rows, stale
+        conserve_spec = _llm_kit_member("llm_kit.registry.conserve", "ConserveSpec")
+        return _read_claude_capacity(conserve_spec(pool="seven_day"))
+    except Exception as exc:  # noqa: BLE001 -- report a failed usage read without guessing
+        return SimpleNamespace(
+            status="no-data", remaining=None,
+            detail=f"llm-kit Claude usage read failed ({type(exc).__name__}: {exc})",
+        )
 
 
 # --------------------------------------------------------------------------
@@ -2214,32 +2127,31 @@ def render_capacity(config: Dict[str, Any], out: List[str]) -> None:
     capacity = config.get("capacity") or {}
     out.append("## Capacity")
     out.append("")
-    snapshot, note = load_snapshot(capacity)
-    if snapshot is None:
-        out.append(f"Usage capacity unknown -- {note}. Assume nothing about remaining headroom.")
+    result = capacity_budget(capacity)
+    if result is None:
+        out.append("Usage capacity reporting disabled (capacity.source: none).")
+    elif result.status == "no-data" or result.remaining is None:
+        out.append(f"Usage capacity NO_DATA -- {result.detail}. Assume nothing about remaining headroom.")
     else:
-        rows, stale = window_rows(snapshot, capacity)
-        if not rows:
-            out.append(f"Snapshot at {note} carries no usable rate-limit windows -- capacity unknown.")
+        remaining = max(0, min(100, int(round(result.remaining * 100))))
+        thresholds = capacity.get("thresholds") or {}
+        warn = thresholds.get("warn_remaining_pct", 25)
+        critical = thresholds.get("critical_remaining_pct", 10)
+        if remaining <= critical:
+            state = "CRITICAL"
+        elif remaining <= warn:
+            state = "low"
         else:
-            for row in rows:
-                line = f"- {row['label']} window: {row['remaining']}% remaining ({row['state']})"
-                if row["resets"]:
-                    line += f", {row['resets']}"
-                out.append(line)
-            if stale:
-                out.append(f"- NOTE: {stale}")
-            if any(r["state"] != "ok" for r in rows):
-                out.append("")
-                out.append(
-                    "Headroom is tight: bias harder toward delegation (it spends the "
-                    "cheaper pool), and hold the highest-cost model for units that genuinely meet its bar."
-                )
+            state = "ok"
+        out.append(f"- 7-day window: {remaining}% remaining ({state}); {result.detail}")
+        if state != "ok":
+            out.append("")
+            out.append(
+                "Headroom is tight: bias harder toward delegation (it spends the "
+                "cheaper pool), and hold the highest-cost model for units that genuinely meet its bar."
+            )
         out.append("")
-        out.append(
-            "These windows are ACCOUNT-wide, not per-model -- Claude Code exposes no "
-            "per-model breakdown, so they cannot tell you a specific model is spent."
-        )
+        out.append("This is the account-wide weekly pool, not per-model usage.")
     out.append("")
 
 
@@ -2371,9 +2283,41 @@ LEGACY_SCHEMA_1_KEYS = (
 def retired_capacity_keys(config: Dict[str, Any]) -> List[str]:
     """Return capacity paths whose old routing meaning is no longer supported."""
     capacity = config.get("capacity")
-    if isinstance(capacity, dict) and "tier_overrides" in capacity:
-        return ["capacity.tier_overrides"]
-    return []
+    if not isinstance(capacity, dict):
+        return []
+    retired = ("tier_overrides", "snapshot_path", "max_age_minutes", "command")
+    paths = [f"capacity.{key}" for key in retired if key in capacity]
+    if capacity.get("source") == "command":
+        paths.append("capacity.source=command")
+    return paths
+
+
+def _use_host_claude_usage(path: str) -> Optional[str]:
+    """Load a desktop get_usage result and install its plan for this process."""
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError("expected a JSON object")
+        nested_plan = payload.get("plan")
+        plan = nested_plan if isinstance(nested_plan, dict) else payload
+        from llm_kit.adapters.usage_sources import (  # noqa: PLC0415
+            parse_host_plan_usage,
+            use_host_claude_usage,
+        )
+    except Exception as exc:  # noqa: BLE001 -- input and API errors need one CLI diagnostic
+        if isinstance(exc, ModuleNotFoundError):
+            if exc.name == "llm_kit":
+                return (
+                    f"cannot use --claude-usage {path}: llm-kit is unavailable; "
+                    "run the renderer with awesome-kit's venv or provision its "
+                    "katsoft-llm-kit dependency"
+                )
+        return f"cannot use --claude-usage {path}: {type(exc).__name__}: {exc}"
+    try:
+        use_host_claude_usage(parse_host_plan_usage(plan))
+    except Exception as exc:  # noqa: BLE001 -- parser/API errors need one CLI diagnostic
+        return f"cannot use --claude-usage {path}: {type(exc).__name__}: {exc}"
+    return None
 
 
 def legacy_schema_keys(config: Dict[str, Any]) -> List[str]:
@@ -2540,8 +2484,19 @@ def main(argv: Optional[List[str]] = None) -> int:
         dest="self_ref",
         help="Registry endpoint alias or model id for this agent",
     )
+    parser.add_argument(
+        "--claude-usage",
+        metavar="PATH",
+        help="JSON file containing a Claude get_usage result or its plan object",
+    )
     args = parser.parse_args(argv)
     project_root = Path(args.project_root).resolve()
+
+    if args.claude_usage is not None:
+        usage_error = _use_host_claude_usage(args.claude_usage)
+        if usage_error:
+            print(f"orchestration usage error: {usage_error}", file=sys.stderr)
+            return 1
 
     if args.paths:
         for layer, path in layer_paths(project_root):

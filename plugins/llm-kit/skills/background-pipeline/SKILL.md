@@ -64,7 +64,7 @@ technique_skill:
         - Never read a unit's prompt, a worker's answer text, or a validator's full feedback into the orchestrating session; only ids, outcomes, and status digests.
         - DispatchReport.accepted reflects store state; a unit settled as blocked or session_lingering can still be accepted and is finalized. Read settled for how the session ended.
         - An abort (aborted_reason set) is not a halt. A halt parks until resume_run clears it; an abort means this call stopped, and the reason says whether to investigate the environment or call again.
-        - Do not build a pre-emptive quota gate that parses rate-limits.json to decide whether to dispatch; the reactive halt path is the contract.
+        - Do not build a pre-emptive quota gate that calls llm-kit's usage readers to decide whether to dispatch; the reactive halt path is the contract.
         - Flags passed through extra_launch_args may or may not compose with a background launch; the launcher exits 0 either way, so observe what a worker actually does.
         - Storage engine, fresh-per-unit contexts, and single-dispatcher election are correctness decisions with no setting.
 ```
@@ -314,21 +314,12 @@ reasonably want the alternative and still want this driver.
 
 ## How to think about quota -- and what not to build
 
-There is no programmatic API for remaining session-pool capacity. Two
-observables exist for the ORCHESTRATING session (the one running this skill,
-not a worker) to consult at a batch boundary, alongside the status digest
-`dispatch_wave` already returns:
-
-- `/usage`, run interactively in the orchestrating session; or
-- the status-line rate-limit snapshot claude-ui-kit mirrors to
-  `~/.claude/plugins/data/plugins-kit/claude-ui-kit/rate-limits.json` -- a
-  documented file contract, not an import edge into that plugin, and one that
-  only exists when the `claude-ui-kit` plugin is installed (this plugin
-  depends only on `bootstrap`) with statusline rate-limit reporting not
-  disabled (`STATUSLINE_RATE_LIMIT_SNAPSHOT` unset to 0). Where present, it is
-  whole-percent granular and refreshes only while an interactive session
-  renders a statusline, so treat it as coarse foresight, never as a precise
-  meter to steer dispatch by.
+The ORCHESTRATING session (the one running this skill, not a worker) can
+consult `/usage` interactively or use llm-kit's live Claude usage reader at a
+batch boundary, alongside the status digest `dispatch_wave` already returns.
+The reader uses desktop account usage supplied by the host when available;
+otherwise it reads the calling process's Claude login. It reports account-wide
+usage, not per-model usage.
 
 **This is an optimization, not the contract.** The guaranteed-correct path is
 reactive: when a worker failure classifies as a rate-limit or auth halt
@@ -337,11 +328,11 @@ the run halts, in-flight work settles as described above (a valid-fenced
 submission still lands, a stale one does not), and the run parks durably as
 "resume when replenished." Do not build a pre-emptive quota gate that tries to
 predict exhaustion and stop dispatch early instead of relying on this halt
-path -- the observables above are for a human operator deciding whether to
+path -- the usage reading above is for a human operator deciding whether to
 kick off a large wave right now, not a signal this skill's procedure needs to
-branch on programmatically. If you find yourself writing code that parses
-`rate-limits.json` to decide whether to call `dispatch_wave` at all, stop:
-call it, and let the halt path do its job.
+branch on programmatically. If you find yourself writing code that reads
+quota to decide whether to call `dispatch_wave` at all, stop: call it, and let
+the halt path do its job.
 
 ## Never ingest unit content into the supervising session
 
