@@ -1,6 +1,6 @@
 {
   "name": "claude-ui-kit",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "Claude Code status line with context-window and rate-limit threshold colors, the /statusline skill to inspect and customize it, and a per-repo desktop background color set per repo in ~/.claude/ui-kit.json or the repo's .claude/ui-kit.json.",
   "codex-kit": {
     "wrap": false,

@@ -305,17 +305,15 @@ seats section claims nothing.
 
 | Field | Meaning |
 |---|---|
-| `source` | `auto`, `none`, or `command`. |
-| `snapshot_path` | File read for `auto`; `~` is expanded. |
-| `command` | Argv used for `command`; project-layer values are stripped. |
-| `max_age_minutes` | Age limit for a snapshot before it is marked indicative. |
+| `source` | `auto` reads Claude's live weekly pool through llm-kit; `none` disables reporting. |
 | `thresholds.warn_remaining_pct` | Remaining percentage at which a window is `low`. |
 | `thresholds.critical_remaining_pct` | Remaining percentage at which a window is `CRITICAL`. |
 
-Claude Code exposes account-wide windows, not per-model usage. The renderer reports usable
-windows when a snapshot is available and says `capacity unknown` when it is not. The former
-`capacity.tier_overrides` field has no routing consumer and is retired; configuration carrying
-it is ignored and should be removed.
+The renderer reports the binding remaining percentage, window, and source returned by llm-kit.
+The `NO_DATA` state includes llm-kit's error text and has no percentage. The reading is
+account-wide, not per-model usage. `capacity.source: command`, `capacity.snapshot_path`,
+`capacity.max_age_minutes`, and `capacity.command` are retired and ignored. The former
+`capacity.tier_overrides` field also has no routing consumer and is retired.
 
 ## Legacy override warning
 

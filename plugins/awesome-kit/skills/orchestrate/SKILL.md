@@ -67,6 +67,11 @@ technique_skill:
   policy:
     keywords: [model choice, model routing, backend, codex, opencode, custom orchestrator, usage limit, capacity, rate limit, configurable, override, pool, consult seat, independent seat, who to ask, --self, UP, BESIDE]
     render: |
+      In the Claude desktop app, if `get_usage` is available, call it before this render and
+      save its complete JSON result as `claude-usage.json` in the session scratchpad. Add
+      `--claude-usage <scratchpad path>/claude-usage.json` to the command below. If the tool
+      is unavailable, omit the flag; the process reads usage from its own login.
+
       Use the plugin venv's Python explicitly -- not `uv run python`, which resolves the
       venv from the cwd and misses this plugin's dependencies when run from another project
       (macOS/Linux path shown; Windows uses .venv/Scripts/python.exe):

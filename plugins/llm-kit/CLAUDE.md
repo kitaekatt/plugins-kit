@@ -565,18 +565,12 @@ delivered value, null when undeliverable), `declared_effort` and `effort_deliver
 `llm-kit models endpoints` reports `reasoning_effort` and `effort_delivery` per transport
 entry.
 
-**Usage readers read files harnesses already wrote, and read no credential.**
-`llm_kit.adapters.usage_sources` holds the raw readers; pacing policy stays in
-`dispatch`. claude's numbers come from claude-ui-kit's statusline snapshot at
-`~/.claude/plugins/data/plugins-kit/claude-ui-kit/rate-limits.json` -- a FILE
-CONTRACT, optional on both sides, neither plugin depending on the other -- because
-the statusline hook payload is the only surface on which Claude Code emits
-`rate_limits` at all. codex's come from the newest session rollout under
-`~/.codex/sessions/`. Anthropic's `/api/oauth/usage` would answer more completely,
-including the per-model bucket, and is deliberately NOT called: it needs the
-user's OAuth access token, and a pacing check is not a good reason to put a
-subscription credential into this code path. Where a CLI does not expose usage, the
-honest outcome is `status: "no-data"`, not a token read.
+**Usage readers live in `llm_kit.adapters.usage_sources`; pacing policy stays in
+`dispatch`.** Claude readings come from the desktop account usage supplied by the
+host when available, or from a live `/usage` read through the calling process's
+Claude login. Codex readings come from the newest session rollout under
+`~/.codex/sessions/`. A missing or failed read returns `status: "no-data"` with
+its diagnostic; callers must show that error without inventing a percentage.
 
 **An exhausted codex account reports no window at all**, so the window rule alone
 would read it as `no-data` and keep the seat. `read_codex_pool` treats null

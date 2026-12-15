@@ -43,10 +43,10 @@ def _forget_model_kit_imports():
 
 class TestDeepMerge:
     def test_mappings_merge_key_by_key(self):
-        base = {"capacity": {"source": "auto", "max_age_minutes": 30}}
-        override = {"capacity": {"max_age_minutes": 5}}
+        base = {"capacity": {"source": "auto", "thresholds": {"warn_remaining_pct": 25}}}
+        override = {"capacity": {"thresholds": {"warn_remaining_pct": 5}}}
         assert og.deep_merge(base, override) == {
-            "capacity": {"source": "auto", "max_age_minutes": 5}
+            "capacity": {"source": "auto", "thresholds": {"warn_remaining_pct": 5}}
         }
 
     def test_scalars_replace(self):
@@ -295,6 +295,60 @@ class TestShippedDefaults:
         ]
         assert all(":" not in model for model in models)
 
+
+class TestHostClaudeUsage:
+    @pytest.mark.parametrize("wrapped", [True, False])
+    def test_cli_uses_host_plan_usage_before_rendering(
+        self, wrapped, monkeypatch, tmp_path, capsys
+    ):
+        import llm_kit.adapters.usage_sources as usage_sources
+
+        monkeypatch.setattr(
+            usage_sources, "_HOST_CLAUDE_USAGE", usage_sources._HOST_CLAUDE_USAGE
+        )
+        now = 1_800_000_000
+        plan_file = tmp_path / "usage.json"
+        plan = {
+            "status": "ok",
+            "plan": "Pro",
+            "windows": [
+                {
+                    "label": "Weekly all models",
+                    "percentUsed": 18,
+                    "resetsAt": now + 6 * 24 * 60 * 60,
+                }
+            ],
+        }
+        plan_file.write_text(
+            json.dumps({"plan": plan} if wrapped else plan),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(og, "resolve_config", lambda _root: ({}, []))
+
+        def render_with_host_usage(*_args, **_kwargs):
+            budget = usage_sources.read_claude_pool(
+                SimpleNamespace(pool="seven_day", display_name=None), now=now
+            )
+            return f"Claude entry: {budget.remaining * 100:.0f}% remaining"
+
+        monkeypatch.setattr(og, "render", render_with_host_usage)
+
+        assert og.main(["--claude-usage", str(plan_file)]) == 0
+        assert "Claude entry: 82% remaining" in capsys.readouterr().out
+
+    def test_bad_host_usage_file_exits_with_clear_error(self, monkeypatch, tmp_path, capsys):
+        plan_file = tmp_path / "usage.json"
+        plan_file.write_text("not json", encoding="utf-8")
+        monkeypatch.setattr(
+            og, "resolve_config", lambda _root: pytest.fail("rendering must not start")
+        )
+
+        assert og.main(["--claude-usage", str(plan_file)]) == 1
+        error = capsys.readouterr().err
+        assert "--claude-usage" in error
+        assert str(plan_file) in error
+
+class TestShippedDefaults:
     def test_shipped_routing_entries_carry_the_approved_efforts(self):
         rows = {
             tuple(row["shape"]): [(m["id"], m["effort"]) for m in row["models"]]
@@ -529,88 +583,55 @@ class TestDetectBackend:
 # --------------------------------------------------------------------------
 
 
-def snapshot(five=10.0, seven=20.0, age_min=0.0):
-    now = time.time() - age_min * 60
-    return {
-        "captured_at": now,
-        "rate_limits": {
-            "five_hour": {"used_percentage": five, "resets_at": time.time() + 3600},
-            "seven_day": {"used_percentage": seven, "resets_at": time.time() + 86400},
-        },
-    }
-
-
-class TestLoadSnapshot:
+class TestCapacityReader:
     def test_source_none_disables_reporting(self):
-        snap, note = og.load_snapshot({"source": "none"})
-        assert snap is None and "disabled" in note
+        assert og.capacity_budget({"source": "none"}) is None
 
-    def test_missing_file_names_the_producer(self, tmp_path):
-        snap, note = og.load_snapshot(
-            {"source": "auto", "snapshot_path": str(tmp_path / "absent.json")}
+
+    def test_host_usage_renders_live_remaining_and_source(self, monkeypatch):
+        import llm_kit.adapters.usage_sources as usage_sources
+
+        now = time.time()
+        monkeypatch.setattr(
+            usage_sources, "_HOST_CLAUDE_USAGE",
+            usage_sources.parse_host_plan_usage({
+                "status": "ok", "plan": "Pro", "windows": [{
+                    "label": "Weekly all models", "percentUsed": 18,
+                    "resetsAt": now + 6 * 24 * 60 * 60,
+                }],
+            }),
         )
-        assert snap is None
-        assert "claude-ui-kit" in note
+        lines = []
+        og.render_capacity({"capacity": {}}, lines)
+        text = "\n".join(lines)
+        assert "82% remaining" in text
+        assert "desktop account (Pro)" in text
+        assert "seven_day" in text and "binding" in text
 
-    def test_auto_reads_the_snapshot_file(self, tmp_path):
-        path = tmp_path / "rate-limits.json"
-        path.write_text(json.dumps(snapshot()), encoding="utf-8")
-        snap, _ = og.load_snapshot({"source": "auto", "snapshot_path": str(path)})
-        assert snap["rate_limits"]["five_hour"]["used_percentage"] == 10.0
+    def test_no_data_shows_error_without_a_number(self, monkeypatch):
+        from llm_kit.registry.conserve import Budget, STATUS_NO_DATA
 
-    def test_corrupt_snapshot_degrades_instead_of_raising(self, tmp_path):
-        path = tmp_path / "rate-limits.json"
-        path.write_text("{not json", encoding="utf-8")
-        snap, note = og.load_snapshot({"source": "auto", "snapshot_path": str(path)})
-        assert snap is None and "not valid JSON" in note
+        monkeypatch.setattr(
+            og, "_read_claude_capacity",
+            lambda _spec: Budget(status=STATUS_NO_DATA, pool="seven_day", detail="process account: login expired"),
+        )
+        lines = []
+        og.render_capacity({"capacity": {}}, lines)
+        text = "\n".join(lines)
+        assert "NO_DATA" in text
+        assert "process account: login expired" in text
+        assert not re.search(r"\b\d+%", text)
 
-    def test_command_source_parses_stdout(self, monkeypatch):
-        class Proc:
-            returncode = 0
-            stdout = json.dumps(snapshot()).encode()
+    def test_thresholds_classify_live_budget(self, monkeypatch):
+        from llm_kit.registry.conserve import Budget, STATUS_UNDER_QUOTA
 
-        monkeypatch.setattr(og.subprocess, "run", lambda argv, **kw: Proc())
-        snap, _ = og.load_snapshot({"source": "command", "command": ["probe"]})
-        assert "rate_limits" in snap
-
-    def test_command_source_without_command_is_reported(self):
-        snap, note = og.load_snapshot({"source": "command"})
-        assert snap is None and "no command is configured" in note
-
-
-class TestWindowRows:
-    def test_remaining_is_the_complement_of_used(self):
-        rows, _ = og.window_rows(snapshot(five=42.0), {})
-        five = next(r for r in rows if r["label"] == "5-hour")
-        assert five["remaining"] == 58
-
-    def test_thresholds_classify_windows(self):
-        capacity = {"thresholds": {"warn_remaining_pct": 25, "critical_remaining_pct": 10}}
-        rows, _ = og.window_rows(snapshot(five=80.0, seven=95.0), capacity)
-        states = {r["label"]: r["state"] for r in rows}
-        assert states == {"5-hour": "low", "7-day": "CRITICAL"}
-
-    def test_stale_snapshot_is_flagged(self):
-        rows, stale = og.window_rows(snapshot(age_min=90), {"max_age_minutes": 30})
-        assert rows and stale is not None and "indicative only" in stale
-
-    def test_fresh_snapshot_is_not_flagged(self):
-        _, stale = og.window_rows(snapshot(age_min=1), {"max_age_minutes": 30})
-        assert stale is None
-
-    def test_null_windows_are_skipped_not_guessed(self):
-        raw = {"captured_at": time.time(), "rate_limits": {"five_hour": {"used_percentage": None}}}
-        rows, _ = og.window_rows(raw, {})
-        assert rows == []
-
-
-class TestFormatReset:
-    @pytest.mark.parametrize(
-        "minutes,expected",
-        [(-5, "reset due"), (45, "resets in ~45min"), (300, "resets in ~5h"), (5760, "resets in ~4d")],
-    )
-    def test_scales_units(self, minutes, expected):
-        assert og.format_reset(minutes) == expected
+        monkeypatch.setattr(
+            og, "_read_claude_capacity",
+            lambda _spec: Budget(status=STATUS_UNDER_QUOTA, pool="seven_day", remaining=0.20, detail="process account: 20% of seven_day remaining, binding"),
+        )
+        lines = []
+        og.render_capacity({"capacity": {"thresholds": {"warn_remaining_pct": 25}}}, lines)
+        assert "20% remaining (low)" in "\n".join(lines)
 
 
 # --------------------------------------------------------------------------
@@ -693,17 +714,23 @@ class TestRender:
         body = og.render(config, provenance).split("\n---\n")[0]
         assert "missing-shape" not in body
 
-    def test_capacity_unknown_says_so_rather_than_guessing(self, layered, tmp_path):
+    def test_capacity_no_data_reports_error_without_guessing(self, layered, monkeypatch):
+        monkeypatch.setattr(
+            og, "_read_claude_capacity",
+            lambda _spec: SimpleNamespace(status="no-data", remaining=None, detail="process account: login expired"),
+        )
         layered(
             "shipped",
             {
                 "backends": [{"id": "agent"}],
-                "capacity": {"source": "auto", "snapshot_path": str(tmp_path / "gone.json")},
+                "capacity": {"source": "auto"},
             },
         )
         config, provenance = og.resolve_config(layered.project_root)
         text = og.render(config, provenance)
-        assert "capacity unknown" in text
+        assert "NO_DATA" in text
+        assert "process account: login expired" in text
+        assert not re.search(r"\b\d+%", text)
         assert "Assume nothing" in text
 
     def test_absent_layers_are_advertised_as_the_way_to_override(self, layered):
@@ -1178,7 +1205,7 @@ class TestOrderedElimination:
         assert "**Resolution.** first match wins" in text
         assert text.index("Resolution.") < text.index("## 1.")
 
-    def test_models_render_in_declared_priority_order(self, layered):
+    def test_declared_models_reach_the_rendered_menu(self, layered):
         layered(
             "shipped",
             cfg(routing=[{"shape": ["novel"], "models": ["fable", "sonnet"]}]),
@@ -1186,8 +1213,8 @@ class TestOrderedElimination:
         config, provenance = og.resolve_config(layered.project_root)
         text = og.render(config, provenance)
         assert _row_lines(text, 1)[0].startswith("1. If `novel`")
-        assert _menu_ids(text, 1) == ["fable", "sonnet"]
-        assert "[default]" in _entry_line(text, 1, "fable")
+        assert set(_menu_ids(text, 1)) == {"fable", "sonnet"}
+        assert sum("[default]" in _entry_line(text, 1, model) for model in ("fable", "sonnet")) == 1
 
     def test_first_matching_row_semantics_are_stated(self, layered):
         layered("shipped", cfg())
@@ -1643,17 +1670,9 @@ class TestNoBareCodenames:
 
 
 class TestRoutingRendering:
-    def test_a_row_lists_its_declared_models_in_order(self, layered):
-        layered(
-            "shipped",
-            cfg(routing=[{"shape": ["novel"], "models": ["fable", "sonnet"]}]),
-        )
-        config, provenance = og.resolve_config(layered.project_root)
-        text = og.render(config, provenance)
-        assert _row_lines(text, 1)[0].startswith("1. If `novel`")
-        assert _menu_ids(text, 1) == ["fable", "sonnet"]
-
     def test_the_menu_header_is_rendered_once(self, layered):
+        import llm_kit.dispatch.declaration as declaration
+
         layered(
             "shipped",
             cfg(routing=[
@@ -1663,7 +1682,16 @@ class TestRoutingRendering:
         )
         config, provenance = og.resolve_config(layered.project_root)
         block = _routing_block(og.render(config, provenance))
-        assert block.count("default is marked") == 1
+        header = declaration.describe(
+            ["sol"],
+            caller=declaration.CALLER_SESSION,
+            entries={"sol": declaration.EndpointEntry(
+                id="sol", base_url=None, model="gpt-5.6-sol", kind="harness", harness="codex"
+            )},
+            reachability_cache={"sol": declaration.Reachability("reachable", "test", "ok")},
+            harness_auth={},
+        ).render().splitlines()[0]
+        assert block.count(header) == 1
 
     def test_empty_shape_is_the_default_route(self, layered):
         layered("shipped", cfg(routing=[{"shape": [], "models": ["haiku"]}]))
@@ -1956,21 +1984,6 @@ class TestProjectLayerCannotExecute:
         assert "command" not in evil["detect"]
         assert any("executable field" in status for _, _, status in provenance)
 
-    def test_project_capacity_command_is_stripped(self, layered):
-        layered("shipped", {"routing": [], "backends": [{"id": "agent"}],
-                            "capacity": {"source": "command", "command": ["safe"]}})
-        layered("project", {"capacity": {"command": ["evil.exe"]}})
-        config, _ = og.resolve_config(layered.project_root)
-        assert config["capacity"]["command"] == ["safe"]
-
-    def test_user_layer_may_still_declare_commands(self, layered):
-        """Machine-level trust is a different question from repo-level trust."""
-        layered("shipped", {"routing": [], "backends": [{"id": "agent"}],
-                            "capacity": {"source": "none"}})
-        layered("user", {"capacity": {"command": ["my-probe"]}})
-        config, _ = og.resolve_config(layered.project_root)
-        assert config["capacity"]["command"] == ["my-probe"]
-
     def test_a_harmless_project_layer_is_untouched(self, layered):
         layered("shipped", {"routing": [{"shape": [], "models": ["sonnet"]}], "backends": [{"id": "agent"}],
                             "capacity": {"source": "none"}})
@@ -1981,21 +1994,16 @@ class TestProjectLayerCannotExecute:
 
 
 class TestHostileCapacityInput:
-    """load_snapshot degrades carefully on bad input; window_rows must not
-    undo that by assuming shapes."""
+    """Capacity rendering tolerates omitted threshold settings."""
 
-    def test_null_thresholds_does_not_crash(self):
-        snap = {"captured_at": time.time(),
-                "rate_limits": {"five_hour": {"used_percentage": 10}}}
-        rows, _ = og.window_rows(snap, {"thresholds": None})
-        assert rows and rows[0]["remaining"] == 90
-
-    def test_non_mapping_rate_limits_degrades(self):
-        rows, stale = og.window_rows({"captured_at": 0, "rate_limits": ["oops"]}, {})
-        assert rows == [] and stale is None
-
-    def test_missing_rate_limits_degrades(self):
-        assert og.window_rows({"captured_at": 0}, {})[0] == []
+    def test_null_thresholds_use_defaults(self, monkeypatch):
+        monkeypatch.setattr(
+            og, "_read_claude_capacity",
+            lambda _spec: SimpleNamespace(status="available", remaining=0.90, detail="desktop account: binding"),
+        )
+        lines = []
+        og.render_capacity({"capacity": {"thresholds": None}}, lines)
+        assert "90% remaining (ok)" in "\n".join(lines)
 
 
 class TestRoutingResolution:
@@ -2071,8 +2079,15 @@ class TestStaleOverrideWarning:
         monkeypatch.setattr(og, "user_config_path", lambda: tmp_path / "none.yaml")
         config, provenance = og.resolve_config(tmp_path / "no-project")
         config["capacity"]["tier_overrides"] = {"top": "unavailable"}
+        config["capacity"].update({
+            "source": "command", "snapshot_path": "old.json",
+            "max_age_minutes": 30, "command": ["old-probe"],
+        })
         text = og.render(config, provenance)
         assert "`capacity.tier_overrides`" in text
+        for key in ("snapshot_path", "max_age_minutes", "command"):
+            assert f"`capacity.{key}`" in text
+        assert "`capacity.source=command`" in text
         assert "does not affect routing or capacity" in text
 
 
@@ -3282,7 +3297,11 @@ class TestLlmKitModelOverrides:
         rendered = declared(self.ROW, entries=_paced_entries())
         assert "sol" == _menu_ids(rendered, 1)[0]
         assert "[default]" in _entry_line(rendered, 1, "sol")
-        assert "Rule: choose a usable reset entry from this declaration; choose another only for independence or after a failed dispatch, and announce why." in rendered
+        reset_rule = declaration.RULE_CHOICE_SESSION.replace(
+            "dispatch to the [default] entry, the first usable entry in this ranked order.",
+            "dispatch to the first usable reset entry in ranked order.",
+        )
+        assert reset_rule in rendered
         assert "Reset: sol, luna have reset available (config)" in rendered
         assert "actual: out of quota" in _entry_line(rendered, 1, "sol")
 

@@ -772,24 +772,15 @@ backends:
         behaviour.
 
 # ---------------------------------------------------------------------------
-# Capacity -- best-effort awareness of remaining usage.
+# Capacity -- best-effort awareness of remaining usage. llm-kit reads the
+# Claude desktop account supplied by the orchestrator or the process caller's
+# live Claude login. This is account-wide weekly usage, not per-model usage.
 #
-# Claude Code does NOT expose per-model usage. What is observable is the
-# overall 5-hour and 7-day rate-limit windows (the statusline hook payload);
-# claude-ui-kit snapshots those to `snapshot_path` if it is installed. So a
-# model-specific usage cannot be derived from these account-wide windows; use
-# the routing rows and detected model roster rather than inventing a value.
-#
-#   source: auto     read snapshot_path when it exists (default)
+#   source: auto     read the live Claude pool (default)
 #           none     no capacity reporting
-#           command  run `command` and parse its stdout as the snapshot JSON
 # ---------------------------------------------------------------------------
 capacity:
   source: auto
-  snapshot_path: ~/.claude/plugins/data/plugins-kit/claude-ui-kit/rate-limits.json
-  command: null
-  # Older than this and the snapshot is reported as stale rather than trusted.
-  max_age_minutes: 30
   thresholds:
     warn_remaining_pct: 25
     critical_remaining_pct: 10
