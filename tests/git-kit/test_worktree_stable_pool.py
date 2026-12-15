@@ -296,3 +296,32 @@ def test_managed_checkout_hook_can_lock_claims(lifecycle: Lifecycle, monkeypatch
     result = lifecycle.maintain()
     assert result["outcome"] == "complete", result
     assert lifecycle.take("task", "session", process=holder())["id"] == result["built"][0]
+
+
+def test_stable_take_refusal_does_not_call_the_agent_the_folder(lifecycle: Lifecycle) -> None:
+    stable_pool(lifecycle)
+    lifecycle.maintain()
+    claim = lifecycle.take("first-task", "session", process=holder())
+    # The folder is the spare's permanent directory, not the agent ID.
+    assert Path(claim["path"]).name != "first-task"
+    with pytest.raises(ValueError, match="already holds a claim") as refused:
+        lifecycle.take("first-task", "other-session", process=holder())
+    message = str(refused.value)
+    assert "folder name" not in message
+    assert "returned path" in message
+    assert "unique" in message and "--agent" in message
+
+
+def test_take_prints_the_path_on_stderr_and_json_alone_on_stdout(
+    lifecycle: Lifecycle, capsys: pytest.CaptureFixture[str],
+) -> None:
+    from worktree_cli import main
+
+    stable_pool(lifecycle)
+    lifecycle.maintain()
+    capsys.readouterr()
+    assert main(["take", "--repo", str(lifecycle.repo), "--agent", "first-task",
+                 "--session", "session", "--holder-pid", str(os.getpid())]) == 0
+    captured = capsys.readouterr()
+    path = json.loads(captured.out)["path"]
+    assert captured.err.rstrip("\n").splitlines()[-1] == f"git-kit worktrees: worktree path: {path}"

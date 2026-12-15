@@ -25,6 +25,8 @@ before or after its name. For example, a take is:
 
 The `--agent` value is a claim ID. It must be unique among live claims. Use
 the task name or another unique ID. Use the returned `path` to locate the checkout.
+Take also prints the path as its last stderr line, `git-kit worktrees: worktree path: <path>`;
+stdout stays the JSON object alone.
 When a live claim holds the ID, take and adopt refuse. The error names that
 holder's session, worktree path, and claim. Choose a different, unique ID.
 

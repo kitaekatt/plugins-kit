@@ -220,7 +220,8 @@ def require_free_agent(rows: list[dict[str, Any]], agent: str) -> None:
             raise ValueError(
                 f"Agent {agent} already holds a claim: session {held.get('session')}, "
                 f"worktree {row.get('path')}, claim {held.get('claim')}. "
-                "The --agent value is the claim ID and the worktree folder name, so it must be unique; "
+                "The --agent value is the claim ID and names the claim's branch, so it must be unique; "
+                "the worktree folder is the returned path, not necessarily the --agent value; "
                 "choose a different, unique --agent, for example the task name")
 
 
