@@ -34,7 +34,8 @@ layer overrides, and raised together after every layer validated.
 
 ``lane_route`` ranks an agent-only family's entries with llm-kit's
 ``describe(caller="session")`` -- the user's model overrides (``disabled``,
-``reset_mode``) apply there, so a usable reset entry leads -- and gives each
+``reserve``) apply there, so a reserved entry ranks on its share after the
+reserve and drops out when the reserve empties it -- and gives each
 usable entry its dispatch route: ``agent`` (a Claude core id run by Workflow
 ``agent()`` or the Agent tool) or ``codex`` (a codex harness entry run through
 the md-lane bridge, ``scripts/run_lane.py``). Every other entry is dropped and
@@ -71,8 +72,8 @@ ROUTE_CODEX = "codex"
 ROUTES = (ROUTE_AGENT, ROUTE_CODEX)
 
 #: The katsoft-llm-kit release whose describe() applies the user's model
-#: overrides (disabled, reset_mode).
-LLM_KIT_OVERRIDES_VERSION = "1.46.0"
+#: overrides (disabled, reserve).
+LLM_KIT_OVERRIDES_VERSION = "1.51.0"
 
 #: The bootstrap that handles a katsoft-llm-kit package consumer (revokes an
 #: undeclared llm_kit link, holds the venv at the highest released target).
@@ -301,9 +302,9 @@ def lane_route(
     """Rank ``entries`` with llm-kit ``describe`` and give each usable one its route.
 
     Returns ``{"run": [{id, effort, route}, ...], "dropped": [{id, effort,
-    reason}, ...]}``. ``run`` is in describe's order: a usable reset entry
-    first, unpaced local entries in place, paced entries filling other positions
-    by highest pace, then unpaced nonlocal entries in declaration order.
+    reason}, ...]}``. ``run`` is in describe's order: unpaced local entries in
+    place, paced entries filling other positions by highest pace (after each
+    entry's reserve), then unpaced nonlocal entries in declaration order.
     ``dropped`` is in declaration order and names every declared entry that is
     not in ``run``, with describe's disposition or the missing route. A drop is
     not an error. ``describe`` defaults to

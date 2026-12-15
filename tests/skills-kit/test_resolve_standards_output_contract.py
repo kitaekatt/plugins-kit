@@ -33,6 +33,8 @@ def _env(config_dir) -> dict:
     and the re-exec into the installed venv is disabled."""
     return {
         "CLAUDE_CONFIG_DIR": str(config_dir),
+        # The child must not read the developer's own llm-kit usage policy.
+        "LLM_KIT_MODEL_OVERRIDES_FILE": str(Path(config_dir) / "model-overrides.yaml"),
         "PATH": "/usr/bin:/bin",
         "PYTHONPATH": str(REPO_ROOT / "plugins" / "bootstrap"),
         "_BOOTSTRAP_GUARD_SKIP_REEXEC": "1",

@@ -1172,7 +1172,7 @@ def _describe_row(
     ``describe`` receives ids only; each entry's declared effort and registry
     cost class are returned by ``ranking.render`` alongside the state. The
     library applies the ``orchestrate`` consent scope, excludes switched-off
-    entries from the menu, and returns its switched-off, reset, and rule lines.
+    entries from the menu, and returns its switched-off, disabled, and rule lines.
     """
     _seed_reachability(
         api, ids, context["entries"], context["harness_status"], context["cache"]
@@ -2208,10 +2208,11 @@ def render_consult_seats(
         for seat in seats:
             harness = getattr(seat, "harness", None) or "?"
             line = f"{seat.relation} {seat.endpoint} ({seat.band}, {harness})"
-            if getattr(seat, "reset_mode", False):
-                budget = getattr(seat, "budget", None)
-                actual = getattr(budget, "status", "n/a") if budget is not None else "n/a"
-                line += f" reset available (config); actual: {actual}"
+            reserve = getattr(seat, "reserve", 0)
+            budget = getattr(seat, "budget", None)
+            remaining = getattr(budget, "remaining", None)
+            if reserve and remaining is not None:
+                line += f" ({remaining * 100:.0f}% left, {reserve:g}% reserved)"
             out.append(line)
     else:
         out.append("none reachable -- decide and say so")
@@ -2221,10 +2222,14 @@ def render_consult_seats(
     for seat in getattr(result, "out_of_quota", ()) or ():
         harness = getattr(seat, "harness", None) or "?"
         resets_at = getattr(getattr(seat, "budget", None), "resets_at", None)
-        out.append(
+        line = (
             f"{seat.relation} {seat.endpoint} ({seat.band}, {harness}) "
             f"out of quota until {format_reset_time(resets_at)}"
         )
+        budget = getattr(seat, "budget", None)
+        if getattr(budget, "held_by_reserve", False):
+            line += f" (reserved: {budget.reserve:g}% held, {budget.remaining * 100:.0f}% left)"
+        out.append(line)
     for seat in getattr(result, "disabled", ()) or ():
         harness = getattr(seat, "harness", None) or "?"
         out.append(
