@@ -3067,7 +3067,7 @@ entry named.
 
 Every validator reason, a one-entry list included, goes through the same `models describe`
 command, without `--dispatchable transport`. So the user's llm-kit model overrides (a
-`disabled` entry, reset mode) apply to validators as they do to reviewers. Each chosen entry is
+`disabled` entry, a usage `reserve`) apply to validators as they do to reviewers. Each chosen entry is
 dispatched by its harness:
 
 | Entry | Dispatch |

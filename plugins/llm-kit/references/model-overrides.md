@@ -27,7 +27,8 @@ models:
   remaining share in each window (five-hour, weekly, per-model) before it
   computes pace and usability, and the window closest to running out after the
   reserve binds. At 0 nothing changes; at 100 a paced entry is never usable.
-  Unpaced entries ignore it. An entry the reserve empties is not usable and
+  Unpaced entries (no usage pool: local models, metered or API-key Claude)
+  ignore it; a Claude entry on a subscription login is paced. An entry the reserve empties is not usable and
   renders as `reserved: 40% held, 35% left`; otherwise llm-kit shows both
   numbers, for example `80% left (40% reserved), 65% of window   pace 62%`.
   With a 40 reserve on Claude, a Claude entry at 100% of a fresh window reads
