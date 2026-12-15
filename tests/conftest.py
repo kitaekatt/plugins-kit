@@ -128,6 +128,17 @@ def _skip_shell_integration(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_model_overrides(monkeypatch, tmp_path):
+    """No test reads the developer's own llm-kit usage policy.
+
+    ``describe()`` and ``discover_seats()`` read ``~/.config/llm-kit/model-overrides.yaml``
+    on every call; a file the installed library cannot parse would fail unrelated tests.
+    A test that needs a policy sets ``LLM_KIT_MODEL_OVERRIDES_FILE`` itself.
+    """
+    monkeypatch.setenv("LLM_KIT_MODEL_OVERRIDES_FILE", str(tmp_path / "model-overrides.yaml"))
+
+
+@pytest.fixture(autouse=True)
 def _skip_registry_writes(monkeypatch):
     """Default-deny the Windows registry writer for every test, in every worker.
 

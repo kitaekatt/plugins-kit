@@ -8,16 +8,18 @@
 #
 # The agent-only families (detect, classify, coverage, generate, remediate) are
 # ranked by skills_kit_lib.lane_models.lane_route through llm-kit describe(), so
-# the user's model overrides apply: a disabled entry is dropped, and a usable
-# reset_mode entry runs first. A Claude core id runs on Workflow agent() or the
+# the user's model overrides apply: a disabled entry is dropped, and an entry
+# whose reserve empties it is dropped as out of quota. A reserve lowers an
+# entry's pace, so a reserved Claude seat can rank behind codex. A Claude core
+# id runs on Workflow agent() or the
 # Agent tool; a codex entry runs through the md-lane bridge (scripts/run_lane.py).
 # Any other id is dropped and reported. audit_job runs through llm-kit's job
 # runner, which ranks with the same describe().
 #
 # Each agent-only family names its Claude seat first and luna second. describe()
 # keeps an unpaced Claude entry in its declared place, so the Claude seat runs
-# unless the user sets reset_mode on codex (or the Claude seat fails), and then
-# luna leads. classify and remediate apply already-decided edits, so they take
+# unless the user sets a reserve on Claude (or the Claude seat fails), and then
+# a paced luna can lead. classify and remediate apply already-decided edits, so they take
 # the cheapest seats (haiku; luna low). detect, coverage and generate stay on
 # sonnet, with luna high as their codex seat.
 #

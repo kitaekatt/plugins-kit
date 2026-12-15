@@ -71,11 +71,16 @@ families.
 
 **The lane route.** `skills_kit_lib.lane_models.lane_route(entries)` ranks a
 family's entries with llm-kit's `describe(caller="session")` (katsoft-llm-kit
->= 1.46.0), so the user's model overrides apply: a `disabled` entry is dropped,
-and a usable `reset_mode` entry runs first. Otherwise describe keeps an unpaced
-entry (the Claude seats) in its declared place and orders paced entries by pace,
-which is why each shipped family names its Claude seat first: it runs unless
-codex is in reset mode or the Claude seat fails. Each usable entry gets a
+>= 1.51.0), so the user's model overrides apply: a `disabled` entry is dropped,
+and a `reserve` lowers a paced entry's pace (and drops the entry as out of quota
+when the reserve empties it). A Claude seat is paced: on a subscription login
+describe reads the seven-day pool for it, so the reserve applies to it. It is
+unpaced only when the account is not a subscription (API-key or metered auth);
+the reserve then ignores it. Describe keeps unpaced local entries in their
+declared places and orders paced entries by pace, which is why each shipped
+family names its Claude seat first: with no reserve it runs unless the Claude
+seat fails, and a reserve on Claude lowers its pace so a fresher codex seat
+leads. Each usable entry gets a
 `route`. `agent`: a core id (`fable`, `opus`, `sonnet`, `haiku`) runs on
 Workflow `agent()` or the Agent tool. `codex`: a codex harness entry (for
 example `luna`) runs through the md-lane bridge, below. Any other entry (a
@@ -86,7 +91,7 @@ fails loudly. The workflow lanes try `run` entries in order and move to the
 next when the dispatch throws, returns nothing or fails its checks; failover
 between declared entries is configured behaviour. The `audit_job` family does
 not go through `lane_route`: llm-kit's job runner ranks each job's `models`
-with the same `describe` for a process caller, so a reset `luna` leads there
+with the same `describe` for a process caller, so a reserve applies there
 too.
 
 **The md-lane bridge (codex lanes).** A Workflow script has no shell, so a

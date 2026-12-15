@@ -326,9 +326,9 @@ class TestHostClaudeUsage:
         monkeypatch.setattr(og, "resolve_config", lambda _root: ({}, []))
 
         def render_with_host_usage(*_args, **_kwargs):
-            budget = usage_sources.read_claude_pool(
-                SimpleNamespace(pool="seven_day", display_name=None), now=now
-            )
+            from llm_kit.registry.conserve import ConserveSpec
+
+            budget = usage_sources.read_claude_pool(ConserveSpec("seven_day"), now=now)
             return f"Claude entry: {budget.remaining * 100:.0f}% remaining"
 
         monkeypatch.setattr(og, "render", render_with_host_usage)
@@ -3240,19 +3240,33 @@ def test_placeholder_path_posix_is_unchanged(monkeypatch):
 
 
 # --------------------------------------------------------------------------
-# model_overrides: disabled and reset_mode, per harness and per model
+# model_overrides: disabled and reserve, per harness and per model
 # --------------------------------------------------------------------------
 
 
 def _paced_entries():
     """opus, sol and luna all opted into usage reads (sol and luna share codex)."""
+    from llm_kit.registry.conserve import ConserveSpec
+
     return _entries(
         opus={"id": "opus", "harness": "claude", "model": "claude-opus",
-              "conserve_usage": _seven_day()},
+              "conserve_usage": ConserveSpec("seven_day")},
         sol={"id": "sol", "harness": "codex", "model": "gpt-5.6-sol",
-             "conserve_usage": _seven_day()},
+             "conserve_usage": ConserveSpec("seven_day")},
         luna={"id": "luna", "harness": "codex", "model": "gpt-5.6-luna",
-              "conserve_usage": _seven_day()},
+              "conserve_usage": ConserveSpec("seven_day")},
+    )
+
+
+def _raw_verdict(remaining, window, spec):
+    """The library's own pacing rule on one raw window, so the reserve is applied for real."""
+    from llm_kit.adapters.usage_sources import _verdict
+
+    resets_at = 1_790_000_000
+    week = 7 * 86400
+    return _verdict(
+        "seven_day", (1 - remaining) * 100, resets_at, week,
+        now=resets_at - window * week, reserve=spec.reserve,
     )
 
 
@@ -3271,39 +3285,28 @@ def llm_kit_overrides_file(tmp_path, monkeypatch):
 class TestLlmKitModelOverrides:
     ROW = [{"shape": ["novel"], "models": ["sol", "luna", "opus"]}]
 
-    def test_reset_codex_entry_is_default_and_uses_library_rule(
+    def test_reserve_lowers_pace_and_holds_an_entry_it_empties(
         self, declared, monkeypatch, llm_kit_overrides_file
     ):
-        llm_kit_overrides_file(harnesses={"codex": {"reset_mode": True}})
+        llm_kit_overrides_file(harnesses={"codex": {"reserve": 40}})
         monkeypatch.delenv("ORCHESTRATE_QUOTA_ROUTING", raising=False)
         import llm_kit.dispatch.declaration as declaration
-        from llm_kit.dispatch.usage_budget import Budget
+
+        raw = {"opus": (.6, .5), "sol": (.6, .5), "luna": (.3, .5)}
         monkeypatch.setattr(
-            declaration,
-            "pinned_evaluate",
-            lambda *_args: Budget(
-                status="out-of-quota", pool="seven_day", detail="fixture",
-                resets_at=1_790_000_000,
-            ),
-        )
+            declaration, "pinned_evaluate", lambda name, spec, _h: _raw_verdict(*raw[name], spec))
         monkeypatch.setattr(
-            declaration,
-            "_fresh_reading",
-            lambda *_args: Budget(
-                status="out-of-quota", pool="seven_day", detail="fixture",
-                remaining=0.0, window_remaining=0.5, resets_at=1_790_000_000,
-            ),
-        )
+            declaration, "_fresh_reading", lambda name, spec, _h: _raw_verdict(*raw[name], spec))
         rendered = declared(self.ROW, entries=_paced_entries())
-        assert "sol" == _menu_ids(rendered, 1)[0]
-        assert "[default]" in _entry_line(rendered, 1, "sol")
-        reset_rule = declaration.RULE_CHOICE_SESSION.replace(
-            "dispatch to the [default] entry, the first usable entry in this ranked order.",
-            "dispatch to the first usable reset entry in ranked order.",
-        )
-        assert reset_rule in rendered
-        assert "Reset: sol, luna have reset available (config)" in rendered
-        assert "actual: out of quota" in _entry_line(rendered, 1, "sol")
+        assert _menu_ids(rendered, 1) == ["opus", "sol", "luna"]
+        assert "[default]" in _entry_line(rendered, 1, "opus")
+        assert "pace 120%" in _entry_line(rendered, 1, "opus")
+        assert "60% left (40% reserved), 50% of window   pace 40%" in _entry_line(rendered, 1, "sol")
+        held = _entry_line(rendered, 1, "luna")
+        assert "reserved: 40% held, 30% left" in held and "[default]" not in held
+        assert declaration.RULE_CHOICE_SESSION in rendered
+        for retired in ("reset available", "Reset:", "reset entry"):
+            assert retired not in rendered
 
     def test_disabled_entry_is_not_default(self, declared, llm_kit_overrides_file):
         llm_kit_overrides_file(models={"sol": {"disabled": True}})
@@ -3316,7 +3319,7 @@ class TestLlmKitModelOverrides:
 
     def test_leftover_orchestration_key_fails_with_migration_path(self, layered):
         layered("shipped", cfg())
-        layered("user", {"model_overrides": {"harnesses": {"codex": {"reset_mode": True}}}})
+        layered("user", {"model_overrides": {"harnesses": {"codex": {"reserve": 40}}}})
         with pytest.raises(ValueError) as error:
             og.resolve_config(layered.project_root)
         message = str(error.value)
@@ -3327,11 +3330,12 @@ class TestLlmKitModelOverrides:
     def test_consult_seats_are_returned_by_llm_kit(self, tmp_path, monkeypatch, llm_kit_overrides_file):
         from types import SimpleNamespace
         from llm_kit.dispatch.reachability import Reachability
-        from llm_kit.registry.conserve import Budget, ConserveSpec
+        from llm_kit.registry.conserve import ConserveSpec
         from llm_kit.registry.model_endpoints import EndpointEntry
         import llm_kit.dispatch.seats as seats_api
 
-        llm_kit_overrides_file(models={"blocked": {"disabled": True}, "reset": {"reset_mode": True}})
+        llm_kit_overrides_file(models={
+            "blocked": {"disabled": True}, "held": {"reserve": 40}, "kept": {"reserve": 10}})
         spec = ConserveSpec(pool="seven_day")
 
         def entry(name, tier, family):
@@ -3342,7 +3346,8 @@ class TestLlmKitModelOverrides:
 
         entries = {
             "self": entry("self", 2, "self"),
-            "reset": entry("reset", 3, "frontier"),
+            "kept": entry("kept", 3, "frontier"),
+            "held": entry("held", 3, "frontier"),
             "blocked": entry("blocked", 4, "frontier"),
         }
         monkeypatch.setattr(seats_api, "load_model_config", lambda **_kwargs: {})
@@ -3356,17 +3361,24 @@ class TestLlmKitModelOverrides:
                 name: Reachability("reachable", "fixture", "") for name in items
             },
         )
-        spent = Budget("out-of-quota", "seven_day", "fixture", 0.0, 0.5, 1_790_000_000)
-        monkeypatch.setattr(seats_api, "pinned_evaluate", lambda *_args: spent)
+        raw = {"kept": (.6, .5), "held": (.3, .5)}
+        monkeypatch.setattr(
+            seats_api, "pinned_evaluate", lambda name, spec, _h: _raw_verdict(*raw[name], spec))
         result, status, detail = og.discover_consult_seats("self", tmp_path)
         assert status == "available", detail
-        assert [seat.endpoint for seat in result.seats] == ["reset"]
+        assert [seat.endpoint for seat in result.seats] == ["kept"]
+        assert [seat.endpoint for seat in result.out_of_quota] == ["held"]
         assert [seat.endpoint for seat in result.disabled] == ["blocked"]
-        assert result.seats[0].budget.remaining == 0.0
         lines = []
         og.render_consult_seats(result, status, detail, lines)
-        assert any("reset available (config); actual: out-of-quota" in line for line in lines)
+        assert any("kept" in line and "(60% left, 10% reserved)" in line for line in lines)
+        assert any(
+            "held" in line and "out of quota until" in line
+            and "(reserved: 40% held, 30% left)" in line
+            for line in lines
+        )
         assert any("blocked" in line and "disabled by config" in line for line in lines)
+        assert not any("reset available" in line for line in lines)
 
 
 class TestNewestCachedRenderer:

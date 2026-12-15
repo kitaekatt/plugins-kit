@@ -284,8 +284,8 @@ def test_lane_route_gives_claude_core_ids_the_agent_route_and_codex_the_codex_ro
     assert kwargs["caller"] == "session"
 
 
-def test_lane_route_follows_describe_order_so_a_reset_codex_entry_leads():
-    # describe puts a usable reset entry first; the run list keeps that order
+def test_lane_route_follows_describe_order_so_a_codex_entry_outranking_a_reserved_claude_seat_leads():
+    # describe ranks the reserved Claude seat's lower pace behind codex; the run list keeps that order
     # and each entry keeps its DECLARED effort.
     # Revert that turns this RED: build run in declaration order.
     entries = [{"id": "sonnet", "effort": "low"}, {"id": "luna", "effort": "high"}]
@@ -379,7 +379,7 @@ def test_audit_job_keeps_luna_first_for_the_llm_kit_job_runner(roots):
 
 def test_every_shipped_agent_family_declares_a_claude_entry_first_and_a_codex_entry(roots):
     # Claude first keeps today's choice when no override is set; the codex entry
-    # is what a reset_mode override moves to the front.
+    # is what a reserve override on the Claude seat moves to the front.
     # Revert that turns this RED: remove the codex entry from a family in
     # defaults/lane_models.yaml.
     home, _project_root = roots

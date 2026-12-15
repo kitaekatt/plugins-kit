@@ -7,27 +7,36 @@ When `XDG_CONFIG_HOME` is set to an absolute path, llm-kit uses
 
 The file uses schema version 1. Harness settings apply to every entry on that
 harness; an entry's model setting replaces the harness setting field by field.
-`disabled` takes precedence over `reset_mode` on the same entry.
 
 ```yaml
 schema_version: 1
 harnesses:
-  codex:
-    reset_mode: true
+  claude:
+    reserve: 40
 models:
   luna:
-    reset_mode: false
+    reserve: 0
   opus:
     disabled: true
 ```
 
 - `disabled: true` excludes an entry from routing and consult seats. llm-kit
   reports it as disabled and never selects it.
-- `reset_mode: true` bypasses measured quota verdicts and moves a usable entry
-  to the front of its declaration. llm-kit keeps and reports the actual usage
-  reading. An observed dispatch halt still blocks the entry.
+- `reserve` is a number from 0 to 100 (default 0): the percent of every usage
+  window kept back for the user. llm-kit subtracts it from the entry's
+  remaining share in each window (five-hour, weekly, per-model) before it
+  computes pace and usability, and the window closest to running out after the
+  reserve binds. At 0 nothing changes; at 100 a paced entry is never usable.
+  Unpaced entries (no usage pool: local models, metered or API-key Claude)
+  ignore it; a Claude entry on a subscription login is paced. An entry the reserve empties is not usable and
+  renders as `reserved: 40% held, 35% left`; otherwise llm-kit shows both
+  numbers, for example `80% left (40% reserved), 65% of window   pace 62%`.
+  With a 40 reserve on Claude, a Claude entry at 100% of a fresh window reads
+  60% (pace 60%), so a Codex entry at 100% ranks first. An observed dispatch
+  halt still blocks the entry.
+- No other key is valid. A file that contains `reset_mode` fails to load.
 
 Use `llm-kit models overrides` to inspect the loaded file, its configured
 switches, and effective per-entry settings. `llm-kit models describe` and
-`llm-kit models seats` apply the policy on each call. Malformed files fail with
-an error naming the file and invalid field.
+`llm-kit models seats` apply the policy on each call. Malformed files, and a
+`reserve` outside 0 to 100, fail with an error naming the file and invalid field.

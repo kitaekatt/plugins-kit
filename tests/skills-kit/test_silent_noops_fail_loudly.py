@@ -38,6 +38,8 @@ def _cli(args, tmp_path, block_yaml=False):
     """Run resolve_standards.py in a child, optionally with pyyaml unimportable."""
     env = {
         "CLAUDE_CONFIG_DIR": str(tmp_path / "config"),
+        # The child must not read the developer's own llm-kit usage policy.
+        "LLM_KIT_MODEL_OVERRIDES_FILE": str(tmp_path / "config" / "model-overrides.yaml"),
         "SYSTEMROOT": str(Path(sys.executable).anchor),
         "PATH": "",
         # The plugin venv links bootstrap_lib (lane_models needs it); the test
