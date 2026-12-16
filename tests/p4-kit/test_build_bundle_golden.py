@@ -19,6 +19,7 @@ import hashlib
 import io
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -225,7 +226,7 @@ class _Recorder:
             return None
         dest = Path(bundle_dir) / "pre" / LOCAL_FILES[depot][0]
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(text, encoding="utf-8")
+        dest.write_text(text, encoding="utf-8", newline="\n")
         return str(dest)
 
     def fetch_file_content(self, depot, revision, cl, is_shelved=False, is_delete=False):
@@ -293,10 +294,10 @@ def run_scenario(name: str, tmp: Path) -> dict[str, Any]:
     scenario = SCENARIOS[name]
     rec = _Recorder(scenario, tmp)
     rec.ws.mkdir(parents=True)
-    (rec.ws / "CLAUDE.md").write_text("workspace rule\n", encoding="utf-8")
+    (rec.ws / "CLAUDE.md").write_text("workspace rule\n", encoding="utf-8", newline="\n")
     for _depot, (rel, text) in LOCAL_FILES.items():
         if text is not None:
-            (rec.ws / rel).write_text(text, encoding="utf-8")
+            (rec.ws / rel).write_text(text, encoding="utf-8", newline="\n")
     kwargs = dict(scenario["kwargs"])
     if scenario.get("workspace_view"):
         kwargs["workspace_view"] = _workspace_view()
@@ -328,8 +329,15 @@ def run_scenario(name: str, tmp: Path) -> dict[str, Any]:
     result["assembled"] = rec.assembled
     result["stderr"] = stderr.getvalue()
     text = json.dumps(result, sort_keys=True, indent=1, default=str)
-    for prefix in sorted({str(tmp.resolve()), str(tmp)}, key=len, reverse=True):
+    # Match each prefix as JSON spells it: on Windows its backslashes are
+    # escaped, so the raw str(tmp) never occurs in the dumped text.
+    prefixes = {str(tmp.resolve()), str(tmp)}
+    for prefix in sorted({json.dumps(p)[1:-1] for p in prefixes}, key=len, reverse=True):
         text = text.replace(prefix, "<TMP>")
+    # The recording is POSIX-shaped: a path under <TMP> uses "/" on every host.
+    text = re.sub(
+        r'<TMP>[^"]*', lambda m: m.group(0).replace("\\\\", "/"), text
+    )
     return json.loads(text)
 
 

@@ -239,6 +239,13 @@ def _ws_p4(calls: list):
             spec = args[2]
             if spec in HAVE:
                 return 0, HAVE[spec], ""
+        if args[:3] == ["-ztag", "fstat", "-Ol"]:
+            records = [
+                f"... depotFile {spec.rsplit('#', 1)[0]}\n... headType text\n"
+                f"... fileSize {len(HAVE[spec])}\n"
+                for spec in args if spec in HAVE
+            ]
+            return 0, "\n".join(records), ""
         raise AssertionError(f"unexpected p4 call: {args}")
 
     return run
@@ -267,12 +274,14 @@ def test_workspace_view_builds_a_describe_from_the_record_and_the_frozen_copies(
     by_depot = {s["depot"]: s["header"] + s["body"] for s in sections}
     assert by_depot["//depot/a.py"].endswith("\n@@ -1,3 +1,3 @@\n keep\n-old line\n+new line\n tail\n")
     assert by_depot["//depot/new.py"].endswith("@@ -0,0 +1,2 @@\n+x = 1\n+y = 2\n")
-    assert by_depot["//depot/old.py"].endswith("@@ -1,2 +0,0 @@\n-gone one\n-gone two\n")
+    # A pure delete is summarized, never inlined: its content is not printed.
+    assert by_depot["//depot/old.py"].endswith("(file deleted: 18 bytes; content not shown)\n")
     assert "(binary file modified: 12 bytes)" in by_depot["//depot/pic.png"]
     assert view.digests == WS_FP and view.actions == WS_ACTIONS
     # Only the header, and the have revision of the files the diff needs, are read from p4.
     assert calls[0] == ["describe", "-s", CL]
-    assert sorted(c[2] for c in calls[1:]) == ["//depot/a.py#3", "//depot/old.py#2"]
+    assert sorted(c[-1] for c in calls[1:]) == ["//depot/a.py#3", "//depot/old.py#2"]
+    assert [c[:3] for c in calls[1:] if "//depot/old.py#2" in c] == [["-ztag", "fstat", "-Ol"]]
     assert not any("@=" in part for call in calls for part in call)
 
 
