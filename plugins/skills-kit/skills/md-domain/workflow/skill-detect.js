@@ -1,4 +1,4 @@
-// md-domain audit_skill lane — DETECT workflow (before-Q&A phase).
+// md-domain audit_skill lane -- DETECT workflow (before-Q&A phase).
 //
 // Fan-out detection + classification, one lane per target file. The lane audits
 // the `skill` artifact's TWO subject shapes: a SKILL.md (the contract root) and
@@ -15,7 +15,7 @@
 // K -> SPECIAL), assigned instance-level by the step-6 classifier. Report
 // contract for the main loop: SERIOUS summarized at the top, FIX as an applied
 // count (lands in the remediation CL), IMPROVE as a count + one-line pitches
-// (opt-in), SILENT omitted entirely, no hedging. Pure detection — NO file is modified
+// (opt-in), SILENT omitted entirely, no hedging. Pure detection -- NO file is modified
 // here (the skill's `audit_then_self_remediate` anti-pattern keeps detection and
 // remediation in separate phases). Returns structured per-file findings for the
 // main loop to render and dispatch.
@@ -120,6 +120,9 @@ const FILE_FINDINGS_SCHEMA = {
           bucket: { type: 'string', enum: ['FIX', 'SERIOUS', 'IMPROVE', 'SILENT', 'SPECIAL', 'NONE'], description: 'per-finding disposition assigned instance-level by the classifier (step 6)' },
           remediation: { type: 'string', description: 'concrete proposed remediation for FIX/SERIOUS/IMPROVE/SPECIAL; empty for SILENT/NONE' },
           attributable: { type: 'boolean', description: 'review mode: did the change under review cause this finding? Judged against the pre-image (step 6.5). ALWAYS true outside review mode -- nothing is being diffed, so every finding counts.' },
+          destinations: { type: 'array', items: { type: 'string' }, description: 'project-relative paths the remediation writes besides the target (move destinations, new files, siblings it edits); omit when it edits only the target' },
+          size_target: { type: 'object', additionalProperties: false, properties: { lines: { type: 'integer' }, tokens: { type: 'integer' }, chars: { type: 'integer' } }, description: 'size findings only: the numeric target the relocation plan reaches for (0.8 of each breached limit)' },
+          shortfall: { type: 'boolean', description: 'size findings only: true when the relocation plan cannot reach size_target without removing protected content; such an item is reported and never dispatched' },
         },
         required: ['group', 'severity', 'criterion', 'message', 'line', 'taxonomy', 'bucket', 'remediation', 'attributable'],
       },
@@ -157,22 +160,28 @@ if (sizeViolation !== 'fail' && sizeViolation !== 'improve') {
   throw new Error(`md-domain detect lane requires args.sizeViolation = fail | improve, got ${JSON.stringify(sizeViolation)}.`)
 }
 
-// sizeCutClause states the cut target for each breached size limit as a
-// number: 0.8 of the limit (audit-lane.md, "Size remediation target"). lines
-// and tokens are the measured counts, or null when not precomputed; then each
-// limit gets a conditional target.
-function sizeCutClause(maxLines, maxTokens, lines, tokens) {
-  const lineCut = `cut to at most ${Math.floor(maxLines * 4 / 5)} lines`
-  const tokenCut = `cut to at most ~${Math.floor(maxTokens * 4 / 5)} tokens`
-  const tail = 'State the target and the current size in the finding.'
+// sizeTargetClause states the size target for each breached size limit as a
+// number: 0.8 of the limit (audit-lane.md, "Size remediation target"), reached
+// by relocating content (SIZE_RELOCATION_RULE), never by cutting it. lines and
+// tokens are the measured counts, or null when not precomputed; then each limit
+// gets a conditional target.
+function sizeTargetClause(maxLines, maxTokens, lines, tokens) {
+  const lineTarget = `reduce to at most ${Math.floor(maxLines * 4 / 5)} lines by relocating`
+  const tokenTarget = `reduce to at most ~${Math.floor(maxTokens * 4 / 5)} tokens by relocating`
+  const tail = 'State the target and the current size in the finding and set size_target; the plan follows SIZE RELOCATION.'
   if (typeof lines !== 'number' || typeof tokens !== 'number') {
-    return `Target: over ${maxLines} lines -> ${lineCut}; over ~${maxTokens} tokens -> ${tokenCut}. ${tail}`
+    return `Target: over ${maxLines} lines -> ${lineTarget}; over ~${maxTokens} tokens -> ${tokenTarget}. ${tail}`
   }
   const parts = []
-  if (lines > maxLines) parts.push(`${lines} lines is over ${maxLines}: ${lineCut}`)
-  if (tokens > maxTokens) parts.push(`~${tokens} tokens is over ~${maxTokens}: ${tokenCut}`)
+  if (lines > maxLines) parts.push(`${lines} lines is over ${maxLines}: ${lineTarget}`)
+  if (tokens > maxTokens) parts.push(`~${tokens} tokens is over ~${maxTokens}: ${tokenTarget}`)
   return parts.length === 0 ? '' : `Target for each breached limit: ${parts.join('; ')}. ${tail}`
 }
+const SIZE_RELOCATION_RULE = `SIZE RELOCATION (every FAIL size finding on a body, an @import target or a wrapper): the remediation is a RELOCATION PLAN, never a cut. For each block it moves, name the block (its heading, or its first line, with line numbers), its destination path (project-relative; an existing file, or a new file to create) and the pointer line left in its place, in a link form from cohesion-principles.md summarize_and_reference.link_forms (Must read when <trigger>. / Should read when <trigger>. / Search when <trigger>.). List every destination path in the finding's destinations array and set size_target to the numeric target (lines and/or tokens). A size relocation IS the FIX: the rule that a structural move is IMPROVE does not apply to it. Removal stays limited to the existing FIX classes -- falsified content, a duplicate (cite the surviving copy as path:line), default or obvious-to-any-agent content -- and size pressure never widens them: the be-aggressive guidance for default content does not apply to a size finding. Never shorten or reword content to meet a size target. Content the standards keep inline -- gotchas and traps, build commands, common error patterns (claude-md-standards.md R-4 critical exclusions) -- is never removed for size, and in a CLAUDE.md it is never moved for size either. A durable hazard never moves into a defects, issues or deferred-defects log. When the plan cannot reach the target within these rules, the finding stays FAIL / FIX, sets shortfall true, and its remediation states the shortfall: the size the plan reaches, the target, and the protected content that blocks the rest. Never present a partial plan as complete.`
+const EVIDENCE_RULE = `EVIDENCE: read every command's full output. Never pipe the validator or any evidence command through head, tail or another truncation. If a command you need is denied by a permission rule, fails, times out, or its output arrives cut off, emit one finding for it: group Hygiene, severity JUDGMENT, criterion evidence_incomplete, taxonomy none, bucket NONE, attributable true, message naming the exact command and what happened. Never judge a criterion as passing on evidence you could not read.`
+const SECURITY_RECORD_RULE = `A secret, credential or other security record is never FALSIFIED content because its anchor (a file, key, host or path) no longer exists: the secret may survive in history or elsewhere. Such a finding is SERIOUS, never a FIX deletion.`
+const LIMIT_TEXT_RULE = `When a remediation proposes replacement text against a limit (a name or description length, a line or token target), count the proposed text and confirm it is within the limit it cites before you write it; never propose text that breaks the limit it is meant to meet.`
+const DESTINATIONS_RULE = `On every FIX / SERIOUS / IMPROVE / SPECIAL finding whose remediation writes a file other than the target (a move destination, a new file, a sibling it edits), list each such path, project-relative, in destinations; omit the field when the remediation edits only the target. size_target and shortfall belong to size findings only (SIZE RELOCATION).`
 
 // lane-route: begin (shared chunk; the generator rewrites this region)
 // laneModels is REQUIRED: this lane family's resolved route from
@@ -451,7 +460,7 @@ function lanePrompt(f) {
   const routingClause = f.kind && f.kind !== 'skill' && f.kind !== 'skill_reference'
     ? `NOTE: the caller classified this target as \`${f.kind}\`, which is neither a SKILL.md nor a skill reference document. ${declineInstruction}`
     : f.kind === 'skill'
-      ? `This is a genuine SKILL.md — apply all the criteria below.`
+      ? `This is a genuine SKILL.md -- apply all the criteria below.`
       : f.kind === 'skill_reference'
         ? `The caller classified this target as a skill reference document. ${applyClause}`
         : `No \`kind\` signal was provided (typical for a review-mode subject-lens call, where the caller does not classify). Run the artifact-shape test YOURSELF FIRST: this lane audits the \`skill\` artifact's TWO subject shapes -- (a) a file whose BASENAME is \`SKILL.md\`, and (b) a skill REFERENCE DOCUMENT, i.e. a \`.md\` file inside a \`*/skills/<name>/references/\` folder. A \`CLAUDE.md\` / \`CLAUDE.local.md\` / \`AGENTS.md\` or any other standalone document is NEITHER -- if the path matches neither shape: ${declineInstruction} Otherwise apply the criteria for the shape it matched. ${applyClause}`
@@ -459,7 +468,7 @@ function lanePrompt(f) {
   const schemaClause = isRef
     ? `NOT APPLICABLE to a skill reference document. The mechanical validator's subject is a SKILL.md or a CLAUDE.md; there is no contract on a reference to validate. Do NOT run it, and do NOT emit a "validator unavailable" finding -- emit no Schema-group contract findings at all for this subject.`
     : refs.pluginRoot && refs.venvPython
-    ? `Run the mechanical validator via Bash (it is a package module, so cd into the plugin root first):\n    (cd "${refs.pluginRoot}" && "${refs.venvPython}" -m skills_kit_lib.audit "${f.path}" --json --config)\n(--config makes audit.py drop disabled mechanical rows and overlay the resolved thresholds; the disabled ids also arrive as args.disabledCriteria, so honor both.) Map its rows into Schema-group findings: a universal-rule or YAML-schema FAIL is a Schema FAIL. Specifically: missing/malformed required frontmatter -> taxonomy A (default FIX -- add the mechanical default; authorial fields route to IMPROVE); description length/directive-form/exclusion-clause FAIL -> taxonomy B (IMPROVE, authorial); a YAML contract FAIL (missing required key, wrong type, list below min_len, forbidden key) -> taxonomy E (default FIX for a missing-default field; authorial or forbidden-key -> IMPROVE); a mixed-type signal (>1 canonical root, or the mixed-type heuristic) -> taxonomy D (IMPROVE, unless the orientation-summary exception applies, then JUDGMENT); a load-graph row (orphaned references/ file, unlinked member directory, two-hop-only reference, dangling index entry) -> taxonomy L (IMPROVE default; a dangling index path with an identified correct target is a mechanical FIX; an accepted internal-helper orphan is SILENT), group ADP, keeping the validator's severity (FAIL gates; JUDGMENT does not). Assign the final disposition in step 6, not here. If the validator is unavailable, emit one Schema finding severity JUDGMENT ("validator unavailable") and continue — never fail a file for that.`
+    ? `Run the mechanical validator via Bash (it is a package module, so cd into the plugin root first):\n    (cd "${refs.pluginRoot}" && "${refs.venvPython}" -m skills_kit_lib.audit "${f.path}" --json --config)\n(--config makes audit.py drop disabled mechanical rows and overlay the resolved thresholds; the disabled ids also arrive as args.disabledCriteria, so honor both.) Map its rows into Schema-group findings: a universal-rule or YAML-schema FAIL is a Schema FAIL. Specifically: missing/malformed required frontmatter -> taxonomy A (default FIX -- add the mechanical default; authorial fields route to IMPROVE); description length/directive-form/exclusion-clause FAIL -> taxonomy B (IMPROVE, authorial); a YAML contract FAIL (missing required key, wrong type, list below min_len, forbidden key) -> taxonomy E (default FIX for a missing-default field; authorial or forbidden-key -> IMPROVE); a mixed-type signal (>1 canonical root, or the mixed-type heuristic) -> taxonomy D (IMPROVE, unless the orientation-summary exception applies, then JUDGMENT); a load-graph row (orphaned references/ file, unlinked member directory, two-hop-only reference, dangling index entry) -> taxonomy L (IMPROVE default; a dangling index path with an identified correct target is a mechanical FIX; an accepted internal-helper orphan is SILENT), group ADP, keeping the validator's severity (FAIL gates; JUDGMENT does not). Assign the final disposition in step 6, not here. If the validator is unavailable, errors, or its command is denied, emit one Schema finding severity JUDGMENT, criterion evidence_incomplete ("validator unavailable", followed by the command and the error) and continue -- never fail a file for that.`
     : `Validator path was not provided; emit one Schema finding severity JUDGMENT ("validator unavailable") and continue with cohesion judgment only.`
 
   const reviewClause = !review
@@ -499,7 +508,7 @@ function lanePrompt(f) {
     : `No criteria were disabled for this run; apply every criterion normally.`
   const sizeViolationClause = sizeViolation === 'improve'
     ? `SIZE POLICY. Every mechanical size overage (name, description, body, technique-wrapper, or imported target) is advisory: emit severity INFO and disposition IMPROVE; do not instruct FAIL or FIX. This is the configured audit.size_violation: improve exception.`
-    : `SIZE POLICY. Every mechanical size overage (name, description, body, technique-wrapper, or imported target) is FAIL and disposition FIX. Each finding states its cut target as a number; for the body, use the targets in the size step below; for another limit, the target is 0.8 of the limit the validator row names. CRP guides placement but cannot waive the finding.`
+    : `SIZE POLICY. Every mechanical size overage (name, description, body, technique-wrapper, or imported target) is FAIL and disposition FIX. Each finding states its size target as a number; for the body, use the targets in the size step below; for another limit, the target is 0.8 of the limit the validator row names. A name or description over its limit is remediated by a rewrite that meets the limit; a body, wrapper or imported-target overage is remediated by relocation. CRP guides placement but cannot waive the finding. ${SIZE_RELOCATION_RULE}`
 
   const readStep = isRef
     ? `Read the target reference document. Note the OWNING skill (the \`skills/<name>/\` directory it sits under) and read that skill's SKILL.md too -- you need its index entry for this file and its section headings to judge SR-1 and the back-reference check. Count lines (report as \`lines\`) and estimate tokens, ~chars/4 (report as \`approx_tokens\`). Report \`skill_name\` = the owning skill's name and \`skill_type\` = "(skill reference)".`
@@ -514,32 +523,32 @@ function lanePrompt(f) {
    - Back-reference (adp_back_reference, taxonomy H_adp_back_reference, group ADP, severity FAIL): this document must be one hop deep from its owning SKILL.md and must NOT cite that SKILL.md's sections (a back-reference is a cycle). Disposition FIX (mechanical rewrite).
    - NOT APPLICABLE to this subject, do not emit: taxonomies A, B, C, D, E (SKILL.md contract rows -- a reference has no frontmatter, no type and no schema), F and G (the L2->L3 placement/split call belongs to the owning SKILL.md's own audit), I (that row is about provenance leaking into a SKILL.md; provenance inside a reference is SR-4), L (reachability is owned by the SKILL.md subject, which can see the index).`
     : `Apply the cohesion-principle judgment for SKILL.md (this recap is self-contained; do NOT load any framework doc):
-   - CCP (ccp_placement): SKILL.md content belongs here only when it changes WITH the skill's contract. Project-convention content (local code-review rules, project tool prefs — content that changes with project conventions) is misallocated; its home is the co-located CLAUDE.md. A violation is taxonomy F (DISCUSS), group CCP, severity JUDGMENT.
-   - decision_provenance: Dec-N entries, "audit-finding" tags, dated decision-log lines change with audits, not the contract. In a SKILL.md body they are a FAIL — taxonomy I (FIX -- mechanical move to the co-located CLAUDE.md), group CCP. Detect Dec-\\d patterns / "audit-finding" / "decision log" markers.
-   - CRP (crp_placement): SKILL.md is read together; references/ are loaded on-demand for DISTINCT sub-tasks. CRP guides where content may move during size remediation; it never waives a size failure. A stub whose reference is always co-loaded is a tool-call doubling, not a win — compress in place instead.
-   - ADP (adp_back_reference): reference docs under this skill's references/ must be one hop deep from SKILL.md and must NOT cite SKILL.md sections (a back-reference is a cycle). Read each references/*.md (if any) and check for back-citations to this SKILL.md. A back-reference is a FAIL — taxonomy H (FIX -- mechanical rewrite), group ADP.
-   - Load-graph routing (references_reachable_from_skill_md, judgment half): the validator already surfaces missing edges mechanically; the lane adds only the keyword-adequacy call — for content a reference doc owns (its headings, entity names, script names), do the SKILL.md index entry's keywords carry the exact terms a searcher would use? A clear routing gap is taxonomy L (IMPROVE), group ADP, severity JUDGMENT.`
+   - CCP (ccp_placement): SKILL.md content belongs here only when it changes WITH the skill's contract. Project-convention content (local code-review rules, project tool prefs -- content that changes with project conventions) is misallocated; its home is the co-located CLAUDE.md. A violation is taxonomy F (DISCUSS), group CCP, severity JUDGMENT.
+   - decision_provenance: Dec-N entries, "audit-finding" tags, dated decision-log lines change with audits, not the contract. In a SKILL.md body they are a FAIL -- taxonomy I (FIX -- mechanical move to the co-located CLAUDE.md), group CCP. Detect Dec-\\d patterns / "audit-finding" / "decision log" markers.
+   - CRP (crp_placement): SKILL.md is read together; references/ are loaded on-demand for DISTINCT sub-tasks. CRP guides where content may move during size remediation; it never waives a size failure. A stub whose reference is always co-loaded is a tool-call doubling, not a win: do not relocate always-co-loaded content; when no CRP-passing relocation reaches the size target, report the shortfall instead.
+   - ADP (adp_back_reference): reference docs under this skill's references/ must be one hop deep from SKILL.md and must NOT cite SKILL.md sections (a back-reference is a cycle). Read each references/*.md (if any) and check for back-citations to this SKILL.md. A back-reference is a FAIL -- taxonomy H (FIX -- mechanical rewrite), group ADP.
+   - Load-graph routing (references_reachable_from_skill_md, judgment half): the validator already surfaces missing edges mechanically; the lane adds only the keyword-adequacy call -- for content a reference doc owns (its headings, entity names, script names), do the SKILL.md index entry's keywords carry the exact terms a searcher would use? A clear routing gap is taxonomy L (IMPROVE), group ADP, severity JUDGMENT.`
 
   // A reference has the SKILL.md size limit and the same remedy: split it into
   // further reference documents (skill-standards.md section 10.2).
   const refSplit = `Remediation: split it into further reference documents; the parent lists each one with a link form from cohesion-principles.md summarize_and_reference.link_forms (Must read when / Should read when / Search when).`
   const hasSize = typeof f.lines === 'number' && typeof f.approx_tokens === 'number'
-  const sizeCut = sizeCutClause(500, 3000, f.lines, f.approx_tokens)
+  const sizeCut = sizeTargetClause(500, 3000, f.lines, f.approx_tokens)
   const refHygieneStep = !hasSize
     ? sizeViolation === 'improve'
       ? `Hygiene: size was not precomputed; use the counts from step 1. Over 500 lines OR ~3000 tokens -> one advisory finding, group Hygiene, taxonomy J, severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction. ${refSplit}`
-      : `Hygiene: size was not precomputed; use the counts from step 1. Over 500 lines OR ~3000 tokens -> one FAIL finding, group Hygiene, taxonomy J, disposition FIX. ${sizeCut} CRP cannot waive this failure. ${refSplit}`
+      : `Hygiene: size was not precomputed; use the counts from step 1. Over 500 lines OR ~3000 tokens -> one FAIL finding, group Hygiene, criterion hygiene_thresholds, taxonomy J, disposition FIX. ${sizeCut} CRP cannot waive this failure. ${refSplit}`
     : (f.lines > 500 || f.approx_tokens > 3000)
       ? sizeViolation === 'improve'
         ? `Hygiene: size is OVER the limit: ${f.lines} effective lines / ~${f.approx_tokens} tokens. Emit one advisory finding, group Hygiene, taxonomy J, severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction. ${refSplit}`
-        : `Hygiene: size is OVER the hard limit: ${f.lines} effective lines / ~${f.approx_tokens} tokens. Emit one FAIL finding, group Hygiene, taxonomy J, disposition FIX. ${sizeCut} CRP cannot waive this failure. ${refSplit}`
+        : `Hygiene: size is OVER the hard limit: ${f.lines} effective lines / ~${f.approx_tokens} tokens. Emit one FAIL finding, group Hygiene, criterion hygiene_thresholds, taxonomy J, disposition FIX. ${sizeCut} CRP cannot waive this failure. ${refSplit}`
       : `Hygiene: size (${f.lines} lines / ~${f.approx_tokens} tokens) is within the size limit (500 lines, ~3000 tokens). Do not emit a size finding.`
 
   const hygieneStep = isRef
     ? refHygieneStep
     : sizeViolation === 'improve'
       ? `Hygiene: body over 500 lines OR ~3000 tokens -> one advisory finding, group Hygiene, taxonomy J, severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction; CRP can guide placement.`
-      : `Hygiene: body over 500 lines OR ~3000 tokens -> one FAIL finding, group Hygiene, taxonomy J, disposition FIX. ${sizeCut} This failure is independent of references/ and cannot be downgraded by CRP, an absent extraction candidate, or a declined IMPROVE.`
+      : `Hygiene: body over 500 lines OR ~3000 tokens -> one FAIL finding, group Hygiene, criterion hygiene_thresholds, taxonomy J, disposition FIX. ${sizeCut} This failure is independent of references/ and cannot be downgraded by CRP, an absent extraction candidate, or a declined IMPROVE.`
 
   const wrongTypeStep = isRef
     ? `Wrong-type signal does NOT apply to a reference document (it declares no type). Emit no taxonomy C finding.`
@@ -547,7 +556,7 @@ function lanePrompt(f) {
 
   const subjectLabel = isRef ? 'skill reference document' : 'SKILL.md'
 
-  return `You are ONE lane of a ${subjectLabel} audit. Audit exactly one file and return structured findings. This is DETECTION ONLY — do not modify any file.
+  return `You are ONE lane of a ${subjectLabel} audit. Audit exactly one file and return structured findings. This is DETECTION ONLY -- do not modify any file.
 
 ${mechanicalPreamble(f)}
 
@@ -567,6 +576,7 @@ Steps:
 3.8. ${sizeViolationClause}
 4. ${hygieneStep}
 4a. LINK KIND (criterion link_kind_matches_reading, project-doc-standards.md PD-13; the link forms are in cohesion-principles.md summarize_and_reference.link_forms): a line that links to a document and contains "Search when" is a search link; in the inline form search \`<path>\` for "<section>", the path right after "search" is a search link; any other link to a document is a read link. A read link to a log, evidence, archive, dataset or corpus document is a FAIL (group ADP, taxonomy U_wrong_link_kind, bucket FIX; remediation: rewrite the line as a search link, "[Name](path). Search when <trigger>.", and keep its trigger). A search link to short guidance is a JUDGMENT (group ADP, taxonomy U_wrong_link_kind, bucket IMPROVE; remediation: rewrite it as "Must read when <trigger>." or "Should read when <trigger>."). A large target is a signal to check, not proof: read the target's opening and classify it by its content, not by its size.
+4b. ${EVIDENCE_RULE}
 5. ${wrongTypeStep}
 6. DISPOSITION CLASSIFIER. Assign EVERY non-PASS finding a taxonomy id (A-N for a SKILL.md subject, O-R plus H/J/M/N/K for a skill-reference subject, U for either; U_wrong_link_kind is the link-kind finding from step 4a, group ADP; M_ancestor_convention_violation is the H-11 ancestor-convention finding from step 3.5, group Hygiene; N_user_standard_violation is the user-authored-standards finding from step 3.6, group Hygiene, disposition driven by the criterion's declared severity -- fail -> SERIOUS, info -> IMPROVE, judgment -> JUDGMENT) and one of four dispositions -- FIX / SERIOUS / IMPROVE / SILENT (K -> SPECIAL). The taxonomy default bucket is a starting point only; decide instance-level against these predicates.
 
@@ -574,9 +584,9 @@ Steps:
 
    Master razor: FIX = anything decidable by VERIFIED FACTS plus DOCUMENTED PROJECT CONVENTIONS. Reserve IMPROVE for where no fact and no convention decides. The bar for FIX is: would a reasonable owner, seeing this diff in CL review, accept it without discussion? "Very likely improving" clears it.
 
-   FIX (auto-applied; lands in a reviewable CL): a correction against a verified fact (a broken link/path with an identified target; a count/list/attribution/signature; a semantic claim corrected from a verified code reading); deletion of FALSIFIED content; a convention-violation fix (non-ASCII look-alike, hardcoded absolute/foreign-machine path, drifted line number, dedup under the summarize-and-reference rule -- REMINDER PLUS REFERENCE, a dozen tokens or less, else reference-only); a trim of a default / obvious-to-any-agent content (be aggressive). Mechanical skill fixes: A missing-default frontmatter, H back-reference rewrite, I Dec-N move. Loss-free-deletion guard ALWAYS before removing a duplicate/section: fold any local delta into the SSOT or summary line FIRST.${builtinConventionExceptionClause}
+   FIX (auto-applied; lands in a reviewable CL): a correction against a verified fact (a broken link/path with an identified target; a count/list/attribution/signature; a semantic claim corrected from a verified code reading); deletion of FALSIFIED content; a convention-violation fix (non-ASCII look-alike, hardcoded absolute/foreign-machine path, drifted line number, dedup under the summarize-and-reference rule -- REMINDER PLUS REFERENCE, a dozen tokens or less, else reference-only); a trim of a default / obvious-to-any-agent content (be aggressive; size pressure never widens what counts as default). Mechanical skill fixes: A missing-default frontmatter, H back-reference rewrite, I Dec-N move. Loss-free-deletion guard ALWAYS before removing a duplicate/section: fold any local delta into the SSOT or summary line FIRST. ${SECURITY_RECORD_RULE}${builtinConventionExceptionClause}
    SERIOUS (surface at the TOP, summarized, NEVER auto-fixed, never buried): a secret / security finding; a protective rail whose documented mechanism is fictional (the real finding is the unprotected invariant); a doc problem that reveals a real-world problem.
-   IMPROVE (count + one-liners; opt-in): a structural move (B description rewrite, C type change, D split, F CCP move, G CRP split, L edge/keyword add; graduate/fold/absorb/orphan-link); or a trim of TRUE content passing the one-line test. E authorial-schema-choice is IMPROVE.
+   IMPROVE (count + one-liners; opt-in): a structural move (B description rewrite, C type change, D split, F CCP move, G CRP split, L edge/keyword add; graduate/fold/absorb/orphan-link); or a trim of TRUE content passing the one-line test. E authorial-schema-choice is IMPROVE. A size relocation IS the FIX for a FAIL size finding, not an IMPROVE structural move.
    SILENT (do NOT surface; no hedging): a do-nothing conclusion; a validator detection artifact; an accepted structural pattern (an agent-definition file with zero inbound citations, a historical record, a companion-source PDF, an internal-helper orphan).
    SPECIAL = K only (escape hatch).
 
@@ -589,9 +599,9 @@ Steps:
 
    Declined-opportunity ledger: if the SKILL.md frontmatter carries an \`md-audit-declined:\` list (suffixed taxonomy ids or short finding keys), do NOT re-raise an IMPROVE finding the user already declined for that file -- honor it exactly like references-audit honors \`references-audit-allow-stale\`. A new or materially different finding still fires.
    PASS / INFO / JUDGMENT findings that need no remediation get taxonomy "none" and bucket "NONE".
-   For each FIX/SERIOUS/IMPROVE/SPECIAL finding write a concrete \`remediation\` (FIX = the edit it will apply; SERIOUS = the one-line top-of-report summary; IMPROVE = the single one-line pitch), with line refs.
+   For each FIX/SERIOUS/IMPROVE/SPECIAL finding write a concrete \`remediation\` (FIX = the edit it will apply; SERIOUS = the one-line top-of-report summary; IMPROVE = the single one-line pitch), with line refs. ${LIMIT_TEXT_RULE} ${DESTINATIONS_RULE} A taxonomy I finding (Dec-N move) lists the co-located CLAUDE.md, and a taxonomy H finding (back-reference rewrite) lists the cited references/*.md, in destinations.
 6.5. ATTRIBUTABILITY. ${reviewClause}
-7. Verdict: NOT-AUDITED if the artifact-shape decline fired (the target is neither a SKILL.md nor a skill reference document, so the criteria were never applied) — checked FIRST and overriding everything else, in BOTH modes; never COMPLIANT or DIFF-CLEAN, which would assert a clean file nobody read. Otherwise NON-COMPLIANT if ANY finding has severity FAIL; otherwise COMPLIANT. INFO/JUDGMENT never gate. Disposition is orthogonal to the verdict.
+7. Verdict: NOT-AUDITED if the artifact-shape decline fired (the target is neither a SKILL.md nor a skill reference document, so the criteria were never applied) -- checked FIRST and overriding everything else, in BOTH modes; never COMPLIANT or DIFF-CLEAN, which would assert a clean file nobody read. Otherwise NON-COMPLIANT if ANY finding has severity FAIL; otherwise COMPLIANT. INFO/JUDGMENT never gate. Disposition is orthogonal to the verdict.
 
 Idempotency matters: apply the fixed criteria and taxonomy deterministically. Do not invent findings; report only what the criteria actually surface. Return the structured object.`
 }
@@ -601,13 +611,22 @@ const perFile = await laneParallel(input.files.map((f) => () =>
   // The model and effort come from args.laneModels through laneAgent (the lane
   // route above); nothing is inherited from the session and nothing is pinned here.
   laneAgent(f.path, lanePrompt(f), {
-    label: `audit:${f.path.split(/[\\/]/).slice(-2).join('/')}`,
+    label: `audit:${f.path.replace(/\\/g, '/')}`,
     phase: 'Audit',
     schema: FILE_FINDINGS_SCHEMA,
   }).then((r) => (r ? { ...r, path: f.path, mechanicalScan: f.mechanicalScan } : null))
 ))
 
-const raw = perFile.filter(Boolean)
+// evidenceIncomplete is computed from EVERY finding the lane returned, BEFORE
+// review mode's filter below can suppress any of them: a lane whose command was
+// denied, failed or truncated says so with an evidence_incomplete finding, and
+// a file that was not fully read must not reach a gate as clean just because
+// that finding was judged pre-existing. The verdict vocabulary is unchanged;
+// the flag and its tally sit beside it.
+const raw = perFile.filter(Boolean).map((r) => ({
+  ...r,
+  evidenceIncomplete: (Array.isArray(r.findings) ? r.findings : []).some((fnd) => fnd.criterion === 'evidence_incomplete'),
+}))
 
 // Review mode owns the filter and the relabel -- NOT the lanes. Lanes emit every
 // finding plus `attributable`; the reducer decides what survives and what the
@@ -666,16 +685,22 @@ const totals = results.reduce((acc, r) => {
   // Counted separately and never folded into diffClean -- a declined file is
   // neither a pass nor a failure, and a gate must be able to tell it apart.
   if (r.verdict === 'NOT-AUDITED') acc.notAudited++
+  if (r.evidenceIncomplete) acc.evidenceIncomplete++
   return acc
-}, { fix: 0, serious: 0, improve: 0, silent: 0, special: 0, fail: 0, nonCompliant: 0, diffClean: 0, notAudited: 0, suppressed: 0 })
+}, { fix: 0, serious: 0, improve: 0, silent: 0, special: 0, fail: 0, nonCompliant: 0, diffClean: 0, notAudited: 0, suppressed: 0, evidenceIncomplete: 0 })
 
 // The declined count is stated OUTSIDE the pass/fail tallies and never omitted
 // when non-zero -- "N NOT-AUDITED" is the line that stops a reader inferring
 // a clean gate from a report that never read the file.
-const declined = totals.notAudited ? `, ${totals.notAudited} NOT-AUDITED (declined as out of scope — re-run under the lane named in each file's routing finding)` : ''
+const declined = totals.notAudited ? `, ${totals.notAudited} NOT-AUDITED (declined as out of scope -- re-run under the lane named in each file's routing finding)` : ''
+
+// Files whose evidence was incomplete are stated beside the verdict counts and
+// never omitted when non-zero: their verdict rests on output the lane could not
+// read in full.
+const incomplete = totals.evidenceIncomplete ? `, ${totals.evidenceIncomplete} with incomplete evidence (a command was denied, failed or truncated -- see each file's evidence_incomplete finding)` : ''
 
 log(review
-  ? `Reviewed ${results.length}/${input.files.length} skill-artifact files (SKILL.md + skill references) — ${totals.diffClean} DIFF-CLEAN, ${totals.nonCompliant} NON-COMPLIANT${declined}, ${totals.fail} attributable FAIL; dispositions SERIOUS=${totals.serious} FIX=${totals.fix} IMPROVE=${totals.improve} (${totals.suppressed} pre-existing finding(s) suppressed as not caused by this change; SILENT=${totals.silent} omitted)`
-  : `Audited ${results.length}/${input.files.length} skill-artifact files (SKILL.md + skill references) — ${totals.nonCompliant} NON-COMPLIANT${declined}, ${totals.fail} FAIL findings; dispositions SERIOUS=${totals.serious} FIX=${totals.fix} IMPROVE=${totals.improve} (SILENT=${totals.silent} omitted)`)
+  ? `Reviewed ${results.length}/${input.files.length} skill-artifact files (SKILL.md + skill references) -- ${totals.diffClean} DIFF-CLEAN, ${totals.nonCompliant} NON-COMPLIANT${declined}${incomplete}, ${totals.fail} attributable FAIL; dispositions SERIOUS=${totals.serious} FIX=${totals.fix} IMPROVE=${totals.improve} (${totals.suppressed} pre-existing finding(s) suppressed as not caused by this change; SILENT=${totals.silent} omitted)`
+  : `Audited ${results.length}/${input.files.length} skill-artifact files (SKILL.md + skill references) -- ${totals.nonCompliant} NON-COMPLIANT${declined}${incomplete}, ${totals.fail} FAIL findings; dispositions SERIOUS=${totals.serious} FIX=${totals.fix} IMPROVE=${totals.improve} (SILENT=${totals.silent} omitted)`)
 
 return { perFile: results, totals, review, routes: laneRoutes() }

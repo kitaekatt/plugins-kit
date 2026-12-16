@@ -30,6 +30,12 @@ and laneParallel(), the worker pool every fan-out goes through; a bare parallel(
 in a script is a defect (check_fanout_pool()). No workflow script carries a
 `model: '...'` literal; the model and effort of every lane come from the caller's
 args.laneModels (check_no_model_literals()).
+
+Two checks guard size remediation. check_remediate_write_rules() fails when a
+shipped remediate lane prompt lacks a REMEDIATE_*_CLAUSE (write set, Edit never
+Write on an existing file, no unlisted edit). check_detect_size_phrasing() fails
+when a detect script phrases a size target as a cut, or a size-carrying detect
+script defines a DETECT_RULE_CONSTANTS rule its prompt never interpolates.
 """
 
 from __future__ import annotations
@@ -42,7 +48,7 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 SKILLS = PLUGIN_ROOT / "skills"
 MD_DOMAIN = SKILLS / "md-domain"
 
-EM = "\u2014"  # em-dash; the escape keeps this source file ASCII-only
+EM = "--"  # ASCII dash; tracked files are ASCII-only
 
 # bootstrap_lib.model_declaration -- import posture REQUIRED (plugins/CLAUDE.md
 # "Optional use of another plugin"): bootstrap is already a universal, declared
@@ -384,6 +390,20 @@ if (input.fixMode !== 'apply' && input.fixMode !== 'propose') {
 }
 
 @LANE_ROUTE_CHUNK@
+// destinations is OPTIONAL per @ITEM_NOUN@: the project-relative paths the @ITEM_NOUN@
+// writes besides its target (a move destination, a new file, a sibling it
+// edits). A lane writes its target and these paths and nothing else. Any value
+// other than an array of non-empty strings throws before any agent is
+// dispatched: a write the scheduler cannot see is a write two lanes can race on.
+for (const f of input.perFile) {
+  for (const @IV@ of (Array.isArray(f.@ITEMS@) ? f.@ITEMS@ : [])) {
+    if (@IV@.destinations !== undefined && !(Array.isArray(@IV@.destinations) &&
+        @IV@.destinations.every((d) => typeof d === 'string' && d.trim() !== ''))) {
+      throw new Error(`remediate.js: ${f.@KEY@}: @ITEM_NOUN@ destinations must be an array of non-empty project-relative paths or absent, got ${JSON.stringify(@IV@.destinations)}.`)
+    }
+  }
+}
+
 // Drop files whose every @ITEM_NOUN@ is a skip @EM@ nothing to do, no lane needed.
 const actionable = input.perFile.filter(
   (f) => Array.isArray(f.@ITEMS@) && f.@ITEMS@.some((@IV@) => @IV@.decision !== 'skip')
@@ -407,34 +427,177 @@ if (input.fixMode === 'propose') {
   return { perFile: proposed, summary: { applied: 0, skipped: 0, failed: 0, proposed: proposedCount }, fixMode: 'propose', routes: laneRoutes() }
 }
 
+// A shortfall @ITEM_NOUN@ is a size plan that cannot reach its target without
+// removing content the standards protect. It is NOT executable: it is reported
+// in notExecuted and never dispatched, so no lane applies a partial plan as if it
+// were complete. A file whose only @ITEMS@ were shortfalls dispatches no lane.
+const SHORTFALL_REASON = 'shortfall: the size plan cannot reach its target without removing protected content; reported, never dispatched (audit-lane.md, Size remediation target)'
+const notExecuted = []
+const runnable = []
+for (const f of actionable) {
+  const kept = []
+  for (const @IV@ of f.@ITEMS@) {
+    if (@IV@.decision !== 'skip' && @IV@.shortfall === true) {
+      notExecuted.push({ @KEY@: f.@KEY@, @ITEM_NOUN@: @IV@, reason: SHORTFALL_REASON })
+    } else {
+      kept.push(@IV@)
+    }
+  }
+  if (kept.some((@IV@) => @IV@.decision !== 'skip')) runnable.push({ ...f, @ITEMS@: kept })
+}
+
+// Write sets. A lane writes its target plus every destination its @ITEMS@ name.
+// Paths are compared after normalization: separators, '.', '..', repeated
+// slashes, a relative path resolved against args.projectRoot when given, and
+// case folded (two spellings of one file on a case-insensitive disk must not
+// land in one wave; folding can only add a wave, never merge two writers).
+const projectRoot = typeof input.projectRoot === 'string' && input.projectRoot !== '' ? input.projectRoot : null
+function normPath(p) {
+  let s = String(p).replace(/\\\\/g, '/')
+  const absolute = /^([A-Za-z]:)?\\//.test(s)
+  if (!absolute && projectRoot) s = projectRoot.replace(/\\\\/g, '/') + '/' + s
+  const drive = /^[A-Za-z]:/.test(s) ? s.slice(0, 2) : ''
+  const rest = drive ? s.slice(2) : s
+  const out = []
+  for (const part of rest.split('/')) {
+    if (part === '' || part === '.') continue
+    if (part === '..') { if (out.length > 0 && out[out.length - 1] !== '..') out.pop(); else if (!rest.startsWith('/')) out.push('..') }
+    else out.push(part)
+  }
+  return (drive + (rest.startsWith('/') ? '/' : '') + out.join('/')).toLowerCase()
+}
+const destinationsOf = (f) => f.@ITEMS@
+  .filter((@IV@) => @IV@.decision !== 'skip' && Array.isArray(@IV@.destinations))
+  .flatMap((@IV@) => @IV@.destinations)
+const writeKeys = (f) => new Set([f.@KEY@, ...destinationsOf(f)].map(normPath))
+
+// Waves. A lane runs in the wave after the latest earlier lane whose write set
+// meets its own, so no two lanes in one wave share a write path and lanes that
+// share one run in input order. Each wave fans out through laneParallel; the
+// next wave starts when the previous one has finished, and its lanes Read the
+// files as the earlier wave left them.
+const laneKeys = runnable.map(writeKeys)
+const waveOf = []
+for (let i = 0; i < runnable.length; i++) {
+  let w = 0
+  for (let j = 0; j < i; j++) {
+    if ([...laneKeys[i]].some((k) => laneKeys[j].has(k))) w = Math.max(w, waveOf[j] + 1)
+  }
+  waveOf.push(w)
+}
+const waveCount = runnable.length === 0 ? 0 : Math.max(...waveOf) + 1
+
+// The files a lane may write and, per @ITEM_NOUN@, the destinations and size
+// target it carries -- rendered into the lane prompt so the lane sees the same
+// write set the scheduler used.
+function writeSetText(f) {
+  const dests = [...new Set(destinationsOf(f))]
+  return 'Files this lane may write: ' + f.@KEY@ + ' (the target)' +
+    (dests.length > 0 ? '; destinations: ' + dests.join(', ') : '; no destinations') +
+    (projectRoot ? '. Destinations are project-relative to ' + projectRoot + '.' : '. Destinations are project-relative to the working directory.')
+}
+function itemWrites(@IV@) {
+  const out = []
+  if (Array.isArray(@IV@.destinations) && @IV@.destinations.length > 0) out.push('   destinations: ' + @IV@.destinations.join(', '))
+  const t = @IV@.size_target
+  if (t && typeof t === 'object') {
+    const parts = []
+    if (typeof t.lines === 'number') parts.push('at most ' + t.lines + ' lines')
+    if (typeof t.tokens === 'number') parts.push('at most ~' + t.tokens + ' tokens')
+    if (typeof t.chars === 'number') parts.push('at most ' + t.chars + ' characters')
+    if (parts.length > 0) out.push('   size target: ' + parts.join(', '))
+  }
+  return out.length > 0 ? '\\n' + out.join('\\n') : ''
+}
+const WRITE_RULES = `@WRITE_RULES@`
+
 @LANE_PROMPT_FN@
 
 phase('Remediate')
 // The model and effort come from args.laneModels through laneAgent (the lane
 // route above); nothing is inherited from the session and nothing is pinned here.
-const results = await laneParallel(actionable.map((f) => () =>
-  laneAgent(f.@KEY@, lanePrompt(f), {
-    label: `fix:${f.@KEY@.split(/[\\\\/]/)@LABEL_TAIL@}`,
-    phase: 'Remediate',
-    schema: FILE_RESULT_SCHEMA,
-    // Apply mode edits files; a codex entry gets a workspace-write sandbox.
-    access: 'write',
-  }).then((r) => (r ? { ...r, @KEY@: f.@KEY@ } : null))
-))
+const results = new Array(runnable.length).fill(null)
+for (let w = 0; w < waveCount; w++) {
+  const members = runnable.map((f, i) => i).filter((i) => waveOf[i] === w)
+  if (waveCount > 1) log(`Remediate wave ${w + 1}/${waveCount}: ${members.length} @LOG_NOUN@`)
+  const waveResults = await laneParallel(members.map((i) => () =>
+    laneAgent(runnable[i].@KEY@, lanePrompt(runnable[i]), {
+      label: `fix:${runnable[i].@KEY@.replace(/\\\\/g, '/')}`,
+      phase: 'Remediate',
+      schema: FILE_RESULT_SCHEMA,
+      // Apply mode edits files; a codex entry gets a workspace-write sandbox.
+      access: 'write',
+    }).then((r) => (r ? { ...r, @KEY@: runnable[i].@KEY@ } : null))
+  ))
+  members.forEach((i, k) => { results[i] = waveResults[k] })
+}
 
-const summary = results.filter(Boolean).reduce(
+// Reconcile requested against returned. A lane that returned nothing (its
+// route exhausted, or the agent died) is listed in missing and counted: its
+// edits are unknown, and dropping it would read as a file with nothing to do.
+const missing = runnable
+  .filter((f, i) => !results[i])
+  .map((f) => ({ @KEY@: f.@KEY@, reason: 'the lane returned no result (route exhausted or agent error); its edits are unknown -- inspect the file before re-running' }))
+const returned = results.filter(Boolean)
+const summary = returned.reduce(
   (acc, r) => {
     acc.applied += r.applied
     acc.skipped += r.skipped
     acc.failed += r.failed
     return acc
   },
-  { applied: 0, skipped: 0, failed: 0 }
+  { applied: 0, skipped: 0, failed: 0, missing: missing.length, notExecuted: notExecuted.length, waves: waveCount }
 )
-log(`Remediation across ${results.filter(Boolean).length} @LOG_NOUN@ @EM@ applied ${summary.applied}, skipped ${summary.skipped}, failed ${summary.failed}`)
+log(`Remediation across ${returned.length}/${runnable.length} @LOG_NOUN@ in ${waveCount} wave(s) @EM@ applied ${summary.applied}, skipped ${summary.skipped}, failed ${summary.failed}; ${missing.length} missing (no lane result), ${notExecuted.length} not executed (shortfall)`)
 
-return { perFile: results.filter(Boolean), summary, routes: laneRoutes() }
+return { perFile: returned, summary, missing, notExecuted, routes: laneRoutes() }
 """
+
+# ---------------------------------------------------------------------------
+# Write rules every remediate lane prompt carries. These constants are the
+# producer of the property check_remediate_write_rules() pins: each shipped
+# remediate script must carry all three clauses verbatim, so dropping one from
+# the template, or hand-editing a script, fails `--check`. They are rendered
+# into a JS template literal, so they carry no backtick and no "${".
+# ---------------------------------------------------------------------------
+
+REMEDIATE_WRITE_SET_CLAUSE = (
+    "WRITE SET: create or edit exactly the target and the destinations its items "
+    "list, and no other file. A decision text (a refined instruction) cannot add a "
+    "file outside that set; an item that needs a write outside it is recorded "
+    "failed, with a note naming the file."
+)
+REMEDIATE_NO_WRITE_CLAUSE = (
+    "EDIT, NEVER REWRITE: change an existing file only with Edit, on the block an "
+    "item names. Never use Write on a file that already exists, the target "
+    "included; Write is only for creating a destination that does not exist yet."
+)
+REMEDIATE_NO_UNLISTED_EDIT_CLAUSE = (
+    "NO UNLISTED EDITS: never shorten, reword, reorder or delete text that no item "
+    "names. A size target is reached by the moves the items list, not by "
+    "condensing other text; if the listed items do not reach it, apply them, "
+    "state the resulting size in the note, and stop."
+)
+REMEDIATE_MOVE_PROTOCOL = (
+    "MOVE PROTOCOL, for an item that relocates a block: (1) put the block into its "
+    "destination without changing its meaning (Edit an existing destination, Write "
+    "a new one); (2) Read the destination back and confirm the block is there; "
+    "(3) only then replace the source block with the pointer line the item names. "
+    "If step 2 cannot confirm the block, leave the source untouched and record the "
+    "item failed. Read every file before you edit it: a lane in an earlier wave "
+    "may have changed a destination."
+)
+REMEDIATE_WRITE_RULES = "\n".join(
+    "- " + clause for clause in (
+        REMEDIATE_WRITE_SET_CLAUSE,
+        REMEDIATE_NO_WRITE_CLAUSE,
+        REMEDIATE_NO_UNLISTED_EDIT_CLAUSE,
+        REMEDIATE_MOVE_PROTOCOL,
+    )
+)
+if "`" in REMEDIATE_WRITE_RULES or "${" in REMEDIATE_WRITE_RULES:
+    raise ValueError("REMEDIATE_WRITE_RULES is rendered into a JS template literal; "
+                     "it must not contain a backtick or '${'")
 
 # ---------------------------------------------------------------------------
 # Per-lane fragments (the data side of the template).
@@ -449,9 +612,11 @@ CLAUDE_MD_HEADER = f"""\
 // into detection (the `audit_then_self_remediate` anti-pattern keeps the two
 // phases apart so re-running the audit reproduces the same findings).
 //
-// One lane per FILE (not per finding) so two lanes never edit the same file
-// concurrently; within a lane, remediations are applied in order. No worktree
-// isolation: lanes touch disjoint files, so they cannot conflict.
+// One lane per TARGET file (not per finding); within a lane, remediations are
+// applied in order. A lane writes its target plus the destinations its items
+// declare, and nothing else. Lanes whose write sets (target + destinations,
+// after path normalization) meet run in separate sequential waves, so two
+// lanes never write one file concurrently. No worktree isolation.
 //
 // Invoked by the md-domain SKILL.md (audit_claude_md lane) only when there is remediation work
 // spanning 2+ files (the multi-file threshold that equalizes Workflow-tool
@@ -467,6 +632,11 @@ CLAUDE_MD_HEADER = f"""\
 //       instruction: string,          // the concrete edit to make
 //       decision: "apply"|"skip"|string  // user/inferred decision; free-text = a
 //                                          // refined instruction to apply instead
+//       destinations?: string[],      // project-relative paths this item writes besides
+//                                     // the target; absent = it edits only the target
+//       size_target?: {{lines?, tokens?, chars?}},  // a size FIX's numeric target
+//       shortfall?: boolean,          // true: the size plan cannot reach its target;
+//                                     // reported in notExecuted, never dispatched
 //     }} ]
 //   }} ],
 //   fixMode: "apply"|"propose",  // REQUIRED: audit.fix_mode from
@@ -474,6 +644,9 @@ CLAUDE_MD_HEADER = f"""\
 //   laneModels: {{ run: [{{id, effort}}], dropped: [{{id, effort, reason}}] }}
 //                               // REQUIRED: lane_models.remediate from
 //                               // scripts/resolve_standards.py; absent throws
+//   projectRoot: string|undefined
+//                               // OPTIONAL: the directory relative destinations resolve
+//                               // against for write-set comparison and in the prompt
 //   maxConcurrent: integer|undefined
 //                               // OPTIONAL: a positive integer bounding the agents in
 //                               // flight in each fan-out (a worker pool: a free slot
@@ -481,25 +654,30 @@ CLAUDE_MD_HEADER = f"""\
 //                               // unbounded apart from the runtime cap; any other
 //                               // value throws before any agent runs
 // }}
+// Returns {{ perFile, summary: {{applied, skipped, failed, missing, notExecuted, waves}},
+//   missing: [lanes that returned no result], notExecuted: [shortfall items], routes }};
+// propose mode returns {{ perFile (proposals), summary, fixMode, routes }} unchanged.
 """
 
 CLAUDE_MD_LANE_PROMPT = """\
 function lanePrompt(f) {
-  return `You are ONE lane of a CLAUDE.md remediation pass. Apply the decided edits to exactly one file. Make ONLY the edits listed; do not audit, re-scan, or fix anything not listed here.
+  return `You are ONE lane of a CLAUDE.md remediation pass. Apply the decided edits to one target file and the destinations its items list. Do not audit, re-scan, or fix anything not listed here.
 
 Target: ${f.path}
 Role:   ${f.role}
+${writeSetText(f)}
 
 Remediations (apply in order):
 ${f.remediations.map((r, i) => `${i + 1}. [${r.bucket} / taxonomy ${r.taxonomy} / ${r.criterion}${r.line != null ? ` @ line ${r.line}` : ''}]
    instruction: ${r.instruction}
-   decision: ${r.decision}`).join('\\n')}
+   decision: ${r.decision}${itemWrites(r)}`).join('\\n')}
 
 Rules:
 - decision "apply"  -> make the edit exactly as the instruction describes.
 - decision "skip"   -> do nothing for that item; record status "skipped".
 - any other decision text -> treat it as a refined instruction and apply THAT instead of the original.
-- Use the Read tool to load the file first, then Edit to make precise changes. Preserve surrounding formatting.
+${WRITE_RULES}
+- Use the Read tool to load each file first, then Edit to make precise changes. Preserve surrounding formatting.
 - If an edit cannot be applied safely (anchor not found, ambiguous), record status "failed" with a short note rather than guessing.
 
 Return a summary: counts of applied/skipped/failed and a per-item action list.`
@@ -514,12 +692,14 @@ SKILL_AUDIT_HEADER = f"""\
 // (the `audit_then_self_remediate` anti-pattern keeps the two phases apart so
 // re-running the audit reproduces the same findings).
 //
-// One lane per FILE (not per finding) so two lanes never edit the same file
-// concurrently; within a lane, remediations are applied in order. No worktree
-// isolation: lanes touch disjoint files, so they cannot conflict. Note: some
-// remediations also touch the skill's co-located CLAUDE.md (taxonomy I) or a
-// references/*.md (taxonomy H) {EM} those still live under the skill's own
-// directory, so disjoint-skill lanes remain conflict-free.
+// One lane per TARGET file (not per finding); within a lane, remediations are
+// applied in order. A lane writes its target plus the destinations its items
+// declare, and nothing else. Lanes whose write sets (target + destinations,
+// after path normalization) meet run in separate sequential waves, so two
+// lanes never write one file concurrently. No worktree isolation.
+// Some remediations write a sibling: the skill's co-located CLAUDE.md
+// (taxonomy I) or a references/*.md (taxonomy H); the item declares it in
+// destinations like any other cross-file write.
 //
 // Invoked by the md-domain SKILL.md (audit_skill lane) only when there is remediation work
 // spanning 2+ files (the multi-file threshold that equalizes Workflow-tool
@@ -534,6 +714,11 @@ SKILL_AUDIT_HEADER = f"""\
 //       instruction: string,          // the concrete edit to make
 //       decision: "apply"|"skip"|string  // user/inferred decision; free-text = a
 //                                          // refined instruction to apply instead
+//       destinations?: string[],      // project-relative paths this item writes besides
+//                                     // the target; absent = it edits only the target
+//       size_target?: {{lines?, tokens?, chars?}},  // a size FIX's numeric target
+//       shortfall?: boolean,          // true: the size plan cannot reach its target;
+//                                     // reported in notExecuted, never dispatched
 //     }} ]
 //   }} ],
 //   fixMode: "apply"|"propose",  // REQUIRED: audit.fix_mode from
@@ -541,6 +726,9 @@ SKILL_AUDIT_HEADER = f"""\
 //   laneModels: {{ run: [{{id, effort}}], dropped: [{{id, effort, reason}}] }}
 //                               // REQUIRED: lane_models.remediate from
 //                               // scripts/resolve_standards.py; absent throws
+//   projectRoot: string|undefined
+//                               // OPTIONAL: the directory relative destinations resolve
+//                               // against for write-set comparison and in the prompt
 //   maxConcurrent: integer|undefined
 //                               // OPTIONAL: a positive integer bounding the agents in
 //                               // flight in each fan-out (a worker pool: a free slot
@@ -548,25 +736,30 @@ SKILL_AUDIT_HEADER = f"""\
 //                               // unbounded apart from the runtime cap; any other
 //                               // value throws before any agent runs
 // }}
+// Returns {{ perFile, summary: {{applied, skipped, failed, missing, notExecuted, waves}},
+//   missing: [lanes that returned no result], notExecuted: [shortfall items], routes }};
+// propose mode returns {{ perFile (proposals), summary, fixMode, routes }} unchanged.
 """
 
 SKILL_AUDIT_LANE_PROMPT = """\
 function lanePrompt(f) {
-  return `You are ONE lane of a SKILL.md remediation pass. Apply the decided edits for exactly one skill. Make ONLY the edits listed; do not audit, re-scan, or fix anything not listed here.
+  return `You are ONE lane of a SKILL.md remediation pass. Apply the decided edits for one skill: its SKILL.md and the destinations its items list. Do not audit, re-scan, or fix anything not listed here.
 
 Target SKILL.md: ${f.path}
+${writeSetText(f)}
 
 Remediations (apply in order):
 ${f.remediations.map((r, i) => `${i + 1}. [${r.bucket} / taxonomy ${r.taxonomy} / ${r.criterion}${r.line != null ? ` @ line ${r.line}` : ''}]
    instruction: ${r.instruction}
-   decision: ${r.decision}`).join('\\n')}
+   decision: ${r.decision}${itemWrites(r)}`).join('\\n')}
 
 Rules:
 - decision "apply"  -> make the edit exactly as the instruction describes.
 - decision "skip"   -> do nothing for that item; record status "skipped".
 - any other decision text -> treat it as a refined instruction and apply THAT instead of the original.
-- Most edits touch the SKILL.md itself. Two taxonomies edit a sibling instead: taxonomy I (decision-provenance) MOVES the Dec-N lines from the SKILL.md into the skill's co-located CLAUDE.md (create it if absent), leaving only the resulting rule in SKILL.md; taxonomy H (ADP back-reference) edits the cited references/*.md to remove the back-citation. The instruction names the exact target file and lines.
-- Use the Read tool to load the target file first, then Edit to make precise changes. Preserve surrounding formatting.
+- Most edits touch the SKILL.md itself. Two taxonomies write a sibling, which the item lists in its destinations: taxonomy I (decision-provenance) MOVES the Dec-N lines from the SKILL.md into the skill's co-located CLAUDE.md (create it if absent), leaving only the resulting rule in SKILL.md; taxonomy H (ADP back-reference) edits the cited references/*.md to remove the back-citation. An H or I item with no destinations is recorded failed: its sibling write was never declared.
+${WRITE_RULES}
+- Use the Read tool to load each file first, then Edit to make precise changes. Preserve surrounding formatting.
 - If an edit cannot be applied safely (anchor not found, ambiguous), record status "failed" with a short note rather than guessing.
 
 Return a summary: counts of applied/skipped/failed and a per-item action list.`
@@ -581,9 +774,11 @@ REFERENCES_HEADER = f"""\
 // user decision step {EM} never folded into classification (detection and
 // remediation stay separate so re-running the scan reproduces the same findings).
 //
-// One lane per FILE (not per finding) so two lanes never edit the same file
-// concurrently; within a lane, edits are applied in order. No worktree isolation:
-// lanes touch disjoint files, so they cannot conflict.
+// One lane per TARGET file (not per finding); within a lane, edits are
+// applied in order. A lane writes its target plus the destinations its items
+// declare, and nothing else. Lanes whose write sets (target + destinations,
+// after path normalization) meet run in separate sequential waves, so two
+// lanes never write one file concurrently. No worktree isolation.
 //
 // Invoked by the md-domain SKILL.md (audit_references lane) only when remediation work spans 2+
 // files (the multi-file threshold that equalizes Workflow-tool overhead). A
@@ -599,6 +794,11 @@ REFERENCES_HEADER = f"""\
 //       after: string,                 // replacement text (before/after FIX)
 //       instruction: string,           // human-readable edit description (instruction-type FIX / IMPROVE / SPECIAL)
 //       decision: "apply"|"skip"|string  // user/inferred decision; free-text = refined instruction
+//       destinations?: string[],      // project-relative paths this item writes besides
+//                                     // the target; absent = it edits only the target
+//       size_target?: {{lines?, tokens?, chars?}},  // a size FIX's numeric target
+//       shortfall?: boolean,          // true: the size plan cannot reach its target;
+//                                     // reported in notExecuted, never dispatched
 //     }} ]
 //   }} ],
 //   fixMode: "apply"|"propose",  // REQUIRED: audit.fix_mode from
@@ -606,6 +806,9 @@ REFERENCES_HEADER = f"""\
 //   laneModels: {{ run: [{{id, effort}}], dropped: [{{id, effort, reason}}] }}
 //                               // REQUIRED: lane_models.remediate from
 //                               // scripts/resolve_standards.py; absent throws
+//   projectRoot: string|undefined
+//                               // OPTIONAL: the directory relative destinations resolve
+//                               // against for write-set comparison and in the prompt
 //   maxConcurrent: integer|undefined
 //                               // OPTIONAL: a positive integer bounding the agents in
 //                               // flight in each fan-out (a worker pool: a free slot
@@ -613,25 +816,30 @@ REFERENCES_HEADER = f"""\
 //                               // unbounded apart from the runtime cap; any other
 //                               // value throws before any agent runs
 // }}
+// Returns {{ perFile, summary: {{applied, skipped, failed, missing, notExecuted, waves}},
+//   missing: [lanes that returned no result], notExecuted: [shortfall items], routes }};
+// propose mode returns {{ perFile (proposals), summary, fixMode, routes }} unchanged.
 """
 
 REFERENCES_LANE_PROMPT = """\
 function lanePrompt(f) {
-  return `You are ONE lane of a references remediation pass. Apply the decided reference fixes to exactly one file. Make ONLY the edits listed; do not re-scan or fix anything not listed here.
+  return `You are ONE lane of a references remediation pass. Apply the decided reference fixes to one target file and the destinations its edits list. Do not re-scan or fix anything not listed here.
 
 Target file: ${f.file}
+${writeSetText(f)}
 
 Edits (apply in order):
 ${f.edits.map((e, i) => `${i + 1}. [${e.bucket} / category ${e.category}${e.line != null ? ` @ line ${e.line}` : ''}]
    ${e.before ? `before: ${JSON.stringify(e.before)}\\n   after:  ${JSON.stringify(e.after)}` : `instruction: ${e.instruction}`}
-   decision: ${e.decision}`).join('\\n')}
+   decision: ${e.decision}${itemWrites(e)}`).join('\\n')}
 
 Rules:
 - decision "apply" + before/after present -> replace the exact before-text with the after-text at the cited line.
 - decision "apply" + instruction only -> perform the described edit (e.g. wrap a command in a fenced code block, add a per-file allow-stale frontmatter entry, delete a section).
 - decision "skip" -> do nothing for that item; record status "skipped".
 - any other decision text -> treat it as a refined instruction and apply THAT instead.
-- Use the Read tool to load the file first, then Edit to make precise changes. Preserve surrounding formatting.
+${WRITE_RULES}
+- Use the Read tool to load each file first, then Edit to make precise changes. Preserve surrounding formatting.
 - If the before-text no longer matches (the file changed) or the edit is ambiguous, record status "failed" with a short note rather than guessing.
 
 Return a summary: counts of applied/skipped/failed and a per-item action list.`
@@ -647,9 +855,12 @@ PROJECT_DOC_HEADER = f"""\
 // anti-pattern keeps the two phases apart so re-running the audit reproduces the
 // same findings).
 //
-// One lane per FILE (not per finding) so two lanes never edit the same file
-// concurrently; within a lane, remediations are applied in order. No worktree
-// isolation: lanes touch disjoint files, so they cannot conflict. Some
+// One lane per TARGET file (not per finding); within a lane, remediations are
+// applied in order. A lane writes its target plus the destinations its items
+// declare, and nothing else. Lanes whose write sets (target + destinations,
+// after path normalization) meet run in separate sequential waves, so two
+// lanes never write one file concurrently. No worktree isolation.
+// Some
 // remediations are structural MOVES (graduate-to-skill B, fold-into-CLAUDE.md C,
 // move-into-skill D) {EM} the lane applies the move it is instructed to make;
 // authoring a brand-new skill beyond a simple move is handed to the md-domain
@@ -668,6 +879,11 @@ PROJECT_DOC_HEADER = f"""\
 //       instruction: string,          // the concrete edit/move to make
 //       decision: "apply"|"skip"|string  // user/inferred decision; free-text = a
 //                                          // refined instruction to apply instead
+//       destinations?: string[],      // project-relative paths this item writes besides
+//                                     // the target; absent = it edits only the target
+//       size_target?: {{lines?, tokens?, chars?}},  // a size FIX's numeric target
+//       shortfall?: boolean,          // true: the size plan cannot reach its target;
+//                                     // reported in notExecuted, never dispatched
 //     }} ]
 //   }} ],
 //   fixMode: "apply"|"propose",  // REQUIRED: audit.fix_mode from
@@ -675,6 +891,9 @@ PROJECT_DOC_HEADER = f"""\
 //   laneModels: {{ run: [{{id, effort}}], dropped: [{{id, effort, reason}}] }}
 //                               // REQUIRED: lane_models.remediate from
 //                               // scripts/resolve_standards.py; absent throws
+//   projectRoot: string|undefined
+//                               // OPTIONAL: the directory relative destinations resolve
+//                               // against for write-set comparison and in the prompt
 //   maxConcurrent: integer|undefined
 //                               // OPTIONAL: a positive integer bounding the agents in
 //                               // flight in each fan-out (a worker pool: a free slot
@@ -682,25 +901,30 @@ PROJECT_DOC_HEADER = f"""\
 //                               // unbounded apart from the runtime cap; any other
 //                               // value throws before any agent runs
 // }}
+// Returns {{ perFile, summary: {{applied, skipped, failed, missing, notExecuted, waves}},
+//   missing: [lanes that returned no result], notExecuted: [shortfall items], routes }};
+// propose mode returns {{ perFile (proposals), summary, fixMode, routes }} unchanged.
 """
 
 PROJECT_DOC_LANE_PROMPT = """\
 function lanePrompt(f) {
-  return `You are ONE lane of a project-document remediation pass. Apply the decided edits to exactly one file. Make ONLY the edits listed; do not audit, re-scan, or fix anything not listed here.
+  return `You are ONE lane of a project-document remediation pass. Apply the decided edits to one target file and the destinations its items list. Do not audit, re-scan, or fix anything not listed here.
 
 Target: ${f.path}
+${writeSetText(f)}
 
 Remediations (apply in order):
 ${f.remediations.map((r, i) => `${i + 1}. [${r.bucket} / taxonomy ${r.taxonomy} / ${r.criterion}${r.line != null ? ` @ line ${r.line}` : ''}]
    instruction: ${r.instruction}
-   decision: ${r.decision}`).join('\\n')}
+   decision: ${r.decision}${itemWrites(r)}`).join('\\n')}
 
 Rules:
 - decision "apply"  -> make the edit exactly as the instruction describes.
 - decision "skip"   -> do nothing for that item; record status "skipped".
 - any other decision text -> treat it as a refined instruction and apply THAT instead of the original.
-- Some remediations are structural moves: fold-into-CLAUDE.md (C) appends the content to the named CLAUDE.md and deletes the standalone doc; move-into-skill (D) moves the file into the named skill's references/ folder; collapse-duplication (I) replaces duplicated prose with a pointer to the owning skill. The instruction names the exact destination. Graduate-to-skill (B) beyond a simple file move is NOT done here -- if the instruction asks for new-skill authoring, record status "skipped" with a note that it is routed to the md-domain author_skill lane.
-- Use the Read tool to load the file (and any destination file) first, then Edit to make precise changes. Preserve surrounding formatting.
+- Some remediations are structural moves: fold-into-CLAUDE.md (C) appends the content to the named CLAUDE.md and deletes the standalone doc; move-into-skill (D) moves the file into the named skill's references/ folder; collapse-duplication (I) replaces duplicated prose with a pointer to the owning skill. The item lists the destination in its destinations. Graduate-to-skill (B) beyond a simple file move is NOT done here -- if the instruction asks for new-skill authoring, record status "skipped" with a note that it is routed to the md-domain author_skill lane.
+${WRITE_RULES}
+- Use the Read tool to load the file and every destination first, then Edit to make precise changes. Preserve surrounding formatting.
 - If an edit cannot be applied safely (anchor not found, ambiguous, destination missing), record status "failed" with a short note rather than guessing.
 
 Return a summary: counts of applied/skipped/failed and a per-item action list.`
@@ -722,7 +946,6 @@ REMEDIATE_FRAGMENTS = {
         "ITEMS": "remediations",
         "IV": "r",
         "LANE_PROMPT_FN": CLAUDE_MD_LANE_PROMPT,
-        "LABEL_TAIL": ".pop()",
         "LOG_NOUN": "files",
     },
     "audit_skill": {
@@ -738,7 +961,6 @@ REMEDIATE_FRAGMENTS = {
         "ITEMS": "remediations",
         "IV": "r",
         "LANE_PROMPT_FN": SKILL_AUDIT_LANE_PROMPT,
-        "LABEL_TAIL": ".slice(-2).join('/')",
         "LOG_NOUN": "skills",
     },
     "audit_references": {
@@ -754,7 +976,6 @@ REMEDIATE_FRAGMENTS = {
         "ITEMS": "edits",
         "IV": "e",
         "LANE_PROMPT_FN": REFERENCES_LANE_PROMPT,
-        "LABEL_TAIL": ".pop()",
         "LOG_NOUN": "files",
     },
     "audit_project_doc": {
@@ -770,7 +991,6 @@ REMEDIATE_FRAGMENTS = {
         "ITEMS": "remediations",
         "IV": "r",
         "LANE_PROMPT_FN": PROJECT_DOC_LANE_PROMPT,
-        "LABEL_TAIL": ".pop()",
         "LOG_NOUN": "docs",
     },
 }
@@ -784,8 +1004,9 @@ def render_remediate(lane: str) -> str:
     out = out.replace("@HEADER@", frags["HEADER"])
     for token in ("META_NAME", "META_DESC", "PHASE_DETAIL", "KEY", "ACTION_FIELD",
                   "ERR_SHAPE", "ITEM_NOUN", "ITEMS", "IV", "LANE_PROMPT_FN",
-                  "LABEL_TAIL", "LOG_NOUN"):
+                  "LOG_NOUN"):
         out = out.replace(f"@{token}@", frags[token])
+    out = out.replace("@WRITE_RULES@", REMEDIATE_WRITE_RULES)
     return out
 
 
@@ -866,26 +1087,105 @@ DETECT_SIZE_VIOLATION_CHUNK = (
 )
 
 # The size remediation target (references/lanes/audit-lane.md, "Size
-# remediation target"): a cut goes to 0.8 of each breached limit, and the
-# finding states the number. The detect prompts state the numbers so the lane
-# model computes none.
-DETECT_SIZE_CUT_CHUNK = """\
-// sizeCutClause states the cut target for each breached size limit as a
-// number: 0.8 of the limit (audit-lane.md, "Size remediation target"). lines
-// and tokens are the measured counts, or null when not precomputed; then each
-// limit gets a conditional target.
-function sizeCutClause(maxLines, maxTokens, lines, tokens) {
-  const lineCut = `cut to at most ${Math.floor(maxLines * 4 / 5)} lines`
-  const tokenCut = `cut to at most ~${Math.floor(maxTokens * 4 / 5)} tokens`
-  const tail = 'State the target and the current size in the finding.'
+# remediation target"): the size goes to 0.8 of each breached limit, reached by
+# RELOCATING content, and the finding states the number. The detect prompts
+# state the numbers so the lane model computes none.
+#
+# The rule texts below are the producers of the detect prompts' planning and
+# evidence rules: each detect script carries them as JS constants (inside the
+# pinned chunk) and interpolates them into its prompt (check_detect_rule_use).
+# They are rendered into JS template literals, so they carry no backtick and no
+# "${".
+SIZE_RELOCATION_RULE_TEXT = (
+    "SIZE RELOCATION (every FAIL size finding on a body, an @import target or a "
+    "wrapper): the remediation is a RELOCATION PLAN, never a cut. For each block it "
+    "moves, name the block (its heading, or its first line, with line numbers), its "
+    "destination path (project-relative; an existing file, or a new file to create) "
+    "and the pointer line left in its place, in a link form from cohesion-principles.md "
+    "summarize_and_reference.link_forms (Must read when <trigger>. / Should read when "
+    "<trigger>. / Search when <trigger>.). List every destination path in the "
+    "finding's destinations array and set size_target to the numeric target (lines "
+    "and/or tokens). A size relocation IS the FIX: the rule that a structural move is "
+    "IMPROVE does not apply to it. Removal stays limited to the existing FIX classes "
+    "-- falsified content, a duplicate (cite the surviving copy as path:line), default "
+    "or obvious-to-any-agent content -- and size pressure never widens them: the "
+    "be-aggressive guidance for default content does not apply to a size finding. "
+    "Never shorten or reword content to meet a size target. Content the standards keep "
+    "inline -- gotchas and traps, build commands, common error patterns "
+    "(claude-md-standards.md R-4 critical exclusions) -- is never removed for size, and "
+    "in a CLAUDE.md it is never moved for size either. A durable hazard never moves into "
+    "a defects, issues or deferred-defects log. When the plan cannot reach the target "
+    "within these rules, the finding stays FAIL / FIX, sets shortfall true, and its "
+    "remediation states the shortfall: the size the plan reaches, the target, and the "
+    "protected content that blocks the rest. Never present a partial plan as complete."
+)
+EVIDENCE_RULE_TEXT = (
+    "EVIDENCE: read every command's full output. Never pipe the validator or any "
+    "evidence command through head, tail or another truncation. If a command you need "
+    "is denied by a permission rule, fails, times out, or its output arrives cut off, "
+    "emit one finding for it: group Hygiene, severity JUDGMENT, criterion "
+    "evidence_incomplete, taxonomy none, bucket NONE, attributable true, message naming "
+    "the exact command and what happened. Never judge a criterion as passing on "
+    "evidence you could not read."
+)
+SECURITY_RECORD_RULE_TEXT = (
+    "A secret, credential or other security record is never FALSIFIED content because "
+    "its anchor (a file, key, host or path) no longer exists: the secret may survive in "
+    "history or elsewhere. Such a finding is SERIOUS, never a FIX deletion."
+)
+LIMIT_TEXT_RULE_TEXT = (
+    "When a remediation proposes replacement text against a limit (a name or "
+    "description length, a line or token target), count the proposed text and confirm "
+    "it is within the limit it cites before you write it; never propose text that "
+    "breaks the limit it is meant to meet."
+)
+DESTINATIONS_RULE_TEXT = (
+    "On every FIX / SERIOUS / IMPROVE / SPECIAL finding whose remediation writes a file "
+    "other than the target (a move destination, a new file, a sibling it edits), list "
+    "each such path, project-relative, in destinations; omit the field when the "
+    "remediation edits only the target. size_target and shortfall belong to size "
+    "findings only (SIZE RELOCATION)."
+)
+DETECT_RULE_CONSTANTS = {
+    "SIZE_RELOCATION_RULE": SIZE_RELOCATION_RULE_TEXT,
+    "EVIDENCE_RULE": EVIDENCE_RULE_TEXT,
+    "SECURITY_RECORD_RULE": SECURITY_RECORD_RULE_TEXT,
+    "LIMIT_TEXT_RULE": LIMIT_TEXT_RULE_TEXT,
+    "DESTINATIONS_RULE": DESTINATIONS_RULE_TEXT,
+}
+for _name, _text in DETECT_RULE_CONSTANTS.items():
+    if "`" in _text or "${" in _text:
+        raise ValueError(f"{_name} is rendered into a JS template literal; it must not "
+                         "contain a backtick or '${'")
+
+DETECT_SIZE_TARGET_CHUNK = """\
+// sizeTargetClause states the size target for each breached size limit as a
+// number: 0.8 of the limit (audit-lane.md, "Size remediation target"), reached
+// by relocating content (SIZE_RELOCATION_RULE), never by cutting it. lines and
+// tokens are the measured counts, or null when not precomputed; then each limit
+// gets a conditional target.
+function sizeTargetClause(maxLines, maxTokens, lines, tokens) {
+  const lineTarget = `reduce to at most ${Math.floor(maxLines * 4 / 5)} lines by relocating`
+  const tokenTarget = `reduce to at most ~${Math.floor(maxTokens * 4 / 5)} tokens by relocating`
+  const tail = 'State the target and the current size in the finding and set size_target; the plan follows SIZE RELOCATION.'
   if (typeof lines !== 'number' || typeof tokens !== 'number') {
-    return `Target: over ${maxLines} lines -> ${lineCut}; over ~${maxTokens} tokens -> ${tokenCut}. ${tail}`
+    return `Target: over ${maxLines} lines -> ${lineTarget}; over ~${maxTokens} tokens -> ${tokenTarget}. ${tail}`
   }
   const parts = []
-  if (lines > maxLines) parts.push(`${lines} lines is over ${maxLines}: ${lineCut}`)
-  if (tokens > maxTokens) parts.push(`~${tokens} tokens is over ~${maxTokens}: ${tokenCut}`)
+  if (lines > maxLines) parts.push(`${lines} lines is over ${maxLines}: ${lineTarget}`)
+  if (tokens > maxTokens) parts.push(`~${tokens} tokens is over ~${maxTokens}: ${tokenTarget}`)
   return parts.length === 0 ? '' : `Target for each breached limit: ${parts.join('; ')}. ${tail}`
 }
+""" + "".join(
+    f"const {name} = `{text}`\n" for name, text in DETECT_RULE_CONSTANTS.items()
+)
+
+# The optional plan fields every detect lane's finding schema declares. A
+# remediation item carries them verbatim (audit-lane.md Step 5).
+DETECT_PLAN_FIELDS_SCHEMA = """\
+          destinations: { type: 'array', items: { type: 'string' }, description: 'project-relative paths the remediation writes besides the target (move destinations, new files, siblings it edits); omit when it edits only the target' },
+          size_target: { type: 'object', additionalProperties: false, properties: { lines: { type: 'integer' }, tokens: { type: 'integer' }, chars: { type: 'integer' } }, description: 'size findings only: the numeric target the relocation plan reaches for (0.8 of each breached limit)' },
+          shortfall: { type: 'boolean', description: 'size findings only: true when the relocation plan cannot reach size_target without removing protected content; such an item is reported and never dispatched' },
 """
 
 # Only one totals-reducer chunk is shipped: DETECT_REVIEW_TOTALS_CHUNK below,
@@ -898,7 +1198,16 @@ function sizeCutClause(maxLines, maxTokens, lines, tokens) {
 # lane". audit_references is the sole remaining non-review lane and its classify
 # script carries only ARGS_NORM_CHUNK -- it has no detect totals reducer to pin.
 DETECT_REVIEW_TOTALS_CHUNK = """\
-const raw = perFile.filter(Boolean)
+// evidenceIncomplete is computed from EVERY finding the lane returned, BEFORE
+// review mode's filter below can suppress any of them: a lane whose command was
+// denied, failed or truncated says so with an evidence_incomplete finding, and
+// a file that was not fully read must not reach a gate as clean just because
+// that finding was judged pre-existing. The verdict vocabulary is unchanged;
+// the flag and its tally sit beside it.
+const raw = perFile.filter(Boolean).map((r) => ({
+  ...r,
+  evidenceIncomplete: (Array.isArray(r.findings) ? r.findings : []).some((fnd) => fnd.criterion === 'evidence_incomplete'),
+}))
 
 // Review mode owns the filter and the relabel -- NOT the lanes. Lanes emit every
 // finding plus `attributable`; the reducer decides what survives and what the
@@ -957,16 +1266,17 @@ const totals = results.reduce((acc, r) => {
   // Counted separately and never folded into diffClean -- a declined file is
   // neither a pass nor a failure, and a gate must be able to tell it apart.
   if (r.verdict === 'NOT-AUDITED') acc.notAudited++
+  if (r.evidenceIncomplete) acc.evidenceIncomplete++
   return acc
-}, { fix: 0, serious: 0, improve: 0, silent: 0, special: 0, fail: 0, nonCompliant: 0, diffClean: 0, notAudited: 0, suppressed: 0 })
+}, { fix: 0, serious: 0, improve: 0, silent: 0, special: 0, fail: 0, nonCompliant: 0, diffClean: 0, notAudited: 0, suppressed: 0, evidenceIncomplete: 0 })
 """
 
 WORKFLOW_DIR = MD_DOMAIN / "workflow"
 
 SHARED_CHUNK_TARGETS = {
-    WORKFLOW_DIR / "claude-md-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, DETECT_SIZE_VIOLATION_CHUNK, DETECT_SIZE_CUT_CHUNK, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
-    WORKFLOW_DIR / "skill-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, DETECT_SIZE_VIOLATION_CHUNK, DETECT_SIZE_CUT_CHUNK, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
-    WORKFLOW_DIR / "project-doc-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, DETECT_SIZE_VIOLATION_CHUNK, DETECT_SIZE_CUT_CHUNK, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
+    WORKFLOW_DIR / "claude-md-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, DETECT_SIZE_VIOLATION_CHUNK, DETECT_SIZE_TARGET_CHUNK, DETECT_PLAN_FIELDS_SCHEMA, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
+    WORKFLOW_DIR / "skill-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, DETECT_SIZE_VIOLATION_CHUNK, DETECT_SIZE_TARGET_CHUNK, DETECT_PLAN_FIELDS_SCHEMA, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
+    WORKFLOW_DIR / "project-doc-detect.js": [ARGS_NORM_CHUNK, DETECT_DISABLED_CRITERIA_CHUNK, DETECT_SIZE_VIOLATION_CHUNK, DETECT_SIZE_TARGET_CHUNK, DETECT_PLAN_FIELDS_SCHEMA, LANE_ROUTE_CHUNK, DETECT_MECHANICAL_CHUNK, DETECT_REVIEW_TOTALS_CHUNK],
     WORKFLOW_DIR / "coverage-detect.js": [DETECT_DISABLED_CRITERIA_CHUNK, LANE_ROUTE_CHUNK],
     WORKFLOW_DIR / "references-classify.js": [ARGS_NORM_CHUNK, LANE_ROUTE_CHUNK],
     WORKFLOW_DIR / "claude-md-generate.js": [LANE_ROUTE_CHUNK],
@@ -1056,6 +1366,145 @@ def check_fanout_pool() -> list[str]:
     return problems
 
 
+# An agent() label must identify its item uniquely. A label built from a path
+# component (basename via .pop(), .slice(-N), .split(...)[i]) collides when two
+# items share it (109 CLAUDE.md files all labelled "fix:CLAUDE.md").
+_LABEL_START_RE = re.compile(r"\blabel:")
+_LABEL_TRUNCATION_RE = re.compile(r"\.pop\s*\(|\.slice\s*\(\s*-|\.split\s*\([^)]*\)\s*\[")
+
+
+def label_key_problems_in_text(name: str, text: str) -> list[str]:
+    """Flag `label:` expressions that truncate the item key. The expression is
+    the label line plus its continuation lines up to the next `,`-terminated
+    line (labels here span at most two lines)."""
+    problems: list[str] = []
+    lines = text.splitlines()
+    for n, line in enumerate(lines, start=1):
+        if not _LABEL_START_RE.search(line):
+            continue
+        expr = line
+        if not line.rstrip().endswith(","):
+            expr += " " + (lines[n] if n < len(lines) else "")
+        if _LABEL_TRUNCATION_RE.search(expr):
+            problems.append(
+                f"{name}:{n}: label truncates its item key ({line.strip()}); "
+                "use the full path so the label identifies one item"
+            )
+    return problems
+
+
+def check_label_keys() -> list[str]:
+    """Every md-domain workflow script's agent() labels carry the full item key."""
+    problems: list[str] = []
+    for path in sorted(WORKFLOW_DIR.glob("*.js")):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as e:
+            problems.append(f"{path}: unreadable ({e})")
+            continue
+        problems.extend(label_key_problems_in_text(str(path), text))
+    return problems
+
+
+# Every remediate lane prompt carries the write rules: the write set, Edit never
+# Write on an existing file, no unlisted edit. A lane prompt without them let a
+# measured run rewrite whole targets (82 lanes used Write) and condense text no
+# item named. The check reads the shipped script: the WRITE_RULES constant the
+# lanePrompt body interpolates must carry each clause constant verbatim.
+REMEDIATE_REQUIRED_CLAUSES = {
+    "REMEDIATE_WRITE_SET_CLAUSE": REMEDIATE_WRITE_SET_CLAUSE,
+    "REMEDIATE_NO_WRITE_CLAUSE": REMEDIATE_NO_WRITE_CLAUSE,
+    "REMEDIATE_NO_UNLISTED_EDIT_CLAUSE": REMEDIATE_NO_UNLISTED_EDIT_CLAUSE,
+}
+_WRITE_RULES_DEF_RE = re.compile(r"^const WRITE_RULES = `(.*?)`$", re.MULTILINE | re.DOTALL)
+
+
+def remediate_write_rule_problems(name: str, text: str) -> list[str]:
+    """Clauses missing from one remediate script's lane prompt, as the lane sees
+    it: the lanePrompt body with its WRITE_RULES interpolation expanded."""
+    start = text.find("function lanePrompt(")
+    if start < 0:
+        return [f"{name}: no lanePrompt function"]
+    end = text.find("\n}", start)
+    body = text[start:end if end >= 0 else len(text)]
+    rules = _WRITE_RULES_DEF_RE.search(text)
+    if rules and "${WRITE_RULES}" in body:
+        body = body.replace("${WRITE_RULES}", rules.group(1))
+    return [
+        f"{name}: lane prompt lacks {cname} ({clause[:40]}...); render it from "
+        "REMEDIATE_WRITE_RULES"
+        for cname, clause in REMEDIATE_REQUIRED_CLAUSES.items()
+        if clause not in body
+    ]
+
+
+def check_remediate_write_rules() -> list[str]:
+    problems: list[str] = []
+    for path in remediate_targets().values():
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as e:
+            problems.append(f"{path}: unreadable ({e})")
+            continue
+        problems.extend(remediate_write_rule_problems(str(path), text))
+    return problems
+
+
+# A detect prompt that phrases a size target as a cut produced bare deletions:
+# 64 of 87 CLAUDE.md size items in a measured run named no destination. The
+# size target is reached by relocation (SIZE_RELOCATION_RULE_TEXT).
+_CUT_TO_RE = re.compile(r"\bcut\s+(?:\w+\s+)?to\b", re.IGNORECASE)
+
+
+def detect_size_phrasing_problems(name: str, text: str) -> list[str]:
+    return [
+        f"{name}:{n}: size target phrased as a cut ({line.strip()[:80]}); state it as "
+        "'reduce to ... by relocating' (SIZE_RELOCATION_RULE_TEXT)"
+        for n, line in enumerate(text.splitlines(), start=1)
+        if _CUT_TO_RE.search(line)
+    ]
+
+
+def detect_rule_use_problems(path: Path) -> list[str]:
+    """A size-carrying detect script must interpolate every detect rule into its
+    prompt; carrying the constant in the pinned chunk is not enough."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as e:
+        return [f"{path}: unreadable ({e})"]
+    return [
+        f"{path}: prompt never interpolates {name}; the rule is defined but no lane sees it"
+        for name in DETECT_RULE_CONSTANTS
+        if "${" + name + "}" not in text
+    ]
+
+
+def check_detect_size_phrasing() -> list[str]:
+    problems: list[str] = []
+    for path in sorted(WORKFLOW_DIR.glob("*-detect.js")):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as e:
+            problems.append(f"{path}: unreadable ({e})")
+            continue
+        problems.extend(detect_size_phrasing_problems(str(path), text))
+    for path, chunks in SHARED_CHUNK_TARGETS.items():
+        if DETECT_SIZE_TARGET_CHUNK in chunks:
+            problems.extend(detect_rule_use_problems(path))
+    return problems
+
+
+def check_ascii_only() -> list[str]:
+    """Return one message per workflow script holding a non-ASCII byte (repo
+    rule: tracked files are ASCII; write `--`, not an em-dash)."""
+    problems: list[str] = []
+    for path in sorted(WORKFLOW_DIR.glob("*.js")):
+        for n, line in enumerate(path.read_bytes().split(b"\n"), 1):
+            if any(b > 0x7F for b in line):
+                problems.append(f"{path}:{n}: non-ASCII byte (write ASCII: '--' for a dash)")
+    return problems
+
+
 def check_shared_chunks() -> list[str]:
     """Return drift messages for the hand-written scripts' shared-skeleton
     chunks, plus any pinned model literal and any bare fan-out in a workflow
@@ -1074,8 +1523,12 @@ def check_shared_chunks() -> list[str]:
                     f"{path}: shared skeleton chunk starting '{first_line}' "
                     "not found verbatim"
                 )
+    problems.extend(check_ascii_only())
     problems.extend(check_no_model_literals())
     problems.extend(check_fanout_pool())
+    problems.extend(check_label_keys())
+    problems.extend(check_remediate_write_rules())
+    problems.extend(check_detect_size_phrasing())
     return problems
 
 

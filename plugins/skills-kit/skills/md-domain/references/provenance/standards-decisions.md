@@ -883,4 +883,51 @@ claude_md:
         change; that is separate work.
       origin: User ruling relayed by the orchestrator, 2026-12-12.
       added: "2026-12-12"
+
+    - id: size_remediation_is_move_only
+      keywords: [size remediation, move-only, relocation plan, shortfall, notExecuted, content loss, check_content_loss.py, write-set waves, R-3, PD-7, skill 3.1, lane_models, haiku, sonnet]
+      summary: "A size FIX is a relocation plan, never a bare cut: content leaves a file by moving to a named destination behind a pointer, and a plan that cannot reach 0.8X is reported as a shortfall and not applied. Remediation is accepted only after check_content_loss.py exits 0."
+      detail: |
+        Surface: the 2026-12-16 audit of a large private repository (136
+        CLAUDE.md files and 95 agent-read project documents). It applied 210
+        CLAUDE.md and 34 project-document FIX items over 134 files, net -8,500
+        lines.
+        Finding: the size path forced cuts. R-3 licensed "compress the file in
+        place" while a structural move was an IMPROVE and R-4 kept hazard notes
+        inline, so the only FIX shape left for a hazard-heavy child file was
+        deletion. 64 of 87 CLAUDE.md size items were bare cuts and 5 named a
+        destination. A measurement of the result found 6,850 of 9,292 deleted
+        non-trivial lines present nowhere in the remaining files, 15 dangling
+        pointers, and 20 of 95 targeted files that missed their size target
+        (nine of them reported as applied). All 135 remediation lanes ran haiku
+        at low effort, and the remediation acceptance was a standards re-audit
+        alone, which does not measure content.
+        Follow-up: size findings are move-only relocation plans (destinations,
+        size_target, shortfall); a shortfall item is returned in notExecuted and
+        never dispatched; remediate lanes write only the target and its declared
+        destinations with Edit, and lanes with overlapping write sets run in
+        sequential waves; detection marks a file whose evidence was cut short
+        evidenceIncomplete; the audit procedure measures every apply run with
+        scripts/check_content_loss.py (Step 5a) and the scale gate in Step 4
+        asks once before relocations, shortfalls or removals are applied. The
+        shipped remediate lane model stays haiku low. A trial on 2026-12-16
+        ran haiku and sonnet on a synthetic fixture with identical corrected
+        args: both moved the 42-line block verbatim, met the 48-line target
+        (48 and 46 lines) and left the shortfall file untouched; the only
+        difference was that haiku kept one heading. The owner authorized the
+        switch only if necessary and the reviewer ruled to promote only on a
+        measured improvement, so the default stays haiku low. The same run
+        showed why Step 5a is a gate and not a report: the checker caught a
+        real loss that the detect lane had called lossless (a dedup dropped
+        "convert only at the display edge", which the root file does not
+        carry), and the content was restored before any justification.
+        Gate strength was decided by the reviewer, gpt-6.3-astra, over five
+        rounds: rounds 2 to 4 ruled "ship as a warning"; round 5 ruled
+        "blocking-on-detected-errors, with the stated limits", after the
+        counter-argument that detection limits bound the assurance of exit 0
+        but not the value of forcing review of detected losses. Step 5a states
+        those limits itself. Cross-checked by an independent review by
+        gpt-6.3-astra, whose rulings the design adopts.
+      origin: Audit of 2026-12-16 and the independent review by gpt-6.3-astra of the fix plan, same date; orchestrator-relayed.
+      added: "2026-12-16"
 ```

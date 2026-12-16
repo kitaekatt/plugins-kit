@@ -178,7 +178,10 @@ class TestFanOutPathIsEnforcedByCode:
     def test_every_remediate_lane_carries_the_guard(self, lane):
         text = (MD_DOMAIN / "workflow" / f"{lane}-remediate.js").read_text(encoding="utf-8")
         guard = text.index("input.fixMode === 'propose'")
-        assert guard < text.index("laneAgent(f.")
+        # The dispatch section opens with phase('Remediate'); every laneAgent
+        # call site sits after it, so the propose return precedes them all.
+        dispatch = text.index("phase('Remediate')")
+        assert guard < dispatch < text.index("laneAgent(", dispatch)
 
 
 class TestConfigBlock:

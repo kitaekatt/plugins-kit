@@ -40,12 +40,17 @@ const src = fs.readFileSync(process.argv[2], 'utf8').replace('export const meta'
 const spec = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'))
 const calls = []
 const logs = []
+// events records each dispatch's start and end, so a test can see which lanes
+// were in flight together (one wave) and which ran after another finished.
+const events = []
 const agent = (prompt, opts) => {
-  calls.push({ model: opts && opts.model, effort: opts && opts.effort, label: opts && opts.label })
-  const how = (spec.behaviour || {})[opts && opts.model] || 'ok'
+  const label = opts && opts.label
+  calls.push({ model: opts && opts.model, effort: opts && opts.effort, label, prompt })
+  events.push('start:' + label)
+  const how = (spec.byLabel || {})[label] || (spec.behaviour || {})[opts && opts.model] || 'ok'
   if (how === 'throw') return Promise.reject(new Error('stub failure for ' + opts.model))
   if (how === 'null') return Promise.resolve(null)
-  return Promise.resolve(spec.reply)
+  return new Promise((resolve) => setTimeout(() => { events.push('end:' + label); resolve(spec.reply) }, 5))
 }
 const parallel = (thunks) => Promise.all(thunks.map((t) => Promise.resolve().then(t).catch(() => null)))
 const noop = () => {}
@@ -54,8 +59,8 @@ const fn = new Function('args', 'agent', 'parallel', 'phase', 'log',
   '"use strict"; return (async () => {\n' + src + '\n})()')
 Promise.resolve()
   .then(() => fn(spec.args, agent, parallel, noop, log))
-  .then((result) => console.log(JSON.stringify({ calls, logs, result, error: null })))
-  .catch((e) => console.log(JSON.stringify({ calls, logs, result: null, error: String((e && e.message) || e) })))
+  .then((result) => console.log(JSON.stringify({ calls, logs, events, result, error: null })))
+  .catch((e) => console.log(JSON.stringify({ calls, logs, events, result: null, error: String((e && e.message) || e) })))
 """
 
 SONNET_LOW = {"run": [{"id": "sonnet", "effort": "low"}], "dropped": []}
@@ -134,11 +139,13 @@ def _args_for(tmp_path: Path, lane: str) -> tuple[dict, object]:
     raise AssertionError(lane)
 
 
-def _run(tmp_path: Path, lane: str, args: dict, reply: object, behaviour: dict | None = None) -> dict:
+def _run(tmp_path: Path, lane: str, args: dict, reply: object, behaviour: dict | None = None,
+         by_label: dict | None = None) -> dict:
     harness = tmp_path / "harness.js"
     harness.write_text(HARNESS, encoding="utf-8")
     spec = tmp_path / "spec.json"
-    spec.write_text(json.dumps({"args": args, "reply": reply, "behaviour": behaviour or {}}),
+    spec.write_text(json.dumps({"args": args, "reply": reply, "behaviour": behaviour or {},
+                                "byLabel": by_label or {}}),
                     encoding="utf-8")
     proc = subprocess.run(
         [NODE, str(harness), str(WORKFLOW_DIR / lane), str(spec)],
@@ -230,6 +237,183 @@ def test_propose_mode_still_requires_and_reports_the_route(tmp_path: Path) -> No
     out = _run(tmp_path, "skill-remediate.js", args, reply)
     assert out["error"] is None and out["calls"] == [], out
     assert out["result"]["routes"] == {"dropped": [], "perFile": []}
+
+
+# -- write sets, waves, shortfalls and missing results in the remediate script ----
+#
+# A remediate lane may write its target plus the destinations its items name. Two
+# lanes whose write sets meet run in different waves; a shortfall item is never
+# dispatched; a lane that returns nothing is reported, not dropped.
+
+def _key(lane: str) -> str:
+    return "file" if lane == "references-remediate.js" else "path"
+
+
+def _entry(lane: str, target: str, *items: dict) -> dict:
+    if lane == "references-remediate.js":
+        return {"file": target, "edits": list(items)}
+    return {"path": target, "role": "child", "remediations": list(items)}
+
+
+def _item(lane: str, instruction: str, **extra: object) -> dict:
+    if lane == "references-remediate.js":
+        base = {"category": "A_renamed", "bucket": "FIX", "line": 1, "before": "",
+                "after": "", "instruction": instruction, "decision": "apply"}
+    else:
+        base = {"criterion": "crp_size_signal", "taxonomy": "F_hygiene_threshold", "bucket": "FIX",
+                "line": 1, "instruction": instruction, "decision": "apply"}
+    base.update(extra)
+    return base
+
+
+def _label(path: str) -> str:
+    return "fix:" + path.replace("\\", "/")
+
+
+def _first(events: list[str], kind: str, label: str) -> int:
+    return events.index(f"{kind}:{label}")
+
+
+@pytest.mark.parametrize("lane", REMEDIATE_LANES)
+def test_lanes_sharing_a_write_path_run_in_separate_waves(tmp_path: Path, lane: str) -> None:
+    # Revert that turns this RED: dispatch every actionable file in one
+    # laneParallel call (the pre-wave template), so b.md starts before a.md ends.
+    shared = "docs/topic.md"
+    a = _entry(lane, "/p/a/CLAUDE.md", _item(lane, "move block X", destinations=[shared]))
+    # Same destination, spelled with backslashes, ./ and .. -- one file after
+    # normalization.
+    b = _entry(lane, "/p/b/CLAUDE.md",
+               _item(lane, "move block Y", destinations=[".\\docs\\..\\docs\\topic.md"]))
+    c = _entry(lane, "/p/c/CLAUDE.md", _item(lane, "fix a link"))
+    args = {"perFile": [a, b, c], "fixMode": "apply", "laneModels": SONNET_LOW, "projectRoot": "/p"}
+    out = _run(tmp_path, lane, args, REMEDIATE_REPLY)
+    assert out["error"] is None, out
+    ev = out["events"]
+    la, lb, lc = (_label(e[_key(lane)]) for e in (a, b, c))
+    # a and c share nothing: same wave, both in flight before either ends.
+    assert _first(ev, "start", lc) < _first(ev, "end", la)
+    # b shares a's destination: it starts only after a has finished.
+    assert _first(ev, "start", lb) > _first(ev, "end", la)
+    assert out["result"]["summary"]["waves"] == 2
+
+
+@pytest.mark.parametrize("lane", REMEDIATE_LANES)
+def test_a_target_that_is_another_lanes_destination_waits_for_it(tmp_path: Path, lane: str) -> None:
+    a = _entry(lane, "/p/a/CLAUDE.md", _item(lane, "move block X", destinations=["b/CLAUDE.md"]))
+    b = _entry(lane, "/p/b/CLAUDE.md", _item(lane, "fix a link"))
+    args = {"perFile": [a, b], "fixMode": "apply", "laneModels": SONNET_LOW, "projectRoot": "/p"}
+    out = _run(tmp_path, lane, args, REMEDIATE_REPLY)
+    assert out["error"] is None, out
+    ev = out["events"]
+    assert _first(ev, "start", _label(b[_key(lane)])) > _first(ev, "end", _label(a[_key(lane)]))
+
+
+@pytest.mark.parametrize("lane", REMEDIATE_LANES)
+def test_shortfall_items_are_reported_and_never_dispatched(tmp_path: Path, lane: str) -> None:
+    # Revert that turns this RED: dispatch every non-skip item (no shortfall filter).
+    only_short = _entry(lane, "/p/a/CLAUDE.md",
+                        _item(lane, "SHORTFALL-ONLY plan", shortfall=True,
+                              size_target={"lines": 48}))
+    mixed = _entry(lane, "/p/b/CLAUDE.md",
+                   _item(lane, "SHORTFALL-MIXED plan", shortfall=True),
+                   _item(lane, "fix a broken link"))
+    args = {"perFile": [only_short, mixed], "fixMode": "apply", "laneModels": SONNET_LOW}
+    out = _run(tmp_path, lane, args, REMEDIATE_REPLY)
+    assert out["error"] is None, out
+    assert [c["label"] for c in out["calls"]] == [_label(mixed[_key(lane)])]
+    (prompt,) = [c["prompt"] for c in out["calls"]]
+    assert "fix a broken link" in prompt and "SHORTFALL" not in prompt
+    not_executed = out["result"]["notExecuted"]
+    assert sorted(n[_key(lane)] for n in not_executed) == ["/p/a/CLAUDE.md", "/p/b/CLAUDE.md"]
+    assert all("shortfall" in n["reason"] for n in not_executed)
+    assert out["result"]["summary"]["notExecuted"] == 2
+
+
+@pytest.mark.parametrize("lane", REMEDIATE_LANES)
+def test_a_lane_that_returns_nothing_is_listed_missing(tmp_path: Path, lane: str) -> None:
+    # Revert that turns this RED: results.filter(Boolean) with no reconciliation.
+    a = _entry(lane, "/p/a/CLAUDE.md", _item(lane, "fix a link"))
+    b = _entry(lane, "/p/b/CLAUDE.md", _item(lane, "fix another link"))
+    args = {"perFile": [a, b], "fixMode": "apply", "laneModels": SONNET_LOW}
+    out = _run(tmp_path, lane, args, REMEDIATE_REPLY, by_label={_label("/p/b/CLAUDE.md"): "null"})
+    assert out["error"] is None, out
+    result = out["result"]
+    assert [r[_key(lane)] for r in result["perFile"]] == ["/p/a/CLAUDE.md"]
+    (missing,) = result["missing"]
+    assert missing[_key(lane)] == "/p/b/CLAUDE.md" and missing["reason"]
+    assert result["summary"]["missing"] == 1
+    assert any("1 missing" in line for line in out["logs"]), out["logs"]
+
+
+@pytest.mark.parametrize("lane", REMEDIATE_LANES)
+def test_destinations_and_size_target_reach_the_lane_prompt(tmp_path: Path, lane: str) -> None:
+    a = _entry(lane, "/p/a/CLAUDE.md",
+               _item(lane, "move block X", destinations=["docs/new-topic.md"],
+                     size_target={"lines": 48, "tokens": 2400}))
+    args = {"perFile": [a], "fixMode": "apply", "laneModels": SONNET_LOW}
+    out = _run(tmp_path, lane, args, REMEDIATE_REPLY)
+    assert out["error"] is None, out
+    (call,) = out["calls"]
+    assert "docs/new-topic.md" in call["prompt"]
+    assert "48 lines" in call["prompt"] and "2400 tokens" in call["prompt"]
+    for clause in (gen.REMEDIATE_WRITE_SET_CLAUSE, gen.REMEDIATE_NO_WRITE_CLAUSE,
+                   gen.REMEDIATE_NO_UNLISTED_EDIT_CLAUSE):
+        assert clause in call["prompt"], clause
+
+
+@pytest.mark.parametrize("bad", ["docs/x.md", [""], [3], None])
+def test_malformed_destinations_throw_before_any_dispatch(tmp_path: Path, bad: object) -> None:
+    lane = "claude-md-remediate.js"
+    a = _entry(lane, "/p/a/CLAUDE.md", _item(lane, "move block X", destinations=bad))
+    args = {"perFile": [a], "fixMode": "apply", "laneModels": SONNET_LOW}
+    out = _run(tmp_path, lane, args, REMEDIATE_REPLY)
+    assert out["calls"] == [], out
+    assert "destinations" in (out["error"] or ""), out
+
+
+def test_propose_mode_is_unchanged_by_shortfall_items(tmp_path: Path) -> None:
+    lane = "claude-md-remediate.js"
+    a = _entry(lane, "/p/a/CLAUDE.md", _item(lane, "plan", shortfall=True),
+               _item(lane, "fix a link"))
+    args = {"perFile": [a], "fixMode": "propose", "laneModels": SONNET_LOW}
+    out = _run(tmp_path, lane, args, REMEDIATE_REPLY)
+    assert out["error"] is None and out["calls"] == [], out
+    (proposed,) = out["result"]["perFile"]
+    assert [p["instruction"] for p in proposed["proposed"]] == ["plan", "fix a link"]
+    assert set(out["result"]) == {"perFile", "summary", "fixMode", "routes"}
+
+
+# -- evidenceIncomplete in the detect totals -----------------------------------
+
+@pytest.mark.parametrize("lane", DETECT_LANES)
+def test_evidence_incomplete_is_flagged_before_review_filtering(tmp_path: Path, lane: str) -> None:
+    # Revert that turns this RED: drop the evidenceIncomplete map from the
+    # shared totals chunk. The finding is NOT attributable, so review mode
+    # suppresses it -- the flag must survive that.
+    args, _reply = _args_for(tmp_path, lane)
+    args["review"] = True
+    args["laneModels"] = SONNET_LOW
+    finding = {"group": "Hygiene", "severity": "JUDGMENT", "criterion": "evidence_incomplete",
+               "message": "permission denied: grep -rn X", "line": None, "taxonomy": "none",
+               "bucket": "NONE", "remediation": "", "attributable": False}
+    reply = {"findings": [finding], "verdict": "COMPLIANT"}
+    out = _run(tmp_path, lane, args, reply)
+    assert out["error"] is None, out
+    (per_file,) = out["result"]["perFile"]
+    assert per_file["evidenceIncomplete"] is True
+    assert per_file["findings"] == []  # suppressed by review mode
+    assert out["result"]["totals"]["evidenceIncomplete"] == 1
+    assert any("1 with incomplete evidence" in line for line in out["logs"]), out["logs"]
+
+
+@pytest.mark.parametrize("lane", DETECT_LANES)
+def test_a_file_with_full_evidence_is_not_flagged(tmp_path: Path, lane: str) -> None:
+    args, reply = _args_for(tmp_path, lane)
+    args["laneModels"] = SONNET_LOW
+    out = _run(tmp_path, lane, args, reply)
+    assert out["error"] is None, out
+    assert out["result"]["perFile"][0]["evidenceIncomplete"] is False
+    assert out["result"]["totals"]["evidenceIncomplete"] == 0
 
 
 @pytest.mark.parametrize("lane", ALL_LANES)

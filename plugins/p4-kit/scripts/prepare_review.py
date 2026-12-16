@@ -9,15 +9,18 @@ walks each file's parent directories up to the workspace root collecting any
 ancestor CLAUDE.md files, and emits a JSON bundle on stdout.
 
 `p4 describe -du` emits no `@@` hunks for `add` or `delete` actions. To ensure
-reviewers see the full introduced/removed code, this script synthesizes
-new-file / deleted-file hunks for those actions by fetching content via
-`p4 print`. Supports both shelved (`@=<CL>`) and submitted (`#<rev>`) forms.
-Non-text filetypes (binary, apple, resource, ...) are never content-inlined;
-they get a one-line `(binary file added: N bytes)` placeholder instead. A
-`utf16`-typed add/delete file stays text-like -- its content is fetched via a
-temp-file `p4 print -q -o` write and sniffed for a UTF-16 BOM or the
-NUL-alternation byte pattern before being decoded, so real UTF-16 bytes decode
-correctly instead of mojibaking through a forced UTF-8 read.
+reviewers see the full introduced code, this script synthesizes a new-file
+hunk for each add by fetching its content via `p4 print`. Supports both
+shelved (`@=<CL>`) and submitted (`#<rev>`) forms. A pure delete removes every
+line, and reviewers need only know the file is gone, so its content is never
+fetched: it gets a one-line `(file deleted: N bytes; content not shown)`
+summary whose type and size come from one batched `p4 fstat` per
+`_P4_PATH_BATCH` deletes. Non-text filetypes (binary, apple, resource, ...)
+are never content-inlined; they get a one-line `(binary file added: N bytes)`
+placeholder instead. A `utf16`-typed add stays text-like -- its content is
+fetched via a temp-file `p4 print -q -o` write and sniffed for a UTF-16 BOM or
+the NUL-alternation byte pattern before being decoded, so real UTF-16 bytes
+decode correctly instead of mojibaking through a forced UTF-8 read.
 
 Also runs `p4 reconcile -n` recursively over the minimal covering set of
 directories containing CL files, and reports any unreconciled files
@@ -1096,7 +1099,7 @@ def fetch_file_content(
     see `_fetch_content_bytes_via_outfile` and `_decode_utf16_aware`. This is
     a decoding concern only: `utf16` stays classified as text-like by
     `_is_text_filetype` (unchanged), so it keeps going through the normal
-    add/delete hunk synthesis rather than the binary-placeholder path.
+    add hunk synthesis rather than the binary-placeholder path.
     `filetype` defaults to `None`, which is never `utf16`, so every existing
     caller that does not pass it keeps the unchanged captured-stdout path.
     """
@@ -1186,6 +1189,50 @@ def _binary_placeholder(action_word: str, size: Optional[int]) -> str:
     return f"(binary file {action_word}: {detail})\n"
 
 
+def _delete_summary(filetype: Optional[str], size: Optional[int]) -> str:
+    """One-line stand-in for a pure delete's content, which is never inlined.
+
+    Every line of a pure delete is a removal; reviewers need only know the
+    file is gone. Inlining it cost a `p4 print` per file and filled the chunks
+    with text nobody reviews.
+    """
+    if not _is_text_filetype(filetype):
+        return _binary_placeholder("deleted", size)
+    detail = f"{size} bytes" if size is not None else "size unknown"
+    return f"(file deleted: {detail}; content not shown)\n"
+
+
+def fetch_delete_metadata(
+    specs: dict[str, str],
+) -> dict[str, tuple[Optional[str], Optional[int]]]:
+    """(filetype, byte size) of the content each delete removes, by depot path.
+
+    `specs` maps a depot path to the file spec of that content (see
+    _content_spec). One `p4 -ztag fstat -Ol` covers `_P4_PATH_BATCH` specs: a
+    per-file call costs a server round trip each, and a CL deleting hundreds
+    of files spent most of an hour on them. A file the fstat does not report
+    maps to (None, None), shown as "size unknown".
+    """
+    found: dict[str, tuple[Optional[str], Optional[int]]] = {}
+    items = list(specs.items())
+    for start in range(0, len(items), _P4_PATH_BATCH):
+        batch = items[start:start + _P4_PATH_BATCH]
+        _, out, _ = run_p4(
+            ["-ztag", "fstat", "-Ol", "-T", "depotFile,headType,fileSize",
+             *[spec for _, spec in batch]]
+        )
+        records = {
+            record.get("depotFile", ""): record
+            for record in _read_ztag_records(out, record_start_field="depotFile")
+        }
+        for depot, spec in batch:
+            record = records.get(spec.rsplit("#", 1)[0], {})
+            size_text = record.get("fileSize", "")
+            size = int(size_text) if size_text.isdigit() else None
+            found[depot] = (record.get("headType") or None, size)
+    return found
+
+
 def synthesize_add_hunk(content: str) -> str:
     """Produce a synthetic `@@ -0,0 +1,N @@` new-file hunk with `+` prefix on each line."""
     lines = content.splitlines()
@@ -1195,27 +1242,19 @@ def synthesize_add_hunk(content: str) -> str:
     return f"@@ -0,0 +1,{len(lines)} @@\n{body}\n"
 
 
-def synthesize_delete_hunk(content: str) -> str:
-    """Produce a synthetic `@@ -1,N +0,0 @@` deleted-file hunk with `-` prefix on each line."""
-    lines = content.splitlines()
-    if not lines:
-        return ""
-    body = "\n".join(f"-{line}" for line in lines)
-    return f"@@ -1,{len(lines)} +0,0 @@\n{body}\n"
-
-
 def extract_diff(
     describe_output: str,
     actions: Optional[dict[str, tuple[str, str]]] = None,
     cl: str = "",
     is_shelved: bool = False,
 ) -> str:
-    """Return diff content after `Differences ...`, synthesizing hunks for add/delete files.
+    """Return diff content after `Differences ...`, completing add and delete sections.
 
-    If `actions` is provided, file sections whose body has no `@@` hunk are filled with a
-    synthesized new-file (for add-style actions) or deleted-file (for delete-style actions)
-    hunk, by fetching content via `p4 print`. A warning is emitted to stderr naming any
-    files we could not synthesize.
+    If `actions` is provided, an add-style section whose body has no `@@` hunk is filled
+    with a synthesized new-file hunk, by fetching content via `p4 print`. A warning is
+    emitted to stderr naming any add we could not synthesize. A delete-style section is
+    never content-inlined: it gets a `_delete_summary` line whose type and size come from
+    one batched fstat per `_P4_PATH_BATCH` deletes.
 
     Binary guard: non-text filetypes (binary, apple, resource, ...) are never
     content-inlined -- a shelved .uasset would mojibake-bloat the chunks. The
@@ -1232,7 +1271,16 @@ def extract_diff(
     preamble, sections = split_diff_sections(raw)
     result_parts: list[str] = [preamble] if preamble else []
     synthesized_adds: list[str] = []
-    synthesized_deletes: list[str] = []
+    summarized_deletes: list[str] = []
+    delete_specs: dict[str, str] = {}
+    for depot, (rev, action) in actions.items():
+        spec = (
+            _content_spec(depot, rev, cl, is_shelved, is_delete=True)
+            if action in _DELETE_ACTIONS else None
+        )
+        if spec is not None:
+            delete_specs[depot] = spec
+    delete_meta = fetch_delete_metadata(delete_specs) if delete_specs else {}
     skipped_binaries: list[str] = []
     unhandled: list[tuple[str, str]] = []
     seen_depots: set[str] = set()
@@ -1255,13 +1303,15 @@ def extract_diff(
 
         _, action = action_info
         is_add = action in _ADD_ACTIONS
-        is_delete = action in _DELETE_ACTIONS
-        if (is_add or is_delete) and not _is_text_filetype(sec.get("type")):
-            size = fetch_file_size(depot, rev, cl, is_shelved, is_delete)
-            placeholder = _binary_placeholder(
-                "deleted" if is_delete else "added", size
-            )
-            result_parts.append(header + body + placeholder)
+        if action in _DELETE_ACTIONS:
+            filetype, size = delete_meta.get(depot, (None, None))
+            summary = _delete_summary(sec.get("type") or filetype, size)
+            result_parts.append(header + body + summary)
+            summarized_deletes.append(depot)
+            continue
+        if is_add and not _is_text_filetype(sec.get("type")):
+            size = fetch_file_size(depot, rev, cl, is_shelved, is_delete=False)
+            result_parts.append(header + body + _binary_placeholder("added", size))
             skipped_binaries.append(depot)
             continue
         if is_add:
@@ -1274,16 +1324,6 @@ def extract_diff(
                 synthesized_adds.append(depot)
                 continue
             unhandled.append((depot, action))
-        elif is_delete:
-            content = fetch_file_content(
-                depot, rev, cl, is_shelved, is_delete=True, filetype=sec.get("type")
-            )
-            if content is not None:
-                hunk = synthesize_delete_hunk(content)
-                result_parts.append(header + body + hunk)
-                synthesized_deletes.append(depot)
-                continue
-            unhandled.append((depot, action))
 
         result_parts.append(header + body)
 
@@ -1293,40 +1333,35 @@ def extract_diff(
     for depot, (rev, action) in actions.items():
         if depot in seen_depots:
             continue
-        is_add = action in _ADD_ACTIONS
-        is_delete = action in _DELETE_ACTIONS
-        if not (is_add or is_delete):
+        if action in _DELETE_ACTIONS:
+            # No ==== header; the batched fstat supplies the type. Unknown -> text.
+            meta_type, size = delete_meta.get(depot, (None, None))
+            filetype = meta_type or "text"
+            result_parts.append(
+                f"==== {depot}#{rev} ({filetype}) ====\n" + _delete_summary(filetype, size)
+            )
+            summarized_deletes.append(depot)
+            continue
+        if action not in _ADD_ACTIONS:
             continue
         # No ==== header to read the type from; ask fstat. Unknown -> text
         # (the historical hardcoded default).
-        filetype = fetch_filetype(depot, rev, cl, is_shelved, is_delete) or "text"
+        filetype = fetch_filetype(depot, rev, cl, is_shelved, is_delete=False) or "text"
         synthesized_header = f"==== {depot}#{rev} ({filetype}) ====\n"
         if not _is_text_filetype(filetype):
-            size = fetch_file_size(depot, rev, cl, is_shelved, is_delete)
-            placeholder = _binary_placeholder(
-                "deleted" if is_delete else "added", size
-            )
+            size = fetch_file_size(depot, rev, cl, is_shelved, is_delete=False)
+            placeholder = _binary_placeholder("added", size)
             result_parts.append(synthesized_header + placeholder)
             skipped_binaries.append(depot)
             continue
-        if is_add:
-            content = fetch_file_content(
-                depot, rev, cl, is_shelved, is_delete=False, filetype=filetype
-            )
-            if content is not None:
-                result_parts.append(synthesized_header + synthesize_add_hunk(content))
-                synthesized_adds.append(depot)
-                continue
-            unhandled.append((depot, action))
-        else:
-            content = fetch_file_content(
-                depot, rev, cl, is_shelved, is_delete=True, filetype=filetype
-            )
-            if content is not None:
-                result_parts.append(synthesized_header + synthesize_delete_hunk(content))
-                synthesized_deletes.append(depot)
-                continue
-            unhandled.append((depot, action))
+        content = fetch_file_content(
+            depot, rev, cl, is_shelved, is_delete=False, filetype=filetype
+        )
+        if content is not None:
+            result_parts.append(synthesized_header + synthesize_add_hunk(content))
+            synthesized_adds.append(depot)
+            continue
+        unhandled.append((depot, action))
 
     if skipped_binaries:
         print(
@@ -1340,10 +1375,10 @@ def extract_diff(
             + ", ".join(synthesized_adds),
             file=sys.stderr,
         )
-    if synthesized_deletes:
+    if summarized_deletes:
         print(
-            f"prepare_review: synthesized delete hunks for {len(synthesized_deletes)} file(s): "
-            + ", ".join(synthesized_deletes),
+            f"prepare_review: summarized {len(summarized_deletes)} deleted file(s) "
+            "without their content",
             file=sys.stderr,
         )
     if unhandled:
@@ -1919,20 +1954,20 @@ def _materialize_pre_images(
     revision. Within that set, a claimed file always needs one (the triviality
     guard reads it) and every other file needs one only when a registered
     mechanical check reads the post-image -- each costs a `p4 print`, so on a
-    large CL the difference is one round-trip per file. Asking the registry
+    large CL the difference is one round-trip per file. An unclaimed delete
+    has no post-image for a check to read, so it never needs one. Asking the registry
     rather than assuming means this widens by itself when the first
     structured-parse check lands. `action` remains an output field only for
     claims; assemble_bundle strips it from generic changed-file records.
     """
     scan_needs_pre_image = requires_pre_image()
     for f in files:
+        base_revision, action = actions.get(f["identifier"], ("", ""))
         if not (
-            scan_needs_pre_image
+            (scan_needs_pre_image and action not in _DELETE_ACTIONS)
             or matches_claim(f["identifier"], claim_globs)
         ):
             continue
-        action = actions.get(f["identifier"], ("", ""))[1]
-        base_revision = actions.get(f["identifier"], ("", ""))[0]
         f["action"] = action
         f["pre_image"] = materialize_preimage(
             f["depot"], action, bundle_dir, base_revision
@@ -2455,18 +2490,21 @@ def _print_have(depot: str, rev: str, filetype: str) -> str:
     return out
 
 
-def _workspace_section(depot: str, info: dict, action: str, frozen: Path) -> str:
-    """One `==== depot#rev (type) ====` section of the diff for a frozen workspace file."""
+def _workspace_section(
+    depot: str, info: dict, action: str, frozen: Path, delete_size: Optional[int] = None
+) -> str:
+    """One `==== depot#rev (type) ====` section of the diff for a frozen workspace file.
+
+    A delete is summarized from `delete_size` (see fetch_delete_metadata), never printed.
+    """
     rev, filetype = info["rev"], info["type"]
     header = f"==== {depot}#{rev} ({filetype}) ====\n\n"
     is_add = action in _ADD_ACTIONS
-    is_delete = action in _DELETE_ACTIONS
+    if action in _DELETE_ACTIONS:
+        return header + _delete_summary(filetype, delete_size)
     if not _is_text_filetype(filetype):
-        word = "deleted" if is_delete else "added" if is_add else "modified"
-        size = None if is_delete else frozen.stat().st_size
-        return header + _binary_placeholder(word, size)
-    if is_delete:
-        return header + synthesize_delete_hunk(_print_have(depot, rev, filetype))
+        word = "added" if is_add else "modified"
+        return header + _binary_placeholder(word, frozen.stat().st_size)
     data = frozen.read_bytes()
     post = _decode_utf16_aware(data) if _is_utf16_filetype(filetype) else data.decode("utf-8", errors="replace")
     if is_add:
@@ -2504,6 +2542,11 @@ def workspace_view(cl: str, record: dict, tree: Path) -> WorkspaceView:
     parts = [head_text, "", "Affected files ...", ""]
     parts += [f"... {depot}#{files[depot]['rev']} {actions[depot]}" for depot in sorted(files)]
     parts += ["", "Differences ...", ""]
+    delete_meta = fetch_delete_metadata({
+        depot: P4SnapshotReader._revision_spec(depot, files[depot]["rev"])
+        for depot in sorted(files)
+        if actions[depot] in _DELETE_ACTIONS
+    })
     sections: list[str] = []
     for depot in sorted(files):
         frozen = tree / _frozen_relpath(depot)
@@ -2511,7 +2554,8 @@ def workspace_view(cl: str, record: dict, tree: Path) -> WorkspaceView:
             raise ValueError(
                 f"the frozen copy of {depot} is missing from {tree} (was the snapshot's tree dropped?)"
             )
-        sections.append(_workspace_section(depot, files[depot], actions[depot], frozen))
+        size = delete_meta.get(depot, (None, None))[1]
+        sections.append(_workspace_section(depot, files[depot], actions[depot], frozen, size))
     describe = "\n".join(parts) + "\n" + "".join(sections)
     return WorkspaceView(
         describe=describe,

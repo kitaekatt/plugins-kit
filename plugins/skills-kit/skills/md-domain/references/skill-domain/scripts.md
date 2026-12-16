@@ -174,6 +174,8 @@ The helper does not read CLAUDE.md, does not walk cwd-downward (the audit-flow `
 
 When extending the heuristics (new structural marker, new type signal), modify `markdown_heuristics.py` first, then add the row to whichever consumer needs the new signal.
 
+[Remediation content-loss check](check-content-loss.md). Must read when running audit-lane.md Step 5a.
+
 ## Calibration history
 
 The scripts are v1. Friction surfaced during smoke-testing on existing plugins-kit skills will feed Phase 4 calibration:

@@ -171,8 +171,8 @@ The structure: **IF** *condition* (testable by *criterion*) **THEN**
 Worked instances of the grammar:
 
 - **Progressive disclosure** remediates every body over 500 lines or 3000
-  tokens to at most 0.8X. Move only content that passes CRP (sections serve
-  different reading tasks); otherwise compress in place. Anti-pattern: a SKILL.md
+  tokens to at most 0.8X by relocation. Move only content that passes CRP (sections serve
+  different reading tasks); otherwise report the shortfall. Anti-pattern: a SKILL.md
   trimmed to a thin pointer at a single reference always loaded next -- two
   file loads for one reading task.
 - **Explicit step-tracking** is required when a technique has more than
@@ -247,21 +247,23 @@ co-loads.
 Operational rule:
 
 - The size threshold (>500 lines / >3000 tokens) is a hard FAIL. Remediate to
-  at most 0.8X; CRP guides placement and cannot waive the limit.
+  at most 0.8X by relocation; CRP guides placement and cannot waive the limit.
 - Enumerate the proposed sections; identify whether each fires on the same
   trigger or on independent sub-triggers.
 - Split only when at least one section can be omitted on a typical
   invocation. The remaining SKILL.md must be a viable standalone for that
   case.
-- If no decomposition passes CRP, compress the SKILL.md in place. A
-  stub-plus-always-co-loaded reference is not a valid size remediation.
+- If no decomposition passes CRP, nothing moves: remove only falsified,
+  duplicated or default content, and state the remaining shortfall; the size
+  FAIL stays open. Verified content is never shortened or reworded to meet the
+  target. A stub-plus-always-co-loaded reference is not a valid size remediation.
 
 **Anti-pattern (CRP-fail split):** SKILL.md trimmed to a thin pointer at
 one (or N) references that always load next. Symptoms: a short SKILL.md
    (~30-100 lines) containing primarily Conditional Loading entries; every
    reference loads every time the skill fires, with no sub-trigger selecting
-   between them. Compress in place or move genuinely independently triggered
-   content. The cost model assumes ONE invocation per
+   between them. Move only genuinely independently triggered content, and
+   state the shortfall when that does not reach the target. The cost model assumes ONE invocation per
 session; a skill that fires repeatedly is governed by 3.3, which reverses the
 answer.
 
@@ -659,7 +661,7 @@ diverge, the registry wins**; the table gets updated to match.
 | **Required blocks** | SKILL.md file with frontmatter and trigger; >=1 example; >=1 gotcha |
 | **Required patterns** | activation metadata, exclusion clause, in-skill examples, known gotchas, context efficiency |
 | **Optional fact fields** | `category:` -- an optional cluster label per fact (string). When facts are ordered by category, a flat `facts:` list reads as conceptually grouped without a separate `groupings:` block. The `groupings:` top-level block remains available for skills preferring the macro-cluster shape with per-cluster keywords. |
-| **Conditionally required patterns** | progressive disclosure -- remediate a SKILL.md body over 500 lines or 3000 tokens to at most 0.8X; move only CRP-passing content, otherwise compress in place. Domain-specific organization -- IF reference content covers more than one mutually-exclusive sub-domain (criterion: are sub-domains independently loadable without cross-references) |
+| **Conditionally required patterns** | progressive disclosure -- remediate a SKILL.md body over 500 lines or 3000 tokens to at most 0.8X; move only CRP-passing content, otherwise report the shortfall. Domain-specific organization -- IF reference content covers more than one mutually-exclusive sub-domain (criterion: are sub-domains independently loadable without cross-references) |
 | **Prohibited patterns** | adversarial pressure testing, rule + counter pairs, workflow checklists |
 | **Audit** | Drop a fresh agent into a topic the skill covers. Does it retrieve and apply the right fact? Are gotchas current? |
 | **Packaging** | Per 4.2, this type is not packaged as a standalone skill where a domain exists to host the content; it becomes that domain's L3 reference. It stays standalone in the 4.4 shared-reference case. |
@@ -821,7 +823,7 @@ disposition from fixed predicates.
 | `G_crp_violation` | CRP violation -- SKILL.md should split into references/ | IMPROVE | Judgment: body sections serve genuinely different reading tasks and a CRP-passing split exists. Offerable only with a NAMED extraction candidate. Size overages are separate hard FAIL findings and never become SILENT. |
 | `H_adp_back_reference` | Reference doc cites its own SKILL.md sections | FIX | A back-reference to the owning skill inside a doc under that skill's references/. |
 | `I_decision_provenance` | Dec-N entries or audit-finding logs in the SKILL.md body | FIX | Body contains Dec-N patterns, "audit-finding-N" tags, or decision-log entries dated by audit pass. |
-| `J_hygiene_threshold` | Body over line / token threshold | FIX | `audit.py` reports line count > 500 or token count > 3000. Hard FAIL; remediate each breach to at most 0.8X. |
+| `J_hygiene_threshold` | Body over line / token threshold | FIX | `audit.py` reports line count > 500 or token count > 3000. Hard FAIL; remediate each breach to at most 0.8X by relocation (3.1), stating any shortfall. |
 | `K_unclassified` | Unclassified / special case | SPECIAL | The finding matches no other detection signal after a deliberate attempt. |
 | `L_load_graph_gap` | Load-graph edge gap -- a member exists but SKILL.md cannot route to it | IMPROVE | `audit.py` FAIL or JUDGMENT on `references_reachable_from_skill_md`: an orphaned references/ file, a member directory with no SKILL.md edge, a two-hop-only reference, or a dangling index path. Judgment extension: an index entry whose keywords omit the terms a searcher would use. A dangling index path with an identified correct target is a mechanical FIX; an accepted internal-helper orphan is SILENT. |
 | `M_ancestor_convention_violation` | SKILL.md violates a convention an ancestor CLAUDE.md explicitly declares (H-11) | FIX | The SKILL.md violates a convention EXPLICITLY declared in an ancestor CLAUDE.md, with the declared rule quotable VERBATIM from that ancestor (no inferred or generic conventions). Fires only when the ancestor chain is supplied and non-empty. SERIOUS instead when the violation reveals a real-world problem the rule exists to prevent. |
@@ -884,7 +886,7 @@ Order of application when generating or refining a SKILL.md:
    wrapper. Where prose is chosen, be able to articulate why it would be
    worse as YAML.
 5. **Allocation fifth.** Apply section 3 per fact and 3.2 per example or
-   anti-pattern. Do not move content that fails CRP; compress it in place to satisfy 3.1, and 3.3 applies when
+   anti-pattern. Do not move content that fails CRP; when 3.1's size target is still out of reach, report the shortfall, and 3.3 applies when
    the skill is expected to fire more than once per session.
 6. **Declare the edges.** Every member gets an index entry or citation
    (5.4); every runtime-consumed repo file gets an `asset_dependencies`
@@ -970,7 +972,9 @@ are named here so section 10 does not grow a second copy of them:
   remedy is the SKILL.md remedy: split the reference into further reference
   documents. The parent lists each one with a link form from
   [cohesion-principles](../cohesion-principles.md)
-  `summarize_and_reference.link_forms`.
+  `summarize_and_reference.link_forms`. The text itself is never shortened or
+  reworded to meet the target; when no split reaches 0.8X, the relocation
+  plan states the shortfall.
 
 ### 10.3 Criteria
 

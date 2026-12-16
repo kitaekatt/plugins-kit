@@ -84,8 +84,8 @@ framework:
       **IF** *condition* (testable by *criterion*) **THEN** *pattern or block is required*
     examples:
       - rule: SKILL.md bodies over 500 lines or 3000 tokens FAIL and must be reduced to at most 0.8X. CRP guides where content can move but cannot waive the limit.
-        criterion: line/token count of the SKILL.md body; exceeding either limit fails. Move only content that serves a distinct reading task; otherwise compress in place.
-        anti_pattern: SKILL.md trimmed to a thin pointer that links to a single reference always loaded next. The reader pays two file loads for one reading task; CRP fails because the "sections" do not serve different reading tasks. Compress in place or move genuinely on-demand content; never retain the over-limit body.
+        criterion: line/token count of the SKILL.md body; exceeding either limit fails. Relocate content that serves a distinct reading task; otherwise report the shortfall.
+        anti_pattern: SKILL.md trimmed to a thin pointer that links to a single reference always loaded next. The reader pays two file loads for one reading task; CRP fails because the "sections" do not serve different reading tasks. Relocate genuinely on-demand content; otherwise report the shortfall. Never delete content to meet the target and never present the over-limit body as resolved.
       - rule: explicit step-tracking required when a technique has more than three steps -- satisfied by EITHER a paste-able `- [ ]` checklist OR an explicit step-tracker invocation (TaskCreate, scratch file, or equivalent) at the start of the procedure
         criterion: count `step` blocks in the technique definition; presence of either a tickbox checklist OR a step-tracker-invocation marker satisfies the row
         note: the goal is the discipline of explicit step-tracking; the markdown syntax is one path, not the only one. If the procedure already invokes a step tracker (e.g. TaskCreate), a parallel `- [ ]` checklist adds no information and is not required.
@@ -266,7 +266,7 @@ L2 (SKILL.md) and L3 (references/*.md) are different load events: loading a refe
 - The size threshold (>500 lines / >3000 tokens) is a hard FAIL; remediate to at most 0.8X.
 - CRP is the test: enumerate the proposed sections, identify whether each fires on the same trigger or on independent sub-triggers.
 - Split only when at least one section can be omitted on a typical invocation. The remaining SKILL.md must be a viable standalone for the case when the omitted reference does not load.
-- If no decomposition passes CRP, compress the SKILL.md in place. A stub-plus-always-co-loaded reference is not a valid remediation.
+- If no decomposition passes CRP, report the shortfall; the plan is not applied. A stub-plus-always-co-loaded reference is not a valid remediation.
 
 **Anti-pattern (CRP-fail split):** SKILL.md trimmed to a thin pointer that always points at one (or N) references that always load next. Symptoms: SKILL.md is short (~30-100 lines) and contains primarily Conditional Loading entries; every reference is "loaded every time the skill fires" with no sub-trigger that selects between them. Compress in place or move genuinely on-demand content; the size limit still applies.
 
@@ -402,7 +402,7 @@ Tables are kept for human review; the canonical machine-readable contract is in 
 | **Required blocks** | SKILL.md file with frontmatter and trigger; >=1 example; >=1 gotcha |
 | **Required patterns** | activation metadata, exclusion clause, in-skill examples, known gotchas, context efficiency |
 | **Optional fact fields** | `category:` -- an optional cluster label per fact (string). When facts are ordered by category, a flat `facts:` list reads as conceptually grouped without requiring a separate `groupings:` block. The `groupings:` top-level block remains available for skills that prefer the macro-cluster shape with per-cluster keywords. |
-| **Conditionally required patterns** | progressive disclosure -- remediate a SKILL.md body over 500 lines or 3000 tokens to at most 0.8X; move only CRP-passing content, otherwise compress in place; domain-specific organization -- IF reference content covers more than one mutually-exclusive sub-domain (criterion: are sub-domains independently loadable without cross-references) |
+| **Conditionally required patterns** | progressive disclosure -- remediate a SKILL.md body over 500 lines or 3000 tokens to at most 0.8X; relocate CRP-passing content, otherwise report the shortfall; domain-specific organization -- IF reference content covers more than one mutually-exclusive sub-domain (criterion: are sub-domains independently loadable without cross-references) |
 | **Prohibited patterns** | adversarial pressure testing, rule + counter pairs, workflow checklists |
 | **Audit** | Drop a fresh agent into a topic the skill covers. Does it retrieve and apply the right fact? Are gotchas current? |
 

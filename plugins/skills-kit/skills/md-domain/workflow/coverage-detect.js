@@ -1113,7 +1113,7 @@ if (subjectsFile) {
 
 const batchLabel = (b, i) => {
   if (b.kind === 'file') return `coverage:batch${i + 1}:lines${b.start}-${b.end}`
-  const leaf = String(b.items[0].root).split(/[\\/]/).pop()
+  const leaf = String(b.items[0].root).replace(/\\/g, '/')
   return b.items.length === 1 ? `coverage:${leaf}` : `coverage:${leaf}+${b.items.length - 1}`
 }
 

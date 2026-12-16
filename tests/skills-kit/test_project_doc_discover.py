@@ -54,7 +54,7 @@ class TestIsDocFile:
         for name in (
             "CMakeLists.txt", "cmakelists.TXT", "requirements.txt",
             "requirements-dev.txt", "constraints.txt", "constraints-py312.txt",
-            "LICENSE.txt", "LICENSE-MIT.txt", "LICENCE.txt", "COPYING.txt",
+            "LICENSE.txt", "LICENSE-MIT.txt", "LICENCE.txt", "COPYING.txt", "COPYRIGHT.txt",
             "NOTICE.txt", "OFL.txt", "SOURCES.txt", "robots.txt",
             "top_level.txt", "dependency_links.txt",
         ):
@@ -71,10 +71,25 @@ class TestIsDocFile:
                      "requirements.md", "sources.md"):
             assert pd.is_doc_file(name), name
 
+    def test_txt_data_files_are_not_candidates_but_prose_txt_is(self, tmp_path):
+        ids = "".join(f"{1000 + i}\n" for i in range(300))
+        _write(tmp_path / "load" / "loadtest_user_ids.txt", ids)
+        _write(tmp_path / "ops" / "hosts.txt", "db1.example.com\ndb2.example.com\nweb-1\n")
+        _write(tmp_path / "data" / "table.txt", "1,2,3\n4,5,6\n7.5,8,9\n")
+        _write(tmp_path / "empty.txt", "")
+        _write(tmp_path / "README.txt", "This project builds the thing.\nRun make to build it.\n")
+        _write(
+            tmp_path / "docs" / "notes.txt",
+            "Design notes\n\n- the cache is flushed on every write\n"
+            "- readers never block the writer\n\nSee the other docs for more.\n",
+        )
+        found = {p.name for p in pd.collect_candidates(tmp_path)}
+        assert found == {"README.txt", "notes.txt"}
+
     def test_excluded_txt_is_not_a_candidate_but_notes_txt_is(self, tmp_path):
         _write(tmp_path / "CMakeLists.txt", "project(x)\n")
         _write(tmp_path / "fonts" / "OFL.txt", "SIL OPEN FONT LICENSE\n")
-        _write(tmp_path / "docs" / "notes.txt", "notes\n")
+        _write(tmp_path / "docs" / "notes.txt", "These are the notes for the team.\n")
         _write(tmp_path / "LICENSE.md", "# License\n")
         found = {p.name for p in pd.collect_candidates(tmp_path)}
         assert found == {"notes.txt", "LICENSE.md"}

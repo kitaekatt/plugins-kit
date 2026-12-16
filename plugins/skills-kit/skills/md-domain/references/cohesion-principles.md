@@ -231,7 +231,7 @@ content_allocation:
       note_on_size_threshold: |
         The 500-line / 3000-token threshold is a hard FAIL. See `skill-domain/framework.md`
         for safe placement during remediation. A stub-with-always-co-loaded-reference
-        is CRP-fail; compress in place or move only independently triggered content.
+        is CRP-fail; relocate content that serves a distinct reading task, and where no such relocation reaches 0.8X report the shortfall instead of compressing or deleting.
 
     - id: adp_load_order
       principle: ADP (Acyclic Dependencies Principle) -- link-forward-only
@@ -716,7 +716,7 @@ content_allocation:
       keywords: [crp violation, tool-call doubling, stub with co-loaded reference, two loads one read]
       why_it_seems_right: "the SKILL.md is now under the size threshold; progressive disclosure looks satisfied."
       why_it_is_wrong: "the reader pays two file loads for one reading task; CRP fails because the 'sections' do not serve different reading tasks; the second load is mandatory, not conditional."
-      alternative: revert the split, then compress the SKILL.md in place to at most 0.8X or move only genuinely independently triggered content. Never retain the over-threshold size.
+      alternative: revert the split, then relocate genuinely independently triggered content to reach at most 0.8X; where no such relocation reaches it, report the shortfall. Never delete or compress content to meet the target, and never present the over-threshold size as resolved.
 
     - id: adp_fail_parent_to_child_citation
       name: parent CLAUDE.md depending on child CLAUDE.md content

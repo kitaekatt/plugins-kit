@@ -134,6 +134,9 @@ const FILE_FINDINGS_SCHEMA = {
           bucket: { type: 'string', enum: ['FIX', 'SERIOUS', 'IMPROVE', 'SILENT', 'SPECIAL', 'NONE'], description: 'per-finding disposition assigned instance-level by the classifier (step 8)' },
           remediation: { type: 'string', description: 'concrete proposed remediation for FIX/SERIOUS/IMPROVE/SPECIAL; empty for SILENT/NONE' },
           attributable: { type: 'boolean', description: 'review mode: did the change under review cause this finding? Judged against the pre-image (step 8.5). ALWAYS true outside review mode -- nothing is being diffed, so every finding counts.' },
+          destinations: { type: 'array', items: { type: 'string' }, description: 'project-relative paths the remediation writes besides the target (move destinations, new files, siblings it edits); omit when it edits only the target' },
+          size_target: { type: 'object', additionalProperties: false, properties: { lines: { type: 'integer' }, tokens: { type: 'integer' }, chars: { type: 'integer' } }, description: 'size findings only: the numeric target the relocation plan reaches for (0.8 of each breached limit)' },
+          shortfall: { type: 'boolean', description: 'size findings only: true when the relocation plan cannot reach size_target without removing protected content; such an item is reported and never dispatched' },
         },
         required: ['group', 'severity', 'criterion', 'message', 'line', 'taxonomy', 'bucket', 'remediation', 'attributable'],
       },
@@ -178,22 +181,28 @@ if (sizeViolation !== 'fail' && sizeViolation !== 'improve') {
   throw new Error(`md-domain detect lane requires args.sizeViolation = fail | improve, got ${JSON.stringify(sizeViolation)}.`)
 }
 
-// sizeCutClause states the cut target for each breached size limit as a
-// number: 0.8 of the limit (audit-lane.md, "Size remediation target"). lines
-// and tokens are the measured counts, or null when not precomputed; then each
-// limit gets a conditional target.
-function sizeCutClause(maxLines, maxTokens, lines, tokens) {
-  const lineCut = `cut to at most ${Math.floor(maxLines * 4 / 5)} lines`
-  const tokenCut = `cut to at most ~${Math.floor(maxTokens * 4 / 5)} tokens`
-  const tail = 'State the target and the current size in the finding.'
+// sizeTargetClause states the size target for each breached size limit as a
+// number: 0.8 of the limit (audit-lane.md, "Size remediation target"), reached
+// by relocating content (SIZE_RELOCATION_RULE), never by cutting it. lines and
+// tokens are the measured counts, or null when not precomputed; then each limit
+// gets a conditional target.
+function sizeTargetClause(maxLines, maxTokens, lines, tokens) {
+  const lineTarget = `reduce to at most ${Math.floor(maxLines * 4 / 5)} lines by relocating`
+  const tokenTarget = `reduce to at most ~${Math.floor(maxTokens * 4 / 5)} tokens by relocating`
+  const tail = 'State the target and the current size in the finding and set size_target; the plan follows SIZE RELOCATION.'
   if (typeof lines !== 'number' || typeof tokens !== 'number') {
-    return `Target: over ${maxLines} lines -> ${lineCut}; over ~${maxTokens} tokens -> ${tokenCut}. ${tail}`
+    return `Target: over ${maxLines} lines -> ${lineTarget}; over ~${maxTokens} tokens -> ${tokenTarget}. ${tail}`
   }
   const parts = []
-  if (lines > maxLines) parts.push(`${lines} lines is over ${maxLines}: ${lineCut}`)
-  if (tokens > maxTokens) parts.push(`~${tokens} tokens is over ~${maxTokens}: ${tokenCut}`)
+  if (lines > maxLines) parts.push(`${lines} lines is over ${maxLines}: ${lineTarget}`)
+  if (tokens > maxTokens) parts.push(`~${tokens} tokens is over ~${maxTokens}: ${tokenTarget}`)
   return parts.length === 0 ? '' : `Target for each breached limit: ${parts.join('; ')}. ${tail}`
 }
+const SIZE_RELOCATION_RULE = `SIZE RELOCATION (every FAIL size finding on a body, an @import target or a wrapper): the remediation is a RELOCATION PLAN, never a cut. For each block it moves, name the block (its heading, or its first line, with line numbers), its destination path (project-relative; an existing file, or a new file to create) and the pointer line left in its place, in a link form from cohesion-principles.md summarize_and_reference.link_forms (Must read when <trigger>. / Should read when <trigger>. / Search when <trigger>.). List every destination path in the finding's destinations array and set size_target to the numeric target (lines and/or tokens). A size relocation IS the FIX: the rule that a structural move is IMPROVE does not apply to it. Removal stays limited to the existing FIX classes -- falsified content, a duplicate (cite the surviving copy as path:line), default or obvious-to-any-agent content -- and size pressure never widens them: the be-aggressive guidance for default content does not apply to a size finding. Never shorten or reword content to meet a size target. Content the standards keep inline -- gotchas and traps, build commands, common error patterns (claude-md-standards.md R-4 critical exclusions) -- is never removed for size, and in a CLAUDE.md it is never moved for size either. A durable hazard never moves into a defects, issues or deferred-defects log. When the plan cannot reach the target within these rules, the finding stays FAIL / FIX, sets shortfall true, and its remediation states the shortfall: the size the plan reaches, the target, and the protected content that blocks the rest. Never present a partial plan as complete.`
+const EVIDENCE_RULE = `EVIDENCE: read every command's full output. Never pipe the validator or any evidence command through head, tail or another truncation. If a command you need is denied by a permission rule, fails, times out, or its output arrives cut off, emit one finding for it: group Hygiene, severity JUDGMENT, criterion evidence_incomplete, taxonomy none, bucket NONE, attributable true, message naming the exact command and what happened. Never judge a criterion as passing on evidence you could not read.`
+const SECURITY_RECORD_RULE = `A secret, credential or other security record is never FALSIFIED content because its anchor (a file, key, host or path) no longer exists: the secret may survive in history or elsewhere. Such a finding is SERIOUS, never a FIX deletion.`
+const LIMIT_TEXT_RULE = `When a remediation proposes replacement text against a limit (a name or description length, a line or token target), count the proposed text and confirm it is within the limit it cites before you write it; never propose text that breaks the limit it is meant to meet.`
+const DESTINATIONS_RULE = `On every FIX / SERIOUS / IMPROVE / SPECIAL finding whose remediation writes a file other than the target (a move destination, a new file, a sibling it edits), list each such path, project-relative, in destinations; omit the field when the remediation edits only the target. size_target and shortfall belong to size findings only (SIZE RELOCATION).`
 
 // lane-route: begin (shared chunk; the generator rewrites this region)
 // laneModels is REQUIRED: this lane family's resolved route from
@@ -514,7 +523,7 @@ function lanePrompt(f) {
     : `No criteria were disabled for this run; apply every criterion normally.`
   const sizeViolationClause = sizeViolation === 'improve'
     ? `SIZE POLICY. Every mechanical size overage (body limits and @import target limits) is advisory: emit severity INFO and disposition IMPROVE; do not instruct FAIL or FIX. This is the configured audit.size_violation: improve exception.`
-    : `SIZE POLICY. Every mechanical size overage (body limits and @import target limits) is FAIL and disposition FIX. Each finding states its cut target as a number; for the body, use the targets in step 1; for an @import target, the target is 0.8 of the limit the validator row names. CRP guides placement but cannot waive the finding.`
+    : `SIZE POLICY. Every mechanical size overage (body limits and @import target limits) is FAIL and disposition FIX. Each finding states its size target as a number; for the body, use the targets in step 1; for an @import target, the target is 0.8 of the limit the validator row names. CRP guides placement but cannot waive the finding. ${SIZE_RELOCATION_RULE}`
 
   // f.dimension is a HINT from the caller, never a fact -- see the
   // CLAUDE_MD_CONTRACT_BLOCK_RE comment above. When the caller already
@@ -560,7 +569,7 @@ function lanePrompt(f) {
    VERDICT INTERACTION (do not get this wrong): the document has no defect, so this finding must NOT make the file NON-COMPLIANT -- that is why its severity is JUDGMENT and not FAIL. It must also not vanish: as a SERIOUS finding it is reported ABOVE the verdict and survives review mode's attributability filter. Reported, never gated -- the verdict keeps describing only the document.`
 
   const schemaClause = refs.pluginRoot && refs.venvPython
-    ? `ALWAYS run the mechanical validator via Bash, whether or not the file has a \`claude_md:\` block (it is a package module, so cd into the plugin root first):\n    (cd "${refs.pluginRoot}" && "${refs.venvPython}" -m skills_kit_lib.audit "${f.path}" --json --config)\n(--config makes audit.py drop disabled mechanical rows and overlay the resolved thresholds; the disabled ids also arrive as args.disabledCriteria, so honor both.) Merge its universal default rows as findings, each at its reported verdict: claude-md-links-resolve -> criterion A-1 (markdown-link subset only; bare and backtick paths stay your judgment), claude-md-import-size -> A-2, claude-md-size-signal -> R-3 / F_hygiene_threshold, claude-md-fences-closed -> Hygiene. Do NOT emit the same finding a second time from your own judgment. Merge the schema/contract rows as Schema-group findings ONLY when the file carries a \`claude_md:\` block (validation failure on a non-optional field = FAIL, taxonomy E); when the block is absent the contract row is N/A ("validated against default rules") and is never a failure. If the validator is unavailable or errors, emit one Schema finding with severity JUDGMENT and message "schema validator unavailable" and continue.`
+    ? `ALWAYS run the mechanical validator via Bash, whether or not the file has a \`claude_md:\` block (it is a package module, so cd into the plugin root first):\n    (cd "${refs.pluginRoot}" && "${refs.venvPython}" -m skills_kit_lib.audit "${f.path}" --json --config)\n(--config makes audit.py drop disabled mechanical rows and overlay the resolved thresholds; the disabled ids also arrive as args.disabledCriteria, so honor both.) Merge its universal default rows as findings, each at its reported verdict: claude-md-links-resolve -> criterion A-1 (markdown-link subset only; bare and backtick paths stay your judgment), claude-md-import-size -> A-2, claude-md-size-signal -> criterion crp_size_signal (R-3), taxonomy F_hygiene_threshold -- the same single size finding step 1 describes, claude-md-fences-closed -> Hygiene. Do NOT emit the same finding a second time from your own judgment. Merge the schema/contract rows as Schema-group findings ONLY when the file carries a \`claude_md:\` block (validation failure on a non-optional field = FAIL, taxonomy E); when the block is absent the contract row is N/A ("validated against default rules") and is never a failure. If the validator is unavailable, errors, or its command is denied, emit one Schema finding with severity JUDGMENT, criterion evidence_incomplete and message "schema validator unavailable" followed by the command and the error, and continue.`
     : `Schema validator path was not provided; emit one Schema finding with severity JUDGMENT noting the validator was unavailable, and apply the default-rule checks (markdown links resolve, fences closed, import size, body size) by your own reading.`
 
   return `You are ONE lane of a CLAUDE.md audit. Audit exactly one file and return structured findings. This is DETECTION ONLY -- do not modify any file.
@@ -574,7 +583,7 @@ Dimension: ${dimension}
 ${routingClause}
 
 Steps:
-1. Read the target file. Count its lines (report as \`lines\`) and estimate tokens, ~chars/4 (report as \`approx_tokens\`). R-3 limits: root CLAUDE.md bodies are at most 200 effective lines; child bodies are at most 60; every body is also at most 500 lines and ~3000 tokens. Include all breached values in one size finding; if the mechanical validator already reports the body-size finding, add the role-specific breach to that finding rather than duplicating it. ${sizeViolation === 'improve' ? 'Overages are advisory (severity INFO, disposition IMPROVE); do not treat size as a gate or require a reduction. CRP can guide placement.' : 'Exceeding ANY applicable limit is FAIL, taxonomy F_hygiene_threshold, disposition FIX. ' + sizeCutClause(f.role === 'root' ? 200 : f.role === 'child' ? 60 : 500, 3000, null, null) + ' CRP can guide placement but never waive the FAIL.'}
+1. Read the target file. Count its lines (report as \`lines\`) and estimate tokens, ~chars/4 (report as \`approx_tokens\`). R-3 limits: root CLAUDE.md bodies are at most 200 effective lines; child bodies are at most 60; every body is also at most 500 lines and ~3000 tokens. Include all breached values in one size finding; if the mechanical validator already reports the body-size finding, add the role-specific breach to that finding rather than duplicating it. ${sizeViolation === 'improve' ? 'Overages are advisory (severity INFO, disposition IMPROVE); do not treat size as a gate or require a reduction. CRP can guide placement.' : 'Exceeding ANY applicable limit is FAIL, criterion crp_size_signal, taxonomy F_hygiene_threshold, disposition FIX. ' + sizeTargetClause(f.role === 'root' ? 200 : f.role === 'child' ? 60 : 500, 3000, null, null) + ' CRP can guide placement but never waive the FAIL.'}
 2. Read the audit criteria and role-to-criteria map at ${refs.criteria}. This file is self-contained: every testable rule is stated together with the CCP / CRP / ADP principle it derives from. Do NOT load any other framework document -- everything needed to classify is in this one file. (Principle recap so you can apply them without re-derivation: CCP = content that changes for the same reason belongs together; a rule duplicated across scopes is a FAIL. CRP = a fact lives in the smallest scope whose readers all need it. ADP = cross-file references must resolve and run downward in load order; a broken or stale reference is a FAIL.)
 3. ${parentClause}
 3.5. ${ancestorConventionsClause}
@@ -584,6 +593,7 @@ Steps:
 4. Apply the criteria that the role-to-criteria map says apply to role=${f.role}. Produce findings tagged with group (CCP / CRP / ADP / Hygiene) and severity (PASS / FAIL / INFO / JUDGMENT). For role=local, only the D-group / local criteria apply (skip Hygiene and ADP per the map).
 4.5. ${countClaimsClause}
 4.6. LINK KIND (criterion link_kind_matches_reading, project-doc-standards.md PD-13; the link forms are in cohesion-principles.md summarize_and_reference.link_forms): a line that links to a document and contains "Search when" is a search link; in the inline form search \`<path>\` for "<section>", the path right after "search" is a search link; any other link to a document is a read link. A read link to a log, evidence, archive, dataset or corpus document is a FAIL (group ADP, taxonomy U_wrong_link_kind, bucket FIX; remediation: rewrite the line as a search link, "[Name](path). Search when <trigger>.", and keep its trigger). A search link to short guidance is a JUDGMENT (group ADP, taxonomy U_wrong_link_kind, bucket IMPROVE; remediation: rewrite it as "Must read when <trigger>." or "Should read when <trigger>."). A large target is a signal to check, not proof: read the target's opening and classify it by its content, not by its size.
+4.7. ${EVIDENCE_RULE}
 5. ${schemaClause}
 6. ${codeDirClause}
 6.5. ${invariantClause}
@@ -596,13 +606,13 @@ Steps:
 
    FIX (auto-applied; lands in a reviewable CL) when the finding is:
      - a correction against a verified fact: a broken link/path with an identified target; a stale anchor re-pointed to the found mechanism (H); a count/list/attribution/signature (P); a semantic claim corrected from a verified code reading (I). Prefer the information-preserving fix -- update the count AND add the missing entry; never just drop the count.
-     - deletion of FALSIFIED content -- a claim the world has disproven (an inventory entry for a directory that no longer exists). False guidance has negative value; deleting it loses nothing.
+     - deletion of FALSIFIED content -- a claim the world has disproven (an inventory entry for a directory that no longer exists). False guidance has negative value; deleting it loses nothing. ${SECURITY_RECORD_RULE}
      - a convention-violation fix: a non-ASCII look-alike, a hardcoded absolute / foreign-machine path, a drifted line number (I2), or dedup under the summarize-and-reference rule (B cross-file duplication, Q skill-content duplication -- trim to a REMINDER PLUS REFERENCE: an inline summary of a dozen tokens or less plus the pointer to the SSOT, or reference-only beyond that budget).${builtinConventionExceptionClause}
-     - a trim of a default or obvious-to-any-agent content (framework-default naming, "follow the same patterns" filler, a copy of --help output; bare un-annotated inventory J). Be aggressive here.
+     - a trim of a default or obvious-to-any-agent content (framework-default naming, "follow the same patterns" filler, a copy of --help output; bare un-annotated inventory J). Be aggressive here; size pressure never widens what counts as default.
      Intent re-derivation is NOT a blocker when you verified the actual behavior from code -- the code reading is evidence; fix it. (Exception: a protective rail whose mechanism no longer exists -> SERIOUS.)
      Loss-free-deletion guard (procedural, ALWAYS before any FIX that removes a duplicate or section): diff it against the surviving copy and fold any local delta -- the extra fact, the directory-specific anchor -- into the SSOT or the summary line FIRST. Only then delete the proven-redundant remainder.
    SERIOUS (surface at the TOP of the report, summarized, NEVER auto-fixed, never buried mid-list) when the finding is: a secret / security finding; a protective rail whose documented mechanism turns out to be fictional (the real finding is the unprotected invariant, not the doc drift); or any case where the doc problem reveals a real-world problem (data-file collisions, out-of-scope fixes). CodeDir H2 is SERIOUS in both of its forms -- a requires-absent anchor now present (CD-2, severity FAIL, gates) and a verbatim-quotable stated invariant violated by cited code (CD-2b, step 6.5, severity JUDGMENT, reported above the verdict but never gating, because the document itself has no defect).
-   IMPROVE (report as a count + one-liners; discussion is opt-in) when the finding is: a structural move (A wrong-role, C CRP split, D forward-dependency, F/G placement; Density L/M/N/O; graduate/fold/absorb/orphan-link/placement change); or a trim of TRUE content that passes the one-line test -- if the section's value can be stated in one line, offer the trim as a one-liner; if it cannot, do not offer it at all. E authorial-schema-choice and P-ambiguous (the discrepancy might be intentional) are IMPROVE.
+   IMPROVE (report as a count + one-liners; discussion is opt-in) when the finding is: a structural move (A wrong-role, C CRP split, D forward-dependency, F/G placement; Density L/M/N/O; graduate/fold/absorb/orphan-link/placement change); or a trim of TRUE content that passes the one-line test -- if the section's value can be stated in one line, offer the trim as a one-liner; if it cannot, do not offer it at all. E authorial-schema-choice and P-ambiguous (the discrepancy might be intentional) are IMPROVE. A size relocation IS the FIX for a FAIL size finding, not an IMPROVE structural move.
    SILENT (do NOT surface at all; no hedging -- if the recommendation is do nothing, say nothing) when the finding is: a do-nothing conclusion ("no action required", "accept as-is -> PASS"); a validator detection artifact (a heuristic gap); or an accepted structural pattern (an agent-definition file with zero inbound citations, a historical record, a companion-source PDF).
    SPECIAL = K only (the genuine escape hatch: surface the row, the attempted matches, and why none fit; the user proposes a strategy).
 
@@ -616,7 +626,7 @@ Steps:
    Classic-dimension findings use taxonomy A-G/P/Q/K; the count-claim finding (step 4.5) uses P_stale_factual_claim on BOTH dimensions -- exact-enumeration counts only on a code-directory file, always disposition FIX (recount and correct, information-preservingly), never a finding on an illustrative magnitude; the stated-invariant-violated-by-code finding (step 6.5) reuses H2_inverted_absence at severity JUDGMENT, disposition SERIOUS, remediation owned by the code author and never a doc edit; the H-11 ancestor-convention finding (step 3.5) uses R_ancestor_convention_violation (group Hygiene); the user-authored-standards finding (step 3.6) uses N_user_standard_violation (group Hygiene, disposition driven by the criterion's declared severity -- fail -> SERIOUS, info -> IMPROVE, judgment -> JUDGMENT); CodeDir-group findings use H_stale_anchor / H2_inverted_absence / I_claim_drift / I2_line_drift / J_low_value_insight (or K); Density-group findings use L_verbose_in_place / M_extract_to_reference / N_intra_file_redundancy / O_low_value_verbose.
    Declined-opportunity ledger: if the target's frontmatter carries an \`md-audit-declined:\` list (suffixed taxonomy ids or short finding keys), do NOT re-raise an IMPROVE finding the user already declined for that file -- honor it exactly like references-audit honors \`references-audit-allow-stale\`. A new or materially different finding still fires.
    PASS / INFO / JUDGMENT findings that need no remediation get taxonomy "none" and bucket "NONE".
-   For each FIX/SERIOUS/IMPROVE/SPECIAL finding write a concrete \`remediation\` (what edit you propose, with line refs); FIX writes the edit it will apply, SERIOUS writes the one-line summary for the top-of-report block, IMPROVE writes the single one-line pitch.
+   For each FIX/SERIOUS/IMPROVE/SPECIAL finding write a concrete \`remediation\` (what edit you propose, with line refs); FIX writes the edit it will apply, SERIOUS writes the one-line summary for the top-of-report block, IMPROVE writes the single one-line pitch. ${LIMIT_TEXT_RULE} ${DESTINATIONS_RULE}
 8.5. ATTRIBUTABILITY. ${reviewClause}
 9. Verdict: NOT-AUDITED if the artifact-shape decline fired (the target is not a CLAUDE.md / CLAUDE.local.md, so the criteria were never applied) -- checked FIRST and overriding everything else, in BOTH modes; never COMPLIANT or DIFF-CLEAN, which would assert a clean file nobody read. Otherwise NON-COMPLIANT if ANY finding has severity FAIL; otherwise COMPLIANT. INFO/JUDGMENT never gate. (A CodeDir CD-2 H/H2 FAIL gates exactly like a classic FAIL. Density findings are JUDGMENT only and never affect the verdict.) Disposition is orthogonal to the verdict -- a FIX still lands in the remediation CL, a SERIOUS still gates via its FAIL severity if it carries one.
 
@@ -628,7 +638,7 @@ const perFile = await laneParallel(input.files.map((f) => () =>
   // The model and effort come from args.laneModels through laneAgent (the lane
   // route above); nothing is inherited from the session and nothing is pinned here.
   laneAgent(f.path, lanePrompt(f), {
-    label: `audit:${f.path.split(/[\\/]/).pop()}`,
+    label: `audit:${f.path.replace(/\\/g, '/')}`,
     phase: 'Audit',
     schema: FILE_FINDINGS_SCHEMA,
   }).then((r) => (r ? {
@@ -647,7 +657,16 @@ const perFile = await laneParallel(input.files.map((f) => () =>
   } : null))
 ))
 
-const raw = perFile.filter(Boolean)
+// evidenceIncomplete is computed from EVERY finding the lane returned, BEFORE
+// review mode's filter below can suppress any of them: a lane whose command was
+// denied, failed or truncated says so with an evidence_incomplete finding, and
+// a file that was not fully read must not reach a gate as clean just because
+// that finding was judged pre-existing. The verdict vocabulary is unchanged;
+// the flag and its tally sit beside it.
+const raw = perFile.filter(Boolean).map((r) => ({
+  ...r,
+  evidenceIncomplete: (Array.isArray(r.findings) ? r.findings : []).some((fnd) => fnd.criterion === 'evidence_incomplete'),
+}))
 
 // Review mode owns the filter and the relabel -- NOT the lanes. Lanes emit every
 // finding plus `attributable`; the reducer decides what survives and what the
@@ -706,16 +725,22 @@ const totals = results.reduce((acc, r) => {
   // Counted separately and never folded into diffClean -- a declined file is
   // neither a pass nor a failure, and a gate must be able to tell it apart.
   if (r.verdict === 'NOT-AUDITED') acc.notAudited++
+  if (r.evidenceIncomplete) acc.evidenceIncomplete++
   return acc
-}, { fix: 0, serious: 0, improve: 0, silent: 0, special: 0, fail: 0, nonCompliant: 0, diffClean: 0, notAudited: 0, suppressed: 0 })
+}, { fix: 0, serious: 0, improve: 0, silent: 0, special: 0, fail: 0, nonCompliant: 0, diffClean: 0, notAudited: 0, suppressed: 0, evidenceIncomplete: 0 })
 
 // The declined count is stated OUTSIDE the pass/fail tallies and never omitted
 // when non-zero -- "N NOT-AUDITED" is the line that stops a reader inferring
 // a clean gate from a report that never read the file.
 const declined = totals.notAudited ? `, ${totals.notAudited} NOT-AUDITED (declined as out of scope -- re-run under the lane named in each file's routing finding)` : ''
 
+// Files whose evidence was incomplete are stated beside the verdict counts and
+// never omitted when non-zero: their verdict rests on output the lane could not
+// read in full.
+const incomplete = totals.evidenceIncomplete ? `, ${totals.evidenceIncomplete} with incomplete evidence (a command was denied, failed or truncated -- see each file's evidence_incomplete finding)` : ''
+
 log(review
-  ? `Reviewed ${results.length}/${input.files.length} files -- ${totals.diffClean} DIFF-CLEAN, ${totals.nonCompliant} NON-COMPLIANT${declined}, ${totals.fail} attributable FAIL; dispositions SERIOUS=${totals.serious} FIX=${totals.fix} IMPROVE=${totals.improve} (${totals.suppressed} pre-existing finding(s) suppressed as not caused by this change; SILENT=${totals.silent} omitted)`
-  : `Audited ${results.length}/${input.files.length} files -- ${totals.nonCompliant} NON-COMPLIANT${declined}, ${totals.fail} FAIL findings; dispositions SERIOUS=${totals.serious} FIX=${totals.fix} IMPROVE=${totals.improve} (SILENT=${totals.silent} omitted)`)
+  ? `Reviewed ${results.length}/${input.files.length} files -- ${totals.diffClean} DIFF-CLEAN, ${totals.nonCompliant} NON-COMPLIANT${declined}${incomplete}, ${totals.fail} attributable FAIL; dispositions SERIOUS=${totals.serious} FIX=${totals.fix} IMPROVE=${totals.improve} (${totals.suppressed} pre-existing finding(s) suppressed as not caused by this change; SILENT=${totals.silent} omitted)`
+  : `Audited ${results.length}/${input.files.length} files -- ${totals.nonCompliant} NON-COMPLIANT${declined}${incomplete}, ${totals.fail} FAIL findings; dispositions SERIOUS=${totals.serious} FIX=${totals.fix} IMPROVE=${totals.improve} (SILENT=${totals.silent} omitted)`)
 
 return { perFile: results, totals, review, routes: laneRoutes() }

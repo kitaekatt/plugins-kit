@@ -27,8 +27,9 @@ For each task, load the selected lane procedure and artifact standards.
 - Accept delegated audit or remediation only after a fresh re-audit verdict,
   not on the worker's own report.
 - Every breached size threshold is FAIL by default, NON-COMPLIANT, and FIX. `size_violation: improve` makes it advisory with disposition IMPROVE. Remediate
-  to at most 0.8X. Progressive disclosure may guide placement but cannot waive
-  a size failure.
+  to at most 0.8X by relocating content; a plan that cannot reach it states the
+  shortfall and is not applied. Progressive disclosure may guide placement but
+  cannot waive a size failure.
 - `NOT-AUDITED` is not a pass. In review mode, count declined files separately.
 - `--review` applies to skill, CLAUDE.md, and project-document audits only. For
   references, explain the lane does not support it and stop.

@@ -632,7 +632,7 @@ class TestSplitDiffSections:
 
 
 # ---------------------------------------------------------------------------
-# synthesize_add_hunk / synthesize_delete_hunk
+# synthesize_add_hunk
 # ---------------------------------------------------------------------------
 
 
@@ -646,13 +646,6 @@ class TestSynthesizeHunks:
 
     def test_add_hunk_empty_content(self):
         assert pr.synthesize_add_hunk("") == ""
-
-    def test_delete_hunk_prefixes_minus(self):
-        content = "old a\nold b\n"
-        hunk = pr.synthesize_delete_hunk(content)
-        assert "@@ -1,2 +0,0 @@" in hunk
-        assert "-old a" in hunk
-        assert "-old b" in hunk
 
 
 # ---------------------------------------------------------------------------
@@ -886,7 +879,7 @@ class TestExtractDiff:
         assert "(binary file" not in diff
         assert "+hi there" in diff
 
-    def test_synthesizes_delete_hunk_for_delete(self):
+    def test_text_delete_is_summarized_not_inlined(self):
         describe = (
             "Affected files ...\n"
             "... //depot/gone.py#5 delete\n"
@@ -897,17 +890,13 @@ class TestExtractDiff:
         )
         actions = pr.parse_file_actions(describe)
 
-        def fake_run_p4(args):
-            if args == ["print", "-q", "//depot/gone.py#4"]:
-                return (0, "old line 1\nold line 2\n", "")
-            return (1, "", "unexpected")
-
-        with patch.object(pr, "run_p4", side_effect=fake_run_p4):
+        calls: list[list[str]] = []
+        sizes = {"//depot/gone.py#4": ("text", 22)}
+        with patch.object(pr, "run_p4", side_effect=_fake_delete_fstat(calls, sizes)):
             diff = pr.extract_diff(describe, actions, cl="200", is_shelved=False)
 
-        assert "@@ -1,2 +0,0 @@" in diff
-        assert "-old line 1" in diff
-        assert "-old line 2" in diff
+        assert "(file deleted: 22 bytes" in diff
+        assert "-old line 1" not in diff
 
     def test_shelved_add_uses_at_equals_cl(self):
         describe = (
@@ -3037,15 +3026,9 @@ class TestExtractDiffBinaryGuard:
             "\n"
         )
         actions = pr.parse_file_actions(describe)
-
-        def fake_run_p4(args):
-            if args[:1] == ["fstat"] and "fileSize" in args:
-                # Size of the prior rev (#4).
-                assert args[-1] == "//depot/old.bin#4"
-                return (0, "... fileSize 2048\n", "")
-            return (1, "", f"unexpected: {args}")
-
-        with patch.object(pr, "run_p4", side_effect=fake_run_p4):
+        # Size of the prior rev (#4); the header's (binary) type wins.
+        sizes = {"//depot/old.bin#4": ("text", 2048)}
+        with patch.object(pr, "run_p4", side_effect=_fake_delete_fstat([], sizes)):
             diff = pr.extract_diff(describe, actions, cl="100", is_shelved=False)
 
         assert "(binary file deleted: 2048 bytes)" in diff
@@ -3177,6 +3160,104 @@ class TestExtractDiffBinaryGuard:
             diff = pr.extract_diff(describe, actions, cl="1", is_shelved=False)
         assert "+new" in diff
         assert "binary file" not in diff
+
+
+def _fake_delete_fstat(calls: list, sizes: dict[str, tuple[str, int]]):
+    """A run_p4 fake that answers only batched `-ztag fstat` for deleted files.
+
+    `sizes` maps a file spec (depot#rev) to (headType, fileSize). Any `print`
+    is a failure: a pure delete's content must never be fetched.
+    """
+
+    def run(args):
+        calls.append(list(args))
+        assert args[:1] != ["print"], f"deleted content fetched: {args}"
+        assert args[:3] == ["-ztag", "fstat", "-Ol"], f"unexpected p4 call: {args}"
+        specs = [a for a in args if a.startswith("//")]
+        records = []
+        for spec in specs:
+            filetype, size = sizes[spec]
+            depot = spec.rsplit("#", 1)[0]
+            records.append(
+                f"... depotFile {depot}\n... headType {filetype}\n... fileSize {size}\n"
+            )
+        return (0, "\n".join(records), "")
+
+    return run
+
+
+class TestDeletedFilesAreSummarized:
+    """A pure delete is every line removed; reviewers need only that the file
+    is gone. Its content is never fetched, and the metadata the summary shows
+    costs one batched fstat per `_P4_PATH_BATCH` deletes rather than one or
+    two p4 round trips per file (CL 186142: 736 deletes ran for 48 minutes).
+    """
+
+    def test_many_submitted_deletes_cost_batched_fstat_calls_only(self):
+        n = 250
+        listing = "".join(f"... //depot/gone/f{i}.yaml#2 delete\n" for i in range(n))
+        describe = (
+            "Affected files ...\n"
+            f"{listing}"
+            "... //depot/keep.py#2 edit\n"
+            "Differences ...\n"
+            "\n"
+            "==== //depot/keep.py#2 (text) ====\n"
+            "@@ -1 +1 @@\n"
+            "-old\n"
+            "+new\n"
+        )
+        actions = pr.parse_file_actions(describe)
+        sizes = {f"//depot/gone/f{i}.yaml#1": ("text", 1000 + i) for i in range(n)}
+        calls: list[list[str]] = []
+        with patch.object(pr, "run_p4", side_effect=_fake_delete_fstat(calls, sizes)):
+            diff = pr.extract_diff(describe, actions, cl="186142", is_shelved=False)
+
+        batches = -(-n // pr._P4_PATH_BATCH)
+        assert len(calls) == batches
+        assert "==== //depot/gone/f0.yaml#2 (text) ====\n(file deleted: 1000 bytes" in diff
+        assert "==== //depot/gone/f249.yaml#2 (text) ====\n(file deleted: 1249 bytes" in diff
+        assert "@@ -1," not in diff
+        assert "+new" in diff
+
+    def test_shelved_text_delete_in_differences_is_summarized_from_head(self):
+        describe = (
+            "Shelved files ...\n"
+            "... //depot/old.py#3 delete\n"
+            "Differences ...\n"
+            "\n"
+            "==== //depot/old.py#3 (text) ====\n"
+            "\n"
+        )
+        actions = pr.parse_file_actions(describe)
+        calls: list[list[str]] = []
+        sizes = {"//depot/old.py#head": ("text", 42)}
+        with patch.object(pr, "run_p4", side_effect=_fake_delete_fstat(calls, sizes)):
+            diff = pr.extract_diff(describe, actions, cl="9", is_shelved=True)
+
+        assert len(calls) == 1
+        assert "==== //depot/old.py#3 (text) ====\n\n(file deleted: 42 bytes" in diff
+        assert "@@" not in diff
+
+    def test_pending_pre_images_skip_unclaimed_deletes(self, tmp_path):
+        files = [
+            {"identifier": "//depot/gone.py", "depot": "//depot/gone.py"},
+            {"identifier": "//depot/edit.py", "depot": "//depot/edit.py"},
+            {"identifier": "//depot/rules/CLAUDE.md", "depot": "//depot/rules/CLAUDE.md"},
+        ]
+        actions = {
+            "//depot/gone.py": ("4", "delete"),
+            "//depot/edit.py": ("2", "edit"),
+            "//depot/rules/CLAUDE.md": ("5", "delete"),
+        }
+        with patch.object(pr, "requires_pre_image", return_value=True), \
+                patch.object(pr, "run_p4", return_value=(0, "", "")) as run:
+            pr._materialize_pre_images(files, actions, ["**/CLAUDE.md"], tmp_path)
+
+        printed = [c.args[0][-1] for c in run.call_args_list]
+        # The edit needs its base; the claimed delete feeds the triviality guard.
+        assert printed == ["//depot/edit.py#2", "//depot/rules/CLAUDE.md#5"]
+        assert "pre_image" not in files[0]
 
 
 class TestFetchFiletypeAndSize:

@@ -11,6 +11,7 @@ script with the same args and records what agent() receives for the first
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -22,6 +23,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SKILL_DIR = REPO_ROOT / "plugins" / "skills-kit" / "skills" / "md-domain"
 WORKFLOW_DIR = SKILL_DIR / "workflow"
 HELPER = SKILL_DIR / "scripts" / "lane-prompt.cjs"
+GEN_PATH = REPO_ROOT / "plugins" / "skills-kit" / "scripts" / "gen_workflow_js.py"
+
+_spec = importlib.util.spec_from_file_location("gen_workflow_js_prompts", GEN_PATH)
+gen = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(gen)
 
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
@@ -282,16 +288,18 @@ def _size_prompt(tmp_path, lane: str, name: str, **file) -> str:
 
 
 def test_a_size_fail_states_the_target_numbers_not_a_ratio(tmp_path):
-    # audit-lane.md "Size remediation target": the cut goes to 0.8 of each
+    # audit-lane.md "Size remediation target": the size goes to 0.8 of each
     # breached limit X, and the finding states the number. The prompt states
     # the numbers, so the model does not compute them (a lane once gave 0.8 of
-    # the current size: 106 lines / ~3498 tokens -> "2800 tokens").
-    lines_cut, tokens_cut = "cut to at most 400 lines", "cut to at most ~2400 tokens"
+    # the current size: 106 lines / ~3498 tokens -> "2800 tokens"). The target
+    # is reached by RELOCATING content, never by cutting it.
+    lines_cut = "reduce to at most 400 lines by relocating"
+    tokens_cut = "reduce to at most ~2400 tokens by relocating"
 
     ref = _size_prompt(tmp_path, "skill", "ref.json", kind="skill_reference",
                        path="/w/skills/s/references/r.md", lines=106, approx_tokens=3498)
     assert tokens_cut in ref
-    assert lines_cut not in ref  # 106 lines is within 500: no line cut
+    assert lines_cut not in ref  # 106 lines is within 500: no line target
     assert "2800" not in ref
 
     both = _size_prompt(tmp_path, "skill", "both.json", kind="skill_reference",
@@ -310,11 +318,60 @@ def test_a_size_fail_states_the_target_numbers_not_a_ratio(tmp_path):
     child = _size_prompt(tmp_path, "claude-md", "child.json", role="child",
                          dimension="classic", parentPath="/w/CLAUDE.md",
                          parentPreImagePath=None)
-    assert "cut to at most 160 lines" in root and tokens_cut in root
-    assert "cut to at most 48 lines" in child and tokens_cut in child
+    assert "reduce to at most 160 lines by relocating" in root and tokens_cut in root
+    assert "reduce to at most 48 lines by relocating" in child and tokens_cut in child
 
     for prompt in (ref, both, skill, doc, doc_uncounted, root, child):
         assert "0.8X" not in prompt
+        # A size FIX is a relocation plan; no prompt asks for a cut.
+        assert "cut to" not in prompt
+        assert gen.SIZE_RELOCATION_RULE_TEXT in prompt
+
+
+# The rules every detect lane carries for remediation planning and evidence.
+# Each is a generator constant (the producer); the prompt must carry it verbatim.
+_DETECT_RULES = ("SIZE_RELOCATION_RULE_TEXT", "EVIDENCE_RULE_TEXT", "SECURITY_RECORD_RULE_TEXT",
+                 "LIMIT_TEXT_RULE_TEXT", "DESTINATIONS_RULE_TEXT")
+
+
+@pytest.mark.parametrize("lane", sorted(LANES))
+def test_every_detect_prompt_carries_the_planning_and_evidence_rules(tmp_path, lane):
+    prompt = _workflow_dispatches(tmp_path, LANES[lane], _write(tmp_path, _args(lane)))[0]["prompt"]
+    for name in _DETECT_RULES:
+        assert getattr(gen, name) in prompt, name
+    # A size relocation is the FIX itself, not an IMPROVE structural move.
+    assert "A size relocation IS the FIX" in prompt
+    # The improve policy never asks for a relocation plan.
+    improve = _write(tmp_path, {**_args(lane), "sizeViolation": "improve"}, "improve.json")
+    assert gen.SIZE_RELOCATION_RULE_TEXT not in _workflow_dispatches(
+        tmp_path, LANES[lane], improve)[0]["prompt"]
+
+
+@pytest.mark.parametrize("lane, criterion", [("claude-md", "crp_size_signal"),
+                                             ("skill", "hygiene_thresholds"),
+                                             ("project-doc", "hygiene_thresholds")])
+def test_each_size_check_names_one_canonical_criterion(tmp_path, lane, criterion):
+    # The size finding carries the id the lane's standards table names, so a
+    # run cannot spread one check over many labels.
+    extra = {"kind": "project_doc", "lines": 900, "approx_tokens": 9000} if lane == "project-doc" else {}
+    if lane == "claude-md":
+        extra = {"role": "child", "dimension": "classic", "parentPath": "/w/CLAUDE.md",
+                 "parentPreImagePath": None}
+    prompt = _size_prompt(tmp_path, lane, "crit.json", **extra)
+    assert f"criterion {criterion}" in prompt
+
+
+@pytest.mark.parametrize("lane", sorted(LANES))
+def test_the_findings_schema_carries_the_plan_fields(tmp_path, lane):
+    dispatch = _workflow_dispatches(tmp_path, LANES[lane], _write(tmp_path, _args(lane)))[0]
+    item = dispatch["schema"]["properties"]["findings"]["items"]
+    props = item["properties"]
+    assert props["destinations"] == {"type": "array", "items": {"type": "string"},
+                                     "description": props["destinations"]["description"]}
+    assert set(props["size_target"]["properties"]) == {"lines", "tokens", "chars"}
+    assert props["shortfall"]["type"] == "boolean"
+    # Optional: a finding that is not a size or move finding omits them.
+    assert not {"destinations", "size_target", "shortfall"} & set(item["required"])
 
 
 def test_a_skill_reference_size_is_advisory_under_improve(tmp_path):

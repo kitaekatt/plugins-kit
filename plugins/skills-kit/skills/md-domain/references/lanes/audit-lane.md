@@ -227,6 +227,7 @@ resolve (main loop)
   -> render report (main loop)
   -> Q&A GATE (main loop)  : interactive decisions | inferred when non-interactive
   -> REMEDIATE (after-Q&A) : 1 file inline | 2+ files via <artifact>-remediate.js -> edits applied
+                             (apply mode: check_content_loss.py snapshot before, check after; Step 5a)
   -> final summary + "re-run to verify"
 ```
 
@@ -342,7 +343,10 @@ per-run overhead.
   `"${SKILLS_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}/skills/md-domain/workflow/<artifact>-detect.js"`
   (passed as described in "Passing a lane script to the Workflow tool" below)
   and `args = { files:[{path, ...artifact signals, ancestorClaudeMdPaths, standardsPaths, preImagePath}], disabledCriteria, review, refs }`.
-  One lane per file; returns `{ perFile, totals, review }`.
+  One lane per file; returns `{ perFile, totals, review }`. A file whose evidence
+  was cut short (a denied or truncated command) carries `evidenceIncomplete`
+  (criterion `evidence_incomplete`, JUDGMENT), counted in `totals.evidenceIncomplete`
+  before review filtering; it is never a clean result.
 
   The `refs` object carries `pluginRoot` and `venvPython` (every lane) plus
   the lane's document paths, all absolute. Per lane: `audit_skill` needs no
@@ -515,10 +519,13 @@ summary in three visible sections IN THIS ORDER, no hedging:
 
 1. **SERIOUS** -- "Found `<N>` serious issue(s) that require fixing" plus a
    one-line summary each. Never auto-fixed, never buried.
-2. **FIX** -- normally the count auto-applied and landing in the reviewable
-   remediation CL. **In REVIEW MODE nothing is auto-applied**, and neither is
-   anything when `fixMode` = `propose`, so in either case render it as the count
-   PROPOSED (in review mode, awaiting the step-4 decision), never as applied.
+2. **FIX** -- the count PENDING before Step 5 (`<N> pending`), because the report
+   precedes the edits and nothing has been applied yet; Step 6 reports what was
+   applied. A size FIX whose plan cannot reach its target (a shortfall) is not
+   executable: count it apart (`<S> not executable (shortfall)`). **In REVIEW
+   MODE nothing is auto-applied**, and neither is anything when `fixMode` =
+   `propose`, so in either case render it as the count PROPOSED (in review mode,
+   awaiting the step-4 decision), never as applied.
 3. **IMPROVE** -- "Audit found `<N>` improvement opportunit(ies). Do you want to
    discuss them?" plus one one-line pitch each.
 
@@ -545,7 +552,7 @@ Verdict: COMPLIANT | NON-COMPLIANT | DIFF-CLEAN | NOT-AUDITED
 ### SERIOUS -- Found <N> serious issue(s) that require fixing
 - <one-line summary per issue>   (never auto-fixed)
 
-### FIX -- <N> applied (in the reviewable remediation CL)   [review mode or fixMode=propose: "<N> proposed" -- nothing is applied]
+### FIX -- <N> pending; <S> not executable (shortfall)   [review mode or fixMode=propose: "<N> proposed" -- nothing is applied; Step 6 reports applied]
 - <criterion>: <what was corrected>
 
 ### IMPROVE -- Audit found <N> improvement opportunit(ies). Do you want to discuss them?
@@ -573,7 +580,16 @@ Verdict: COMPLIANT | NON-COMPLIANT | DIFF-CLEAN | NOT-AUDITED
   as-proposed / skip / a refined instruction). Surface a tight grouped set; do
   not dump a giant list. A declined IMPROVE is recorded in the target's
   `md-audit-declined:` frontmatter so a re-audit does not re-pitch it.
-- **If `non_interactive` is TRUE:** apply FIX findings (not when `fixMode` is `propose`), surface SERIOUS, and
+  **Scale gate.** When the FIX set holds a size relocation, a shortfall or a
+  removal, put ONE more question in this same gate before Step 5, never a second
+  round. Show the files, the FIX items per file, each relocation (block ->
+  destination, a new destination file marked as new), each shortfall (the size
+  it reaches, the target, the content that blocks it) and each removal with its
+  reason. Options: apply all (Recommended) / apply all but size relocations /
+  propose only. Choosing "apply all but size relocations" drops the relocation
+  items and leaves their findings open; "propose only" runs Step 5 with
+  `fixMode` = `propose`. A shortfall is never applied under any option.
+- **If `non_interactive` is TRUE:** apply FIX findings (not when `fixMode` is `propose`; no scale question is asked, and the scale preview goes in the Step 6 summary), surface SERIOUS, and
   infer each IMPROVE/SPECIAL decision from the taxonomy's `default_remediation`
   plus the file content -- record every inferred decision in the final summary so
   the user can see and reverse it. FIX findings need no decision (they apply by
@@ -604,31 +620,93 @@ without it, or with anything other than `apply` or `propose`, throws before it
 dispatches a lane; it never assumes `apply`.
 
 - **ONE file** -- apply inline with Edit (never when `fixMode` is `propose`).
+  The inline path follows the same write rules as a lane: write only the target
+  and the item's `destinations`; never Write over an existing file (Edit only;
+  Write is for a destination that does not exist yet); move a block by writing it
+  to the destination, reading the destination back, and only then replacing the
+  block with its pointer; never apply a shortfall item; edit nothing an item does
+  not name.
 - **TWO OR MORE files** -- call the Workflow tool with the script
   `"${SKILLS_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}/skills/md-domain/workflow/<artifact>-remediate.js"`
   (passed as in "Passing a lane script to the Workflow tool", Step 2)
-  and `args = { fixMode, perFile:[{path, remediations:[{criterion, taxonomy, bucket, line, instruction, decision}]}] }`.
-  One lane per file (disjoint files never conflict).
+  and `args = { fixMode, projectRoot, perFile:[{path, remediations:[{criterion, taxonomy, bucket, line, instruction, decision, destinations?, size_target?, shortfall?}]}] }`.
+  Carry `destinations`, `size_target` and `shortfall` verbatim from the findings;
+  `projectRoot` is required so a relative destination resolves. A lane writes
+  only its target and its destinations. Lanes whose write sets (target plus
+  destinations) intersect run in separate sequential waves, so one writer per
+  file still holds. The script returns a `summary` with `missing` (a requested
+  file whose lane returned nothing: report it, never drop it), `notExecuted`
+  (shortfall items, never dispatched) and `waves`.
 
 Remediation lanes do not classify -- they apply edits from the decided list.
 Carry exact before/after text for a before/after FIX; a lane records "failed"
 (not a guess) when the before-text no longer matches.
 
+### Step 5a -- Measure the remediation (apply mode)
+
+Both paths (the workflow and the inline one) run `scripts/check_content_loss.py`
+around the edits. It measures what a lane's "applied" cannot: lost content,
+undelivered moves, missing pointers and missed size targets. A lane's own report
+is not a measurement. It does not run when `fixMode` is `propose`.
+
+Before the FIRST edit, snapshot:
+
+```
+"${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${SKILLS_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}/skills/md-domain/scripts/check_content_loss.py" \
+  snapshot --root <projectRoot> --out <session scratchpad>/loss-snapshot.json \
+  --move <source>=<destination>... --whole-file-move <source>=<destination>... \
+  --target <path>=lines:<N>|tokens:<N>|chars:<N>... <every target and destination path>
+```
+
+Name every target and every destination, one `--move` per declared source and
+destination pair, one `--target` per size FIX (the 0.8X number, in the unit the
+limit uses), and one `--whole-file-move` per whole file the plan relocates. After
+the last lane finishes, run `check --root <projectRoot> --snapshot <snapshot>
+[--justify <justify file>]` with the same interpreter and script path.
+
+Remediation is incomplete until `check` exits 0. Exit 0 is not proof that nothing
+was lost. The check does not detect a change of unit order, or a change of meaning
+that keeps every unit's exact text. Units are keyed by heading path and exact text,
+so a heading rename, a unit moved under another heading in the same file, and a
+split unit each need a justification (`corrected:`). Case is significant, and
+fenced and indented code are compared exactly. The gate blocks on the errors it can
+detect; for the rest, read the diff -- the re-audit checks the standards, not what was lost. For each error, restore the
+lost content (or finish the move), then re-run `check`. An in-place edit is an
+error too, until it is justified. A unit that was changed or removed on purpose is
+justified in a justify file: one entry per unit id the check printed, with a reason
+that is exactly one of `falsified: <why>`, `default: <why>`,
+`corrected: <replacement text or post unit id>` (an in-place correction; the
+replacement must be new in the source file), `duplicate-of <path>:<line>` (exact
+unit equality within 3 lines) or `restated-at <path>:<line>: <why>` (a paraphrase
+you attest lives there). The script verifies the last three mechanically; an
+unverified reason is `justification_unverified`. A `restated-at` entry is an
+attestation, not a measurement: the check lists it apart under `reports.attested`,
+and Step 6 shows those entries for review. Read the unit before justifying it;
+never justify a unit unread, and never justify the whole list to get a clean exit.
+The snapshot and the justify file live in the session scratchpad, never in the
+project.
+
 ### Size remediation target (0.8 of the limit)
 
-When a remediation cuts a file, or a set of files that shares one total,
-because its size is over a limit X (lines, tokens or characters: a
-threshold whose breach is a FAIL, such as `import_max_lines` or
+When a remediation reduces a file, or a set of files that shares one total,
+by relocating content because its size is over a limit X (lines, tokens or
+characters: a threshold whose breach is a FAIL, such as `import_max_lines` or
 `wrapper_max_lines`, or a harness limit such as Claude Code's total for the
-instruction files it loads), the cut brings the size to 0.8X or less.
-Cutting to just under X is an incomplete remediation: the next small
-addition crosses X again, and the audit repeats to remove a few lines.
+instruction files it loads), the reduction brings the size to 0.8X or less.
+Stopping just under X is an incomplete remediation: the next small
+addition crosses X again, and the audit repeats to relocate a few lines.
 
-- A finding that proposes a size cut states the target number (0.8X) and
-  the current size.
-- When the cuts the audit can name do not reach 0.8X, the finding says so
-  and gives the shortfall. It does not present a cut that stops just under
-  X as complete.
+- A size finding states the target number (0.8X), the current size, and a
+  relocation plan: each block, its destination and its pointer. Content leaves
+  the file by moving; it is removed only when falsified, duplicated (the
+  surviving copy cited) or default, and content the standards keep inline is
+  never removed to meet a target.
+- When the relocations the audit can name do not reach 0.8X, the finding says so
+  and gives the shortfall. A shortfall plan is reported, not applied: the remediate
+  script returns it in `notExecuted` and dispatches no lane for it, and the finding
+  stays open. It does not present a reduction that stops just under X as complete.
+- Step 5a measures the outcome: a file that misses its target is incomplete even
+  when it is below the FAIL threshold.
 - Every size threshold breach is FAIL by default and routes to FIX; `size_violation: improve` makes it advisory with disposition IMPROVE, including R-3,
   PD-7 (agent-read documents only), skill-standards 3.1 and skill reference documents (skill-standards 10.2). Remediation targets 0.8X or less. CRP can
   guide placement, but cannot waive the threshold.
@@ -645,7 +723,15 @@ modified-file scope below -- no file changed, so a re-run reproduces the same
 verdict. Otherwise:
 
 Render: FIX applied per file, IMPROVE decisions (including inferred ones),
-SERIOUS still-open (never auto-applied), any failures. Remind the user that
+SERIOUS still-open (never auto-applied), any failures. Report the MEASURED
+numbers from the Step 5a check (pre and post sizes, each target met or missed;
+a `target_missed` file is incomplete even below the threshold, and every
+`restated-at` attestation listed for review), the script's
+`summary.missing` (a lane that returned nothing), `notExecuted` (shortfall items,
+still open) and every file marked `evidenceIncomplete` by detection: such a file
+is never reported as a clean acceptance, whatever its verdict says. In
+non-interactive mode this summary also carries the scale preview that Step 4
+would have shown. Remind the user that
 re-running the audit should now reproduce a clean (or reduced-FAIL) verdict --
 detection and remediation are separate passes, so the re-run IS the verification
 step. Scope the verification re-run to the files remediation actually MODIFIED;
@@ -840,6 +926,14 @@ this check is not evidence that an audit was good. Do not extend it into judging
 finding QUALITY: an exit code that depends on a model's opinion is no longer
 falsifiable, which is the property the check exists to preserve.
 
+When an unattended run also applies remediation (`fixMode` = `apply`), grounding
+is not the whole acceptance. The run is accepted only if, in addition,
+`scripts/check_content_loss.py` (Step 5a) exits 0 on the remediated tree, and no
+file whose detection reported `evidenceIncomplete` is recorded as a clean
+acceptance. The first condition replaces the lane's own "applied" report with a
+measurement; the second keeps a file whose evidence was cut short from reading as
+compliant. Neither condition judges the quality of a finding.
+
 The valid ids are parsed from the standards document at run time. Do not restate
 them in a caller's own checker -- a frozen copy drifts silently, and the first
 symptom is a CORRECT finding being rejected for citing an id the copy never
@@ -904,8 +998,10 @@ single source of truth.
   its checks in a lane; consume its JSON and present it under the Schema group.
   The cohesion judgment (CCP / CRP / ADP) is what the lane adds on top.
 - Every over-threshold size is FAIL by default and makes the file NON-COMPLIANT; `size_violation: improve` makes it advisory with disposition IMPROVE.
-  Route it to FIX and remediate to 0.8X or less; do not downgrade it through
-  CRP, an absent extraction candidate, or a declined improvement.
+  Route it to FIX and remediate to 0.8X or less by relocating content; do not
+  downgrade it through CRP, an absent extraction candidate, or a declined
+  improvement. A plan that cannot reach 0.8X states the shortfall and is not
+  applied.
 - Idempotency: criteria, taxonomy, and bucket assignments are fixed. The same
   input produces the same detected finding set and, in normal mode, the same
   verdict; do not re-rank or re-order findings session-to-session. The one
@@ -916,6 +1012,14 @@ single source of truth.
 - Do not reclassify findings the taxonomy has already settled. A classify lane's
   job is the category match plus judgment on OPTIONS within a category, not
   second-guessing the taxonomy.
+- Review the FIX instructions as a set before remediating. When many share one
+  defect (for example every size item says "cut to N" with no destination), the
+  guidance that produced them is wrong: correct the guidance and re-detect. Do
+  not override the findings one at a time, because the next run reproduces the
+  defect and the overrides record nothing.
+- A lane's self-report ("applied") is not a measurement. Lanes have reported
+  edits that missed their targets, and pointers to files that do not exist. The
+  acceptance evidence is the Step 5a check and the re-audit verdict.
 
 ## Anti-patterns
 
@@ -925,9 +1029,6 @@ single source of truth.
   IMPROVE/SPECIAL cases, and prevents a re-run from reproducing the findings.
   Instead: run detection to completion, render the verdict, gate, then remediate,
   then re-run to verify.
-- **Treat a hygiene threshold as a FAIL verdict.** The threshold is a
-  CRP-evaluation signal. Splitting a file whose sections all serve the same
-  reading task is a tool-call doubling, not a context-efficiency win.
 - **Per-finding user round-trips.** Batch every IMPROVE + SPECIAL finding into
   one foreground round. The cost of being wrong is one revert; the cost of
   friction is the user abandoning the audit.

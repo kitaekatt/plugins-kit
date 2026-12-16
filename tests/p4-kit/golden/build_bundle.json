@@ -32,12 +32,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -116,12 +113,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -334,6 +328,17 @@
     "get_workspace_root"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -363,12 +368,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -414,6 +413,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -439,12 +449,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -532,12 +536,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -750,6 +751,17 @@
     "get_workspace_root"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -779,12 +791,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -1053,6 +1059,17 @@
     "get_workspace_root"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -1274,6 +1291,17 @@
     "get_workspace_root"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -1364,12 +1392,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -1577,6 +1602,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -1602,12 +1638,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -1695,12 +1725,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -1779,12 +1806,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -1991,6 +2015,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -2016,12 +2051,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -2067,6 +2096,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -2092,12 +2132,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -2185,12 +2219,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -2269,12 +2300,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -2474,6 +2502,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -2499,12 +2538,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -2550,6 +2583,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -2575,12 +2619,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -2911,6 +2949,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -3029,12 +3078,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -3254,6 +3300,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -3279,12 +3336,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -3372,12 +3423,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -3456,12 +3504,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -3670,6 +3715,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -3695,12 +3751,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -3738,6 +3788,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -3763,12 +3824,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -3848,12 +3903,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -3932,12 +3984,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -4151,6 +4200,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -4176,12 +4236,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -4219,6 +4273,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -4244,12 +4309,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -4329,12 +4388,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -4534,6 +4590,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -4559,12 +4626,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -4652,12 +4713,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -4857,6 +4915,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -4882,12 +4951,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -4967,12 +5030,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": null,
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -5171,6 +5231,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -5196,12 +5267,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -5273,12 +5338,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -5477,6 +5539,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -5502,12 +5575,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -5587,12 +5654,9 @@
       "repository_path": "//depot/a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "//depot/old.py"
      }
     ],
@@ -5696,7 +5760,7 @@
        {
         "checks_run": [],
         "diagnostics": [
-         "Python source path is not repository-relative"
+         "Python post-image unavailable"
         ],
         "file": "//depot/old.py",
         "findings": [],
@@ -5747,6 +5811,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -5772,12 +5847,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "find_unreconciled",
@@ -5837,12 +5906,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -6047,6 +6113,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -6072,12 +6149,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -6165,12 +6236,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -6370,6 +6438,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -6395,12 +6474,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -6488,12 +6561,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -6693,6 +6763,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -6718,12 +6799,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -6813,12 +6888,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -7032,6 +7104,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -7057,12 +7140,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -7150,12 +7227,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -7271,7 +7345,7 @@
          "abs_path"
         ],
         "diagnostics": [
-         "repository snapshot unavailable"
+         "Python post-image unavailable"
         ],
         "file": "//depot/old.py",
         "findings": [],
@@ -7333,6 +7407,17 @@
     "get_workspace_root"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -7358,12 +7443,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "find_unreconciled",
@@ -7423,12 +7502,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -7636,6 +7712,17 @@
     "77"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#head"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -7661,12 +7748,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "fetch_file_content",
@@ -7928,6 +8009,17 @@
     "get_workspace_root"
    ],
    [
+    "run_p4",
+    [
+     "-ztag",
+     "fstat",
+     "-Ol",
+     "-T",
+     "depotFile,headType,fileSize",
+     "//depot/old.py#1"
+    ]
+   ],
+   [
     "resolve_local_paths",
     [
      "//depot/guide.md",
@@ -8015,12 +8107,9 @@
       "repository_path": "a.py"
      },
      {
-      "action": "delete",
       "depot": "//depot/old.py",
       "identifier": "//depot/old.py",
       "local": "<TMP>/ws/old.py",
-      "pre_image": "<TMP>/bundle/pre/old.py",
-      "pre_image_is_empty": false,
       "repository_path": "old.py"
      }
     ],
@@ -8136,7 +8225,7 @@
          "abs_path"
         ],
         "diagnostics": [
-         "repository snapshot unavailable"
+         "Python post-image unavailable"
         ],
         "file": "//depot/old.py",
         "findings": [],
@@ -8202,12 +8291,6 @@
     "//depot/a.py",
     "edit",
     "5"
-   ],
-   [
-    "materialize_preimage",
-    "//depot/old.py",
-    "delete",
-    "2"
    ],
    [
     "find_unreconciled",
