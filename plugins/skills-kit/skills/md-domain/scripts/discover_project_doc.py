@@ -480,6 +480,110 @@ def _compile_mention_regex(basenames: set[str]):
     return re.compile(rf"(?<!{_MENTION_CHARS}){prefix}({alts})(?![\w-]|\.\w)")
 
 
+_SIMPLE_NAME_RE = re.compile(r"[\w.-]+")
+_MENTION_CHAR_RE = re.compile(_MENTION_CHARS)
+_NON_MENTION_CHAR_RE = re.compile(r"[^\w./\\-]")
+_SEPARATOR_RE = re.compile(r"[/\\]")
+_WORD_CHAR_RE = re.compile(r"\w")
+
+
+class _RegexMentionScanner:
+    """The reference regex itself, for name sets the fast scanner cannot take."""
+
+    def __init__(self, basenames: set[str]):
+        self._rx = _compile_mention_regex(basenames)
+
+    def mentions(self, text: str):
+        for match in self._rx.finditer(text):
+            yield match.group(1), match.group(2)
+
+
+class _AnchoredMentionScanner:
+    """Yields exactly the (prefix, name) pairs `_compile_mention_regex` would.
+
+    The regex tries every candidate name at every word start, so its cost
+    grows with the name count times the text size; on large generated JSON
+    citers that ran to tens of minutes. This scanner first finds each name's
+    ANCHOR (its last extension, such as ".md", or the whole name when it has
+    none) with one small regex, then applies the reference regex's rule only
+    to the run of path characters around each hit:
+
+    * A mention starts where a run of path characters starts (the regex's
+      lookbehind), so there is at most one mention per run.
+    * The prefix is whole segments ending in a separator; the regex's greedy
+      prefix takes the DEEPEST segment start where a name matches.
+    * At that start, the longest name wins whose next character passes
+      `(?![\\w-]|\\.\\w)`.
+
+    Only valid when every name is made of `[\\w.-]` characters: then every
+    name lies inside one run. `_compile_mention_scanner` checks that.
+    """
+
+    def __init__(self, basenames: set[str]):
+        self._names = basenames
+        self._lengths = sorted({len(n) for n in basenames}, reverse=True)
+        anchors = set()
+        for name in basenames:
+            dot = name.rfind(".")
+            anchors.add(name[dot:] if dot > 0 and dot < len(name) - 1 else name)
+        self._anchor_re = re.compile(
+            "|".join(re.escape(a) for a in sorted(anchors, key=len, reverse=True))
+        )
+
+    def mentions(self, text: str):
+        run_end = -1
+        for hit in self._anchor_re.finditer(text):
+            if hit.start() < run_end:
+                continue  # This run was already scanned.
+            start = hit.start()
+            while start > 0 and _MENTION_CHAR_RE.match(text, start - 1):
+                start -= 1
+            after = _NON_MENTION_CHAR_RE.search(text, hit.start())
+            run_end = after.start() if after else len(text)
+            found = self._match_run(text, start, run_end)
+            if found is not None:
+                yield found
+
+    def _match_run(self, text: str, start: int, end: int):
+        seg_starts = [start]
+        seg_ends = []
+        for sep in _SEPARATOR_RE.finditer(text, start, end):
+            pos = sep.start()
+            seg_ends.append(pos)
+            if pos == seg_starts[-1]:
+                break  # An empty segment: the prefix cannot reach past it.
+            seg_starts.append(pos + 1)
+        if len(seg_ends) < len(seg_starts):
+            seg_ends.append(end)
+        for seg_start, seg_end in zip(reversed(seg_starts), reversed(seg_ends)):
+            for length in self._lengths:
+                stop = seg_start + length
+                if stop > seg_end:
+                    continue
+                name = text[seg_start:stop]
+                if name not in self._names:
+                    continue
+                if stop < seg_end and not (
+                    text[stop] == "." and not _WORD_CHAR_RE.match(text, stop + 1)
+                ):
+                    continue
+                return text[start:seg_start], name
+        return None
+
+
+def _compile_mention_scanner(basenames: set[str]):
+    """The citer scanner for these candidate names, or None when there are none.
+
+    Its `mentions(text)` yields the (prefix, name) pairs the reference regex
+    `_compile_mention_regex` matches, in order.
+    """
+    if not basenames:
+        return None
+    if all(_SIMPLE_NAME_RE.fullmatch(n) for n in basenames):
+        return _AnchoredMentionScanner(basenames)
+    return _RegexMentionScanner(basenames)
+
+
 def resolve_path_reference(
     target: str,
     citer_dir: Path,
@@ -549,22 +653,21 @@ def _resolve_mention(
 
 def _index_citer(
     path: Path,
-    mention_re,
+    scanner,
     by_basename: dict[str, list[Path]],
     inbound: dict[str, set[str]],
     root: Path | None = None,
     by_path: dict[str, Path] | None = None,
 ) -> None:
     """Record which candidates a single citer file's body mentions."""
-    if mention_re is None:
+    if scanner is None:
         return
     try:
         text = path.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return
     spath = str(path)
-    for match in mention_re.finditer(text):
-        prefix, name = match.group(1), match.group(2)
+    for prefix, name in scanner.mentions(text):
         credited = _resolve_mention(
             prefix + name, name, by_basename, path.parent, root, by_path
         )
@@ -597,7 +700,7 @@ def build_inbound_index(
     for candidate in candidates:
         by_basename.setdefault(candidate.name, []).append(candidate)
     by_path = {os.path.normpath(str(c)): c for c in candidates}
-    mention_re = _compile_mention_regex(set(by_basename))
+    scanner = _compile_mention_scanner(set(by_basename))
     inbound: dict[str, set[str]] = {str(c): set() for c in candidates}
 
     citers = [
@@ -616,12 +719,12 @@ def build_inbound_index(
     for path in citers:
         if path in ignored:
             continue
-        _index_citer(path, mention_re, by_basename, inbound, root, by_path)
+        _index_citer(path, scanner, by_basename, inbound, root, by_path)
 
     # Extra citers live OUTSIDE the project tree (plugin cache), so the
     # in-tree skip-segment check does not apply -- index them directly.
     for path in extra_citer_files or ():
-        _index_citer(path, mention_re, by_basename, inbound)
+        _index_citer(path, scanner, by_basename, inbound)
 
     return {key: sorted(Path(s) for s in paths) for key, paths in inbound.items()}
 

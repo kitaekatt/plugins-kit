@@ -53,6 +53,7 @@ Exit codes: 0 = clean (no errors), 1 = broken hard dependencies found.
 import argparse
 import fnmatch
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -67,6 +68,7 @@ if str(_PLUGIN_ROOT) not in sys.path:
     sys.path.insert(0, str(_PLUGIN_ROOT))
 
 from skills_kit_lib.corpus import PluginEntry, discover_corpus  # noqa: E402
+from skills_kit_lib.dirwalk import SKIP_DIR_NAMES, is_link_dir  # noqa: E402
 from skills_kit_lib.markdown_heuristics import (  # noqa: E402
     parse_frontmatter as _lib_parse_frontmatter,
 )
@@ -264,14 +266,28 @@ def find_project_skill_roots(base_dir: Path, expand: bool = True) -> list[Path]:
         return sorted(roots) if roots else [base_dir.resolve()]
     project_root = base_dir.parent.parent if is_claude_skills else base_dir
     if project_root.exists():
-        for skills_dir in project_root.rglob("skills"):
-            if (
-                skills_dir.is_dir()
-                and skills_dir.parent.name == ".claude"
-                and skills_dir.name == "skills"
-            ):
-                roots.add(skills_dir.resolve())
+        for skills_dir in _iter_claude_skills_dirs(project_root):
+            roots.add(skills_dir.resolve())
     return sorted(roots)
+
+
+def _iter_claude_skills_dirs(project_root: Path):
+    """Yield every `.claude/skills` directory under `project_root`.
+
+    Prunes the shared noise names (dirwalk.SKIP_DIR_NAMES: tmp/, .git/,
+    .venv/, node_modules/, build output) and never descends a symlink or
+    junction, as the other discoverers do. Unlike dirwalk.iter_dirs it DOES
+    descend other dot-directories, because nested project skills live under
+    them (`.teamcity/.claude/skills`).
+    """
+    for current, dirs, _files in os.walk(project_root):
+        current_path = Path(current)
+        if current_path.name == "skills" and current_path.parent.name == ".claude":
+            yield current_path
+        dirs[:] = [
+            d for d in dirs
+            if d not in SKIP_DIR_NAMES and not is_link_dir(current_path / d)
+        ]
 
 
 def find_user_skill_roots(base_dir: Path) -> list[Path]:

@@ -354,6 +354,26 @@ class TestUserDirRootExpansion:
         names = {s.name for s in ra.discover_skills(proj / ".claude" / "skills", "project")}
         assert names == {"a", "b"}
 
+    def test_project_expansion_skips_noise_directories(self, tmp_path):
+        """The implied-root walk prunes the shared noise names (tmp/, .git/,
+        .venv/, node_modules/, build output): a copy of the tree under tmp/
+        is not a project skill root, and walking those trees made one
+        discovery run on a large game project spend over a minute here."""
+        proj = tmp_path / "proj"
+        top = proj / ".claude" / "skills" / "a"
+        top.mkdir(parents=True)
+        (top / "SKILL.md").write_text(
+            "---\nname: a\ndescription: d\n---\n# A\n", encoding="utf-8"
+        )
+        for noise in ("tmp", ".git", ".venv", "node_modules", "Intermediate"):
+            copy = proj / noise / "copy" / ".claude" / "skills" / f"in_{noise.strip('.')}"
+            copy.mkdir(parents=True)
+            (copy / "SKILL.md").write_text(
+                "---\nname: x\ndescription: d\n---\n# X\n", encoding="utf-8"
+            )
+        roots = ra.find_project_skill_roots(proj / ".claude" / "skills")
+        assert roots == [(proj / ".claude" / "skills").resolve()]
+
 
 class TestUninstalledPluginRefsSuppressed:
     """A `/plugin:skill` reference whose plugin is not installed in THIS
