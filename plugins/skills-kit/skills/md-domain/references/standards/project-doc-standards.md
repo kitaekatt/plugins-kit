@@ -178,8 +178,14 @@ the size failure.
 **Test:** mechanical, from discover.py. Route the finding to FIX.
 
 **Severity:** FAIL (taxonomy J_size_signal, disposition FIX). A large
-single-task doc is still over the stated limit and must be compressed or
-restructured without losing rule meaning.
+single-task doc is still over the stated limit.
+
+**Remedy (move-only):** relocate blocks to named destinations (an existing
+file or a new one) and leave a pointer line for each, in a link form from
+`summarize_and_reference.link_forms` in `../cohesion-principles.md`. Removal is
+limited to falsified, duplicated or default content; verified content is never
+shortened or reworded to meet the target. When no relocation plan reaches
+0.8X, the finding states the shortfall and stays open.
 
 ## ADP (load-graph direction + discoverability)
 

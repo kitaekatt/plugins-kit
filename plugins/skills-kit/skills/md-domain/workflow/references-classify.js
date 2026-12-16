@@ -1,12 +1,12 @@
-// md-domain audit_references lane — CLASSIFY workflow (after-scan, before-Q&A phase).
+// md-domain audit_references lane -- CLASSIFY workflow (after-scan, before-Q&A phase).
 //
 // The scan itself stays a single references_audit.py run (fast, stdlib-only,
-// whole-corpus — there is nothing to parallelize there, and splitting it would
+// whole-corpus -- there is nothing to parallelize there, and splitting it would
 // fragment the skill pool). The agent work is what fans out: classify each
 // scanner finding into the A-K taxonomy and, for FIX findings, compute the exact
 // before/after edit. ONE lane per file-with-findings (so two lanes never edit the
 // same file, and FIX before/after text is computed against that file's real
-// content). Pure classification — NO file is modified here (remediation is a
+// content). Pure classification -- NO file is modified here (remediation is a
 // separate after-Q&A pass).
 //
 // Invoked by the md-domain SKILL.md (audit_references lane) only when 2+ files carry findings (the
@@ -306,7 +306,7 @@ function lanePrompt(f) {
     ? `Read the cross-reference standards / taxonomy reference at ${taxonomyDoc} for the full A-K detection signals, default remediations, and the background-agent brief template.`
     : `Use the A-K taxonomy from the audit lane's references special case (no standards / taxonomy doc path was provided).`
 
-  return `You are ONE lane of a references audit. Classify every finding for exactly one file. This is CLASSIFICATION ONLY — do not modify any file.
+  return `You are ONE lane of a references audit. Classify every finding for exactly one file. This is CLASSIFICATION ONLY -- do not modify any file.
 
 Target file: ${f.file}
 
@@ -359,7 +359,7 @@ const perFile = await laneParallel(input.files.map((f) => () =>
   // The model and effort come from args.laneModels through laneAgent (the lane
   // route above); nothing is inherited from the session and nothing is pinned here.
   laneAgent(f.file, lanePrompt(f), {
-    label: `classify:${f.file.split(/[\\/]/).pop()}`,
+    label: `classify:${f.file.replace(/\\/g, '/')}`,
     phase: 'Classify',
     schema: FILE_CLASSIFIED_SCHEMA,
   }).then((r) => (r ? { ...r, file: f.file } : null))
@@ -378,6 +378,6 @@ const totals = results.reduce((acc, r) => {
   return acc
 }, { fix: 0, serious: 0, improve: 0, silent: 0, special: 0, errors: 0 })
 
-log(`Classified findings in ${results.length}/${input.files.length} files — ${totals.errors} ERROR; dispositions SERIOUS=${totals.serious} FIX=${totals.fix} IMPROVE=${totals.improve} SPECIAL=${totals.special} (SILENT=${totals.silent} omitted)`)
+log(`Classified findings in ${results.length}/${input.files.length} files -- ${totals.errors} ERROR; dispositions SERIOUS=${totals.serious} FIX=${totals.fix} IMPROVE=${totals.improve} SPECIAL=${totals.special} (SILENT=${totals.silent} omitted)`)
 
 return { perFile: results, totals, routes: laneRoutes() }

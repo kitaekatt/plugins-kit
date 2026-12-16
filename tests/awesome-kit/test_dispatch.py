@@ -900,3 +900,83 @@ def test_real_preflight_probes_the_root_and_each_add_dir_in_the_launch_mode(tmp_
     paths = {item.path for item in blocked}
     assert paths == ({root, extra} if expect_blocked else set())
     assert list(root.iterdir()) == [] and list(extra.iterdir()) == []
+
+
+# --- Preflight probe argument: one line, no cmd.exe metacharacters ------------
+#
+# A Windows .cmd launcher (npm or scoop codex) runs its argv through cmd.exe,
+# which ends the command line at the first line break and rewrites % ! & | ^ < >.
+# The expected set is spelled out here, independent of dispatch.py's constant.
+
+_CMD_UNSAFE = "&|^<>%!\r\n"
+# dispatch.subprocess IS this module, so a monkeypatched run replaces it too.
+_REAL_RUN = subprocess.run
+
+
+def _captured_probe_argv(monkeypatch, tmp_path, prefix=("codex",), targets=None):
+    """Run dispatch._probe against a fake subprocess and return the argv it launched."""
+    seen: list[list[str]] = []
+    paths = targets if targets is not None else [tmp_path]
+
+    def fake_run(argv, **kwargs):
+        seen.append(list(argv))
+        out = json.dumps({str(path): None for path in paths})
+        return dispatch.subprocess.CompletedProcess(argv, 0, stdout=out + "\n", stderr="")
+
+    monkeypatch.setattr(dispatch.subprocess, "run", fake_run)
+    dispatch._probe(list(prefix), "workspace-write", [], tmp_path, [(path, "-C root") for path in paths], {})
+    assert len(seen) == 1
+    return seen[0]
+
+
+def test_probe_arguments_after_the_separator_are_one_line_without_cmd_metacharacters(tmp_path, monkeypatch):
+    argv = _captured_probe_argv(monkeypatch, tmp_path)
+    tail = argv[argv.index("--") + 1 :]
+    assert tail[:3] == [sys.executable, "-I", "-c"]
+    for argument in tail:
+        bad = [c for c in _CMD_UNSAFE if c in argument]
+        assert not bad, f"preflight argument {argument[:60]!r} carries {bad!r}"
+
+
+def test_probe_argument_round_trips_and_reports_writable_dirs_as_null(tmp_path, monkeypatch):
+    argv = _captured_probe_argv(monkeypatch, tmp_path)
+    script = argv[argv.index("--") + 4]
+    writable_a, writable_b = tmp_path / "a", tmp_path / "b"
+    writable_a.mkdir()
+    writable_b.mkdir()
+    missing = tmp_path / "missing"
+    proc = _REAL_RUN(
+        [sys.executable, "-I", "-c", script, str(writable_a), str(writable_b), str(missing)],
+        capture_output=True, text=True, check=True,
+    )
+    result = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert result[str(writable_a)] is None and result[str(writable_b)] is None
+    assert result[str(missing)].startswith("FileNotFoundError")
+    assert list(writable_a.iterdir()) == [] and list(writable_b.iterdir()) == []
+
+
+@pytest.mark.parametrize("bad", ["print(1)\nprint(2)", "print('50%')", "print(1)&print(2)", "a!b"])
+def test_a_probe_argument_with_a_newline_or_metacharacter_fails_loudly_before_launch(
+    tmp_path, monkeypatch, bad
+):
+    monkeypatch.setattr(dispatch, "_PROBE_ARGUMENT", bad)
+
+    def fail_run(*args, **kwargs):
+        raise AssertionError("codex must not be launched")
+
+    monkeypatch.setattr(dispatch.subprocess, "run", fail_run)
+    with pytest.raises(dispatch.PreflightError) as caught:
+        dispatch._probe(["codex"], "workspace-write", [], tmp_path, [(tmp_path, "-C root")], {})
+    assert "single line" in str(caught.value) and repr(bad[:20])[1:-1][:5] in str(caught.value)
+
+
+def test_a_target_path_with_a_cmd_metacharacter_is_refused_only_behind_a_cmd_launcher(tmp_path, monkeypatch):
+    odd = tmp_path / "R&D"
+    odd.mkdir()
+    cmd_prefix = ["cmd", "/c", r"C:\scoop\codex.CMD"]
+    monkeypatch.setattr(dispatch.subprocess, "run", lambda *a, **k: pytest.fail("launched"))
+    with pytest.raises(dispatch.PreflightError, match="R&D"):
+        dispatch._probe(cmd_prefix, "workspace-write", [], tmp_path, [(odd, "-C root")], {})
+    # A direct launcher (macOS, Linux) re-parses nothing, so the same path probes fine.
+    argv = _captured_probe_argv(monkeypatch, tmp_path, prefix=("codex",), targets=[odd])
+    assert str(odd) in argv

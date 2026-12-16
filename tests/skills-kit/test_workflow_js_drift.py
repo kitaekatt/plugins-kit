@@ -92,6 +92,14 @@ class TestCheckMode:
     def test_check_mode_passes_on_clean_tree(self):
         assert gen.check_remediate() == []
 
+    def test_every_workflow_script_is_ascii(self):
+        assert gen.check_ascii_only() == []
+
+    def test_a_non_ascii_byte_is_flagged(self, tmp_path, monkeypatch):
+        (tmp_path / "x.js").write_bytes("a \u2014 b\n".encode("utf-8"))
+        monkeypatch.setattr(gen, "WORKFLOW_DIR", tmp_path)
+        assert len(gen.check_ascii_only()) == 1
+
 
 class TestNoAccidentalTaggedTemplates:
     """A backtick inside a prompt template literal makes the lane UNRUNNABLE.
@@ -245,3 +253,85 @@ class TestReviewTotalsChunkCarriesSuppressedFindings:
         }.items():
             text = path.read_text(encoding="utf-8")
             assert "suppressedFindings" in text, lane
+
+
+class TestLabelKeysAreNotTruncated:
+    """An agent() label must identify its item: a basename label collides when
+    many items share it ("fix:CLAUDE.md" for every CLAUDE.md in a repo)."""
+
+    def test_shipped_scripts_carry_full_item_keys(self):
+        assert gen.check_label_keys() == []
+
+    @pytest.mark.parametrize("expr", [
+        "`fix:${f.path.split(/[\\\\/]/).pop()}`",
+        "`audit:${f.path.split(/[\\\\/]/).slice(-2).join('/')}`",
+        "'generate:' + root.split('/').pop()",
+        "`x:${f.path.split('/')[2]}`",
+    ])
+    def test_truncating_label_is_flagged(self, expr):
+        text = f"  laneAgent(k, p, {{\n    label: {expr},\n    phase: 'X',\n  }})\n"
+        problems = gen.label_key_problems_in_text("synthetic.js", text)
+        assert len(problems) == 1 and problems[0].startswith("synthetic.js:2:")
+
+    def test_continuation_line_truncation_is_flagged(self):
+        text = "label: (a ? 'x:' : 'y:') +\n  t.r.root.split('/').pop(),\n"
+        assert len(gen.label_key_problems_in_text("s.js", text)) == 1
+
+    def test_full_path_label_passes(self):
+        text = "label: `fix:${f.path.replace(/\\\\/g, '/')}`,\n"
+        assert gen.label_key_problems_in_text("s.js", text) == []
+
+
+class TestRemediateWriteRules:
+    """Every shipped remediate lane prompt carries the write-set, no-Write and
+    no-unlisted-edit clauses. The check reads the clause constants the template
+    renders, so it pins the producer rather than a spelling."""
+
+    def test_shipped_remediate_scripts_carry_every_clause(self):
+        assert gen.check_remediate_write_rules() == []
+
+    @pytest.mark.parametrize("clause", [
+        "REMEDIATE_WRITE_SET_CLAUSE", "REMEDIATE_NO_WRITE_CLAUSE",
+        "REMEDIATE_NO_UNLISTED_EDIT_CLAUSE"])
+    def test_a_script_missing_a_clause_is_flagged(self, clause):
+        lane = "audit_claude_md"
+        text = gen.render_remediate(lane).replace(getattr(gen, clause), "")
+        problems = gen.remediate_write_rule_problems("synthetic.js", text)
+        assert len(problems) == 1 and clause in problems[0]
+
+    def test_a_clause_outside_the_lane_prompt_does_not_count(self):
+        text = gen.render_remediate("audit_claude_md")
+        start = text.index("function lanePrompt(")
+        body_end = text.index("\n}", start)
+        lane_prompt = text[start:body_end]
+        # Move the rules out of the prompt into a comment above it.
+        stripped = text.replace(lane_prompt, lane_prompt.replace("${WRITE_RULES}", ""))
+        assert gen.remediate_write_rule_problems("synthetic.js", stripped)
+
+
+class TestDetectSizeIsRelocationNotCut:
+    """A detect prompt states a size target reached by relocation. The cut
+    phrasing produced bare deletions (64 of 87 size items in a measured run)."""
+
+    def test_shipped_detect_scripts_pass(self):
+        assert gen.check_detect_size_phrasing() == []
+
+    @pytest.mark.parametrize("phrase", [
+        "const lineCut = `cut to at most ${n} lines`",
+        "Target: over 60 lines -> Cut to 48 lines",
+        "cut it to at most ~2400 tokens",
+    ])
+    def test_cut_phrasing_is_flagged(self, phrase):
+        problems = gen.detect_size_phrasing_problems("x-detect.js", "a\n" + phrase + "\n")
+        assert len(problems) == 1 and problems[0].startswith("x-detect.js:2:")
+
+    def test_relocation_phrasing_passes(self):
+        text = "reduce to at most 48 lines by relocating\nthe shortcut to a file\n"
+        assert gen.detect_size_phrasing_problems("x-detect.js", text) == []
+
+    def test_a_size_detect_script_must_interpolate_the_rules(self, tmp_path, monkeypatch):
+        src = (gen.WORKFLOW_DIR / "skill-detect.js").read_text(encoding="utf-8")
+        target = tmp_path / "skill-detect.js"
+        target.write_text(src.replace("${EVIDENCE_RULE}", ""), encoding="utf-8")
+        problems = gen.detect_rule_use_problems(target)
+        assert len(problems) == 1 and "EVIDENCE_RULE" in problems[0]

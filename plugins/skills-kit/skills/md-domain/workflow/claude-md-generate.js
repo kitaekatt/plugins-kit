@@ -1409,7 +1409,7 @@ for (let w = 0; w < waves.length; w++) {
     // The model and effort come from args.laneModels through laneAgent (the
     // lane route above); nothing is inherited and nothing is pinned here.
     return laneAgent('generate:' + root, lanePrompt(s, root, writtenChildren), {
-      label: 'generate:' + root.split('/').pop(),
+      label: 'generate:' + root,
       phase: 'Generate',
       schema: DOC_SCHEMA,
       // The composition writes the document; a codex entry gets a workspace-write sandbox.
@@ -1442,7 +1442,7 @@ for (let w = 0; w < waves.length; w++) {
   if (proposers.length) {
     const verdicts = await laneParallel(proposers.map((r) => () =>
       laneAgent('verify-hoists:' + r.root, verifyPrompt(r), {
-        label: 'verify-hoists:' + r.root.split('/').pop(),
+        label: 'verify-hoists:' + r.root,
         phase: 'Generate',
         schema: VERIFY_SCHEMA,
       }).then((v) => (v ? { ...v, root: r.root } : null))
@@ -1536,7 +1536,7 @@ for (let w = 0; w < waves.length; w++) {
           : createPrompt(byRoot.get(t.r.root) || {}, t.r, t.verified),
         {
           label: (t.r.written ? 'apply-hoists:' : 'create-from-hoists:') +
-            t.r.root.split('/').pop(),
+            t.r.root,
           phase: 'Generate',
           schema: APPLY_SCHEMA,
           // Applying a verified hoist edits the document (workspace-write on codex).

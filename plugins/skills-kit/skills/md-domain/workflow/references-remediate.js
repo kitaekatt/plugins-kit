@@ -1,14 +1,16 @@
-// md-domain audit_references lane — REMEDIATE workflow (after-Q&A phase).
+// md-domain audit_references lane -- REMEDIATE workflow (after-Q&A phase).
 //
 // Fan-out remediation, one lane per file, applying the decided reference fixes
 // the main loop gathered during the Q&A gate (interactive IMPROVE/SPECIAL) or the
 // FIX bucket (auto-applied, no decision needed). Runs AFTER classification + the
-// user decision step — never folded into classification (detection and
+// user decision step -- never folded into classification (detection and
 // remediation stay separate so re-running the scan reproduces the same findings).
 //
-// One lane per FILE (not per finding) so two lanes never edit the same file
-// concurrently; within a lane, edits are applied in order. No worktree isolation:
-// lanes touch disjoint files, so they cannot conflict.
+// One lane per TARGET file (not per finding); within a lane, edits are
+// applied in order. A lane writes its target plus the destinations its items
+// declare, and nothing else. Lanes whose write sets (target + destinations,
+// after path normalization) meet run in separate sequential waves, so two
+// lanes never write one file concurrently. No worktree isolation.
 //
 // Invoked by the md-domain SKILL.md (audit_references lane) only when remediation work spans 2+
 // files (the multi-file threshold that equalizes Workflow-tool overhead). A
@@ -24,6 +26,11 @@
 //       after: string,                 // replacement text (before/after FIX)
 //       instruction: string,           // human-readable edit description (instruction-type FIX / IMPROVE / SPECIAL)
 //       decision: "apply"|"skip"|string  // user/inferred decision; free-text = refined instruction
+//       destinations?: string[],      // project-relative paths this item writes besides
+//                                     // the target; absent = it edits only the target
+//       size_target?: {lines?, tokens?, chars?},  // a size FIX's numeric target
+//       shortfall?: boolean,          // true: the size plan cannot reach its target;
+//                                     // reported in notExecuted, never dispatched
 //     } ]
 //   } ],
 //   fixMode: "apply"|"propose",  // REQUIRED: audit.fix_mode from
@@ -31,6 +38,9 @@
 //   laneModels: { run: [{id, effort}], dropped: [{id, effort, reason}] }
 //                               // REQUIRED: lane_models.remediate from
 //                               // scripts/resolve_standards.py; absent throws
+//   projectRoot: string|undefined
+//                               // OPTIONAL: the directory relative destinations resolve
+//                               // against for write-set comparison and in the prompt
 //   maxConcurrent: integer|undefined
 //                               // OPTIONAL: a positive integer bounding the agents in
 //                               // flight in each fan-out (a worker pool: a free slot
@@ -38,6 +48,9 @@
 //                               // unbounded apart from the runtime cap; any other
 //                               // value throws before any agent runs
 // }
+// Returns { perFile, summary: {applied, skipped, failed, missing, notExecuted, waves},
+//   missing: [lanes that returned no result], notExecuted: [shortfall items], routes };
+// propose mode returns { perFile (proposals), summary, fixMode, routes } unchanged.
 
 export const meta = {
   name: 'md-domain-references-remediate',
@@ -307,7 +320,21 @@ async function laneParallel(thunks) {
 }
 // lane-route: end
 
-// Drop files whose every edit is a skip — nothing to do, no lane needed.
+// destinations is OPTIONAL per edit: the project-relative paths the edit
+// writes besides its target (a move destination, a new file, a sibling it
+// edits). A lane writes its target and these paths and nothing else. Any value
+// other than an array of non-empty strings throws before any agent is
+// dispatched: a write the scheduler cannot see is a write two lanes can race on.
+for (const f of input.perFile) {
+  for (const e of (Array.isArray(f.edits) ? f.edits : [])) {
+    if (e.destinations !== undefined && !(Array.isArray(e.destinations) &&
+        e.destinations.every((d) => typeof d === 'string' && d.trim() !== ''))) {
+      throw new Error(`remediate.js: ${f.file}: edit destinations must be an array of non-empty project-relative paths or absent, got ${JSON.stringify(e.destinations)}.`)
+    }
+  }
+}
+
+// Drop files whose every edit is a skip -- nothing to do, no lane needed.
 const actionable = input.perFile.filter(
   (f) => Array.isArray(f.edits) && f.edits.some((e) => e.decision !== 'skip')
 )
@@ -330,22 +357,111 @@ if (input.fixMode === 'propose') {
   return { perFile: proposed, summary: { applied: 0, skipped: 0, failed: 0, proposed: proposedCount }, fixMode: 'propose', routes: laneRoutes() }
 }
 
+// A shortfall edit is a size plan that cannot reach its target without
+// removing content the standards protect. It is NOT executable: it is reported
+// in notExecuted and never dispatched, so no lane applies a partial plan as if it
+// were complete. A file whose only edits were shortfalls dispatches no lane.
+const SHORTFALL_REASON = 'shortfall: the size plan cannot reach its target without removing protected content; reported, never dispatched (audit-lane.md, Size remediation target)'
+const notExecuted = []
+const runnable = []
+for (const f of actionable) {
+  const kept = []
+  for (const e of f.edits) {
+    if (e.decision !== 'skip' && e.shortfall === true) {
+      notExecuted.push({ file: f.file, edit: e, reason: SHORTFALL_REASON })
+    } else {
+      kept.push(e)
+    }
+  }
+  if (kept.some((e) => e.decision !== 'skip')) runnable.push({ ...f, edits: kept })
+}
+
+// Write sets. A lane writes its target plus every destination its edits name.
+// Paths are compared after normalization: separators, '.', '..', repeated
+// slashes, a relative path resolved against args.projectRoot when given, and
+// case folded (two spellings of one file on a case-insensitive disk must not
+// land in one wave; folding can only add a wave, never merge two writers).
+const projectRoot = typeof input.projectRoot === 'string' && input.projectRoot !== '' ? input.projectRoot : null
+function normPath(p) {
+  let s = String(p).replace(/\\/g, '/')
+  const absolute = /^([A-Za-z]:)?\//.test(s)
+  if (!absolute && projectRoot) s = projectRoot.replace(/\\/g, '/') + '/' + s
+  const drive = /^[A-Za-z]:/.test(s) ? s.slice(0, 2) : ''
+  const rest = drive ? s.slice(2) : s
+  const out = []
+  for (const part of rest.split('/')) {
+    if (part === '' || part === '.') continue
+    if (part === '..') { if (out.length > 0 && out[out.length - 1] !== '..') out.pop(); else if (!rest.startsWith('/')) out.push('..') }
+    else out.push(part)
+  }
+  return (drive + (rest.startsWith('/') ? '/' : '') + out.join('/')).toLowerCase()
+}
+const destinationsOf = (f) => f.edits
+  .filter((e) => e.decision !== 'skip' && Array.isArray(e.destinations))
+  .flatMap((e) => e.destinations)
+const writeKeys = (f) => new Set([f.file, ...destinationsOf(f)].map(normPath))
+
+// Waves. A lane runs in the wave after the latest earlier lane whose write set
+// meets its own, so no two lanes in one wave share a write path and lanes that
+// share one run in input order. Each wave fans out through laneParallel; the
+// next wave starts when the previous one has finished, and its lanes Read the
+// files as the earlier wave left them.
+const laneKeys = runnable.map(writeKeys)
+const waveOf = []
+for (let i = 0; i < runnable.length; i++) {
+  let w = 0
+  for (let j = 0; j < i; j++) {
+    if ([...laneKeys[i]].some((k) => laneKeys[j].has(k))) w = Math.max(w, waveOf[j] + 1)
+  }
+  waveOf.push(w)
+}
+const waveCount = runnable.length === 0 ? 0 : Math.max(...waveOf) + 1
+
+// The files a lane may write and, per edit, the destinations and size
+// target it carries -- rendered into the lane prompt so the lane sees the same
+// write set the scheduler used.
+function writeSetText(f) {
+  const dests = [...new Set(destinationsOf(f))]
+  return 'Files this lane may write: ' + f.file + ' (the target)' +
+    (dests.length > 0 ? '; destinations: ' + dests.join(', ') : '; no destinations') +
+    (projectRoot ? '. Destinations are project-relative to ' + projectRoot + '.' : '. Destinations are project-relative to the working directory.')
+}
+function itemWrites(e) {
+  const out = []
+  if (Array.isArray(e.destinations) && e.destinations.length > 0) out.push('   destinations: ' + e.destinations.join(', '))
+  const t = e.size_target
+  if (t && typeof t === 'object') {
+    const parts = []
+    if (typeof t.lines === 'number') parts.push('at most ' + t.lines + ' lines')
+    if (typeof t.tokens === 'number') parts.push('at most ~' + t.tokens + ' tokens')
+    if (typeof t.chars === 'number') parts.push('at most ' + t.chars + ' characters')
+    if (parts.length > 0) out.push('   size target: ' + parts.join(', '))
+  }
+  return out.length > 0 ? '\n' + out.join('\n') : ''
+}
+const WRITE_RULES = `- WRITE SET: create or edit exactly the target and the destinations its items list, and no other file. A decision text (a refined instruction) cannot add a file outside that set; an item that needs a write outside it is recorded failed, with a note naming the file.
+- EDIT, NEVER REWRITE: change an existing file only with Edit, on the block an item names. Never use Write on a file that already exists, the target included; Write is only for creating a destination that does not exist yet.
+- NO UNLISTED EDITS: never shorten, reword, reorder or delete text that no item names. A size target is reached by the moves the items list, not by condensing other text; if the listed items do not reach it, apply them, state the resulting size in the note, and stop.
+- MOVE PROTOCOL, for an item that relocates a block: (1) put the block into its destination without changing its meaning (Edit an existing destination, Write a new one); (2) Read the destination back and confirm the block is there; (3) only then replace the source block with the pointer line the item names. If step 2 cannot confirm the block, leave the source untouched and record the item failed. Read every file before you edit it: a lane in an earlier wave may have changed a destination.`
+
 function lanePrompt(f) {
-  return `You are ONE lane of a references remediation pass. Apply the decided reference fixes to exactly one file. Make ONLY the edits listed; do not re-scan or fix anything not listed here.
+  return `You are ONE lane of a references remediation pass. Apply the decided reference fixes to one target file and the destinations its edits list. Do not re-scan or fix anything not listed here.
 
 Target file: ${f.file}
+${writeSetText(f)}
 
 Edits (apply in order):
 ${f.edits.map((e, i) => `${i + 1}. [${e.bucket} / category ${e.category}${e.line != null ? ` @ line ${e.line}` : ''}]
    ${e.before ? `before: ${JSON.stringify(e.before)}\n   after:  ${JSON.stringify(e.after)}` : `instruction: ${e.instruction}`}
-   decision: ${e.decision}`).join('\n')}
+   decision: ${e.decision}${itemWrites(e)}`).join('\n')}
 
 Rules:
 - decision "apply" + before/after present -> replace the exact before-text with the after-text at the cited line.
 - decision "apply" + instruction only -> perform the described edit (e.g. wrap a command in a fenced code block, add a per-file allow-stale frontmatter entry, delete a section).
 - decision "skip" -> do nothing for that item; record status "skipped".
 - any other decision text -> treat it as a refined instruction and apply THAT instead.
-- Use the Read tool to load the file first, then Edit to make precise changes. Preserve surrounding formatting.
+${WRITE_RULES}
+- Use the Read tool to load each file first, then Edit to make precise changes. Preserve surrounding formatting.
 - If the before-text no longer matches (the file changed) or the edit is ambiguous, record status "failed" with a short note rather than guessing.
 
 Return a summary: counts of applied/skipped/failed and a per-item action list.`
@@ -354,25 +470,38 @@ Return a summary: counts of applied/skipped/failed and a per-item action list.`
 phase('Remediate')
 // The model and effort come from args.laneModels through laneAgent (the lane
 // route above); nothing is inherited from the session and nothing is pinned here.
-const results = await laneParallel(actionable.map((f) => () =>
-  laneAgent(f.file, lanePrompt(f), {
-    label: `fix:${f.file.split(/[\\/]/).pop()}`,
-    phase: 'Remediate',
-    schema: FILE_RESULT_SCHEMA,
-    // Apply mode edits files; a codex entry gets a workspace-write sandbox.
-    access: 'write',
-  }).then((r) => (r ? { ...r, file: f.file } : null))
-))
+const results = new Array(runnable.length).fill(null)
+for (let w = 0; w < waveCount; w++) {
+  const members = runnable.map((f, i) => i).filter((i) => waveOf[i] === w)
+  if (waveCount > 1) log(`Remediate wave ${w + 1}/${waveCount}: ${members.length} files`)
+  const waveResults = await laneParallel(members.map((i) => () =>
+    laneAgent(runnable[i].file, lanePrompt(runnable[i]), {
+      label: `fix:${runnable[i].file.replace(/\\/g, '/')}`,
+      phase: 'Remediate',
+      schema: FILE_RESULT_SCHEMA,
+      // Apply mode edits files; a codex entry gets a workspace-write sandbox.
+      access: 'write',
+    }).then((r) => (r ? { ...r, file: runnable[i].file } : null))
+  ))
+  members.forEach((i, k) => { results[i] = waveResults[k] })
+}
 
-const summary = results.filter(Boolean).reduce(
+// Reconcile requested against returned. A lane that returned nothing (its
+// route exhausted, or the agent died) is listed in missing and counted: its
+// edits are unknown, and dropping it would read as a file with nothing to do.
+const missing = runnable
+  .filter((f, i) => !results[i])
+  .map((f) => ({ file: f.file, reason: 'the lane returned no result (route exhausted or agent error); its edits are unknown -- inspect the file before re-running' }))
+const returned = results.filter(Boolean)
+const summary = returned.reduce(
   (acc, r) => {
     acc.applied += r.applied
     acc.skipped += r.skipped
     acc.failed += r.failed
     return acc
   },
-  { applied: 0, skipped: 0, failed: 0 }
+  { applied: 0, skipped: 0, failed: 0, missing: missing.length, notExecuted: notExecuted.length, waves: waveCount }
 )
-log(`Remediation across ${results.filter(Boolean).length} files — applied ${summary.applied}, skipped ${summary.skipped}, failed ${summary.failed}`)
+log(`Remediation across ${returned.length}/${runnable.length} files in ${waveCount} wave(s) -- applied ${summary.applied}, skipped ${summary.skipped}, failed ${summary.failed}; ${missing.length} missing (no lane result), ${notExecuted.length} not executed (shortfall)`)
 
-return { perFile: results.filter(Boolean), summary, routes: laneRoutes() }
+return { perFile: returned, summary, missing, notExecuted, routes: laneRoutes() }

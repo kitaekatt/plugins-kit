@@ -12,9 +12,12 @@ cohesion-principles `project_reference_md` role + the skill-maturation pipeline:
 Skill-attached references (`*/skills/*/references/*.md`) and CLAUDE.md / SKILL.md
 files are deliberately EXCLUDED -- they are audited by md-domain's skill audit
 and claude-md audit lanes respectively. Vendored / generated trees are skipped,
-as are symlinked and junctioned directories. `.txt` files count as docs except
-tool inputs and license texts named in NON_DOC_TXT_PATTERNS (CMakeLists.txt,
-requirements*.txt, LICENSE*, ...).
+as are symlinked and junctioned directories. `.txt` files count as docs only
+when they are prose: not a tool input or license text named in
+NON_DOC_TXT_PATTERNS (CMakeLists.txt, requirements*.txt, LICENSE*, ...), and
+the first 16 KB reads as prose (at least 40% of non-blank lines carry three or
+more words containing a letter), so ID lists, host lists and numeric tables are
+not documents. Only `.txt` content is read for this; .md/.mdx/.rst never are.
 
 Usage:
     python discover_project_doc.py           # numbered list, scan root = cwd
@@ -94,7 +97,7 @@ MARKDEEP_SUFFIX = ".md.html"
 # so LICENSE.md and requirements.md are untouched.
 NON_DOC_TXT_PATTERNS = (
     "cmakelists.txt", "requirements*.txt", "constraints*.txt",
-    "license*", "licence*", "copying*", "notice*", "ofl*",
+    "license*", "licence*", "copying*", "copyright*", "notice*", "ofl*",
     "sources.txt", "robots.txt", "top_level.txt", "dependency_links.txt",
 )
 
@@ -327,6 +330,30 @@ def is_doc_file(name: str) -> bool:
     return suffix in DOC_EXT
 
 
+TXT_PROSE_READ_BYTES = 16384
+# A line is prose-like with >= 3 whitespace-separated tokens containing a letter.
+# 0.4 keeps notes full of short bullets/headings (typically 50-90% prose-like)
+# and rejects one-token-per-line lists and numeric tables (0%).
+TXT_PROSE_MIN_WORDS = 3
+TXT_PROSE_MIN_SHARE = 0.4
+
+
+def is_prose_txt(path: Path) -> bool:
+    """True when the first TXT_PROSE_READ_BYTES of a `.txt` read as prose.
+    A read error propagates (fail loudly)."""
+    with path.open("rb") as fh:
+        head = fh.read(TXT_PROSE_READ_BYTES).decode("utf-8", errors="ignore")
+    lines = [ln for ln in head.splitlines() if ln.strip()]
+    if not lines:
+        return False
+    prose = sum(
+        1 for ln in lines
+        if sum(1 for tok in ln.split() if any(c.isalpha() for c in tok))
+        >= TXT_PROSE_MIN_WORDS
+    )
+    return prose / len(lines) >= TXT_PROSE_MIN_SHARE
+
+
 def classify_kind(path: Path) -> str:
     """Classify a doc-shaped path into the kind the audit cares about."""
     name = path.name
@@ -434,6 +461,8 @@ def collect_candidates(
         if not is_doc_file(path.name):
             continue
         if _has_skipped_segment(path, root):
+            continue
+        if path.suffix.lower() == ".txt" and not is_prose_txt(path):
             continue
         out.append(path)
     # Drop paths the project's VCS ignore rules cover (build artifacts like

@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import base64
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 import importlib
 import json
+import ntpath
 import os
 from pathlib import Path
 import re
@@ -309,6 +311,16 @@ def _auto_compact_policy(project_root: Path) -> tuple[int | None, str | None]:
 # that out first, in seconds: it runs a probe in the same sandbox the unit
 # would get and refuses the launch when a root the unit needs is not writable.
 #
+# The probe script reaches the sandbox as ONE `-c` argument that is a single
+# line free of cmd.exe metacharacters: a base64 wrapper around `_PROBE_SOURCE`.
+# A Windows npm or scoop codex is a `.cmd` launcher that CreateProcess runs
+# through `cmd /c`, and cmd.exe ends the command line at the first line break
+# and rewrites `%` and `!`, so the multi-line source arrived as an empty script
+# (python printed nothing, exited 0, and the preflight refused every launch).
+# Measured 2026-12-16, codex-cli 0.161.0-alpha.2, Windows 11. The base64
+# alphabet has none of those characters. `_refuse_cmd_unsafe` fails the
+# preflight loudly if an edit puts one back.
+#
 # `codex sandbox` is the probe host. Measured on codex-cli 0.172.0 (macOS):
 # with `-c sandbox_mode="<mode>"` it applies the same policy as `codex exec -s
 # <mode>` -- the process cwd is the workspace root, /tmp and $TMPDIR are
@@ -339,6 +351,12 @@ for path in sys.argv[1:]:
         result[path] = None
 print(json.dumps(result))
 """ % PREFLIGHT_PREFIX
+_PROBE_ARGUMENT = "import base64;exec(base64.b64decode('%s'))" % (
+    base64.b64encode(_PROBE_SOURCE.encode("ascii")).decode("ascii")
+)
+# What cmd.exe cannot carry through a .cmd launcher; the same set as
+# llm_kit.adapters._cmd_shell.REFUSED_CHARACTERS (a private module, so not imported).
+_CMD_UNSAFE_CHARACTERS = ("&", "|", "^", "<", ">", "%", "!", "\r", "\n")
 
 
 class PreflightError(RuntimeError):
@@ -410,6 +428,33 @@ def _git_dirs(root: Path, env: dict[str, str]) -> list[tuple[Path, str]]:
     return found
 
 
+def _is_cmd_launcher(part: str) -> bool:
+    """Whether `part` names cmd.exe, as a Windows .cmd launcher's argv starts."""
+    return ntpath.splitext(ntpath.basename(part))[0].casefold() == "cmd"
+
+
+def _refuse_cmd_unsafe(argv: Sequence[str], *, behind_cmd: bool) -> None:
+    """Refuse an argv that cmd.exe would truncate or rewrite, naming the argument.
+
+    The probe script is always checked: it is ours, and a line break or `%` in
+    it silently turns the probe into an empty script on a Windows .cmd launcher.
+    The interpreter and target paths are checked only behind `cmd`, where a
+    path with `&` or `!` would be re-parsed; elsewhere they pass unchanged.
+    """
+    tail = argv[argv.index("--") + 1 :]
+    checked = tail if behind_cmd else [_PROBE_ARGUMENT]
+    for argument in checked:
+        found = [char for char in _CMD_UNSAFE_CHARACTERS if char in argument]
+        if found:
+            shown = argument if len(argument) <= 240 else argument[:80] + "..."
+            raise PreflightError(
+                f"preflight argument {shown!r} must be a single line without cmd.exe "
+                f"metacharacters, but carries {found!r}; a Windows .cmd launcher would run it "
+                "through cmd.exe, which truncates at a line break and rewrites % and !. "
+                "No codex unit was launched."
+            )
+
+
 def _probe(
     prefix: Sequence[str], sandbox: str, configs: Sequence[str], cwd: Path,
     targets: Sequence[tuple[Path, str]], env: dict[str, str],
@@ -418,8 +463,9 @@ def _probe(
     argv = [*prefix, "sandbox"]
     for pair in configs:
         argv += ["-c", pair]
-    argv += ["-c", f'sandbox_mode="{sandbox}"', "--", sys.executable, "-I", "-c", _PROBE_SOURCE]
+    argv += ["-c", f'sandbox_mode="{sandbox}"', "--", sys.executable, "-I", "-c", _PROBE_ARGUMENT]
     argv += [str(path) for path, _ in targets]
+    _refuse_cmd_unsafe(argv, behind_cmd=any(_is_cmd_launcher(part) for part in prefix))
     proc = subprocess.run(argv, cwd=str(cwd), env=env, capture_output=True, text=True, check=False)
     lines = proc.stdout.strip().splitlines()
     try:
@@ -428,7 +474,8 @@ def _probe(
         results = None
     if not isinstance(results, dict) or set(results) != {str(path) for path, _ in targets}:
         raise PreflightError(
-            f"the sandbox probe did not report (exit {proc.returncode}): {shlex.join(argv[:-len(targets)])}\n"
+            f"the sandbox probe did not report (exit {proc.returncode}): "
+            f"{shlex.join(argv[: argv.index('--') + 1])} ...\n"
             f"stdout: {proc.stdout.strip()}\nstderr: {proc.stderr.strip()}"
         )
     return [Blocked(path, role, results[str(path)]) for path, role in targets if results[str(path)]]
