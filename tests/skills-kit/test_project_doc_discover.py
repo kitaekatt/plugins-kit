@@ -273,9 +273,8 @@ class TestCitationResolution:
         cands = pd.collect_candidates(tmp_path)
         inbound = pd.build_inbound_index(tmp_path, cands)
 
-        assert pd.describe(near, inbound, tmp_path)["cited_by"] == [
-            "relay/chat/AGENTS.md"
-        ]
+        cited_by = pd.describe(near, inbound, tmp_path)["cited_by"]
+        assert [Path(c).as_posix() for c in cited_by] == ["relay/chat/AGENTS.md"]
         assert pd.describe(far, inbound, tmp_path)["inbound_citations"] == 0
 
     def test_a_citer_in_a_gitignored_directory_is_not_counted(self, tmp_path):
@@ -354,13 +353,13 @@ class TestWalkAndScanEfficiency:
         monkeypatch.setattr(Path, "read_text", _counting_read_text)
 
         compile_calls = {"n": 0}
-        real_compile = pd._compile_mention_regex
+        real_compile = pd._compile_mention_scanner
 
         def _counting_compile(basenames):
             compile_calls["n"] += 1
             return real_compile(basenames)
 
-        monkeypatch.setattr(pd, "_compile_mention_regex", _counting_compile)
+        monkeypatch.setattr(pd, "_compile_mention_scanner", _counting_compile)
 
         pd.build_inbound_index(tmp_path, candidates)
 
@@ -712,6 +711,77 @@ class TestMentionPrefixIsSegmented:
         start = time.perf_counter()
         assert rx.search(text) is None
         assert time.perf_counter() - start < 0.5
+
+
+class TestMentionScannerMatchesReferenceRegex:
+    """The citer scan uses a scanner, not the reference regex
+    (_compile_mention_regex), because the regex tries every candidate name at
+    every word start: on a project with ~1,000 candidate docs and generated
+    JSON citers of hundreds of MB, one discovery run took over ten minutes.
+    The scanner must report exactly the (prefix, name) mentions the regex
+    reports, so the regex stays the definition of a mention."""
+
+    NAMES = {
+        "notes.md", "release-notes.md", "cited.md", "README.md", "a.md",
+        "guide.md.html", "b.md.html", "x.txt", "README", "v1.2.rst", "n-1.md",
+    }
+    ALPHABET = list("ab.-_/\\ \n:\"'(`") + ["notes", "md", "html", "README", "txt", "\u00e9"]
+
+    @staticmethod
+    def _regex_mentions(names, text):
+        rx = pd._compile_mention_regex(names)
+        return [(m.group(1), m.group(2)) for m in rx.finditer(text)]
+
+    def test_scanner_agrees_with_regex_on_fixed_cases(self):
+        scanner = pd._compile_mention_scanner(self.NAMES)
+        cases = [
+            "see release-notes.md for details",
+            "see docs/release-notes.md and a\\b\\notes.md.",
+            "notes.md.bak x/y/notes.md.bak ../ref/cited.md",
+            "a.md/notes.md a.md//notes.md /docs/cited.md //x/a.md",
+            "guide.md.html b.md.html.md README README.md READMEx",
+            "x.txt, (x.txt) `x.txt` x.txt.- x.txt..md v1.2.rst n-1.md",
+            "\\u88ab" * 40 + "cited.md",
+            "",
+        ]
+        for text in cases:
+            assert list(scanner.mentions(text)) == self._regex_mentions(self.NAMES, text), text
+
+    def test_scanner_agrees_with_regex_on_random_text(self):
+        import random
+        rng = random.Random(20261216)
+        names = self.NAMES
+        scanner = pd._compile_mention_scanner(names)
+        pieces = self.ALPHABET + sorted(names)
+        for _ in range(3000):
+            text = "".join(rng.choice(pieces) for _ in range(rng.randint(0, 25)))
+            assert list(scanner.mentions(text)) == self._regex_mentions(names, text), repr(text)
+
+    def test_name_outside_the_simple_set_falls_back_to_the_regex(self):
+        names = {"My Notes.md", "cited.md"}
+        scanner = pd._compile_mention_scanner(names)
+        text = "see docs/My Notes.md and cited.md"
+        assert list(scanner.mentions(text)) == self._regex_mentions(names, text)
+
+    def test_scan_cost_does_not_grow_with_candidate_count(self):
+        """2,000 candidate names over 4 MB of JSON-like text with no candidate
+        extension in it. The names start with varied characters, as real doc
+        names do: the reference regex takes about 5 s here. The scanner must
+        not depend on the name count."""
+        import random
+        import string
+        import time
+        rng = random.Random(1)
+        names = {
+            "".join(rng.choice(string.ascii_letters + "_") for _ in range(rng.randint(4, 14)))
+            + rng.choice([".md", ".md.html", ".txt"])
+            for _ in range(2000)
+        }
+        text = '{"id": 12345, "name": "Item_Name_0001", "value": 1.25},\n' * 70000
+        scanner = pd._compile_mention_scanner(names)
+        start = time.perf_counter()
+        assert list(scanner.mentions(text)) == []
+        assert time.perf_counter() - start < 2.0
 
 
 class TestSkippedDirsReporting:
