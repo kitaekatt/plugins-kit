@@ -334,6 +334,77 @@ for (const f of input.perFile) {
   }
 }
 
+// Paths are compared after normalization: separators, '.', '..', repeated
+// slashes, a relative path resolved against args.projectRoot when given, and
+// case folded (two spellings of one file on a case-insensitive disk must not
+// land in one wave; folding can only add a wave, never merge two writers).
+const projectRoot = typeof input.projectRoot === 'string' && input.projectRoot !== '' ? input.projectRoot : null
+function normPath(p) {
+  let s = String(p).replace(/\\/g, '/')
+  const absolute = /^([A-Za-z]:)?\//.test(s)
+  if (!absolute && projectRoot) s = projectRoot.replace(/\\/g, '/') + '/' + s
+  const drive = /^[A-Za-z]:/.test(s) ? s.slice(0, 2) : ''
+  const rest = drive ? s.slice(2) : s
+  const out = []
+  for (const part of rest.split('/')) {
+    if (part === '' || part === '.') continue
+    if (part === '..') { if (out.length > 0 && out[out.length - 1] !== '..') out.pop(); else if (!rest.startsWith('/')) out.push('..') }
+    else out.push(part)
+  }
+  return (drive + (rest.startsWith('/') ? '/' : '') + out.join('/')).toLowerCase()
+}
+
+// Size edits keep every destination in the source's directory scope
+// (claude-md-standards.md R-3, project-doc-standards.md PD-7, skill-standards.md
+// 3.1). A size remedy chooses only the form -- inline, or a document the source
+// references inside its scope -- never the directory; moving content to another
+// directory is only a scoping finding's remedy. A Workflow script has no
+// filesystem, so this guard applies the lexical part of the rule: the
+// destination sits in the scope directory or below it, is no CLAUDE.md-family
+// file, and is not under a directory whose CLAUDE.md this run names.
+// scripts/check_content_loss.py snapshot, which both remediation paths run
+// before the first edit, applies the full rule (any subdirectory holding its
+// own CLAUDE.md). An out-of-scope size edit throws before any agent is
+// dispatched, in both fix modes, naming every offender.
+const SIZE_TAXONOMIES = new Set(['F_hygiene_threshold', 'J_size_signal', 'J_hygiene_threshold'])
+const SIZE_CRITERIA = new Set(['crp_size_signal', 'R-3', 'PD-7'])
+const CLAUDE_NAMES = new Set(['claude.md', 'claude.local.md', 'agents.md'])
+const SCOPE_OWNER_NAMES = new Set(['claude.md', 'claude.local.md', 'agents.md'])
+const isSizeItem = (x) => x.size_target !== undefined || x.shortfall !== undefined ||
+  SIZE_TAXONOMIES.has(x.taxonomy) || SIZE_CRITERIA.has(x.criterion)
+const dirOf = (p) => { const i = p.lastIndexOf('/'); return i < 0 ? '' : p.slice(0, i) }
+const baseOf = (p) => p.slice(p.lastIndexOf('/') + 1)
+const isAbs = (p) => /^([A-Za-z]:)?[\\/]/.test(String(p))
+const inDir = (d, scope) => d === scope || (scope === '' ? !(d === '..' || d.startsWith('../')) : d.startsWith(scope + '/'))
+function scopeDirOf(target) { return dirOf(normPath(target)) }
+const ownerDirs = input.perFile
+  .map((f) => normPath(f.file))
+  .filter((p) => SCOPE_OWNER_NAMES.has(baseOf(p)))
+  .map(dirOf)
+function sizeScopeViolation(target, dest) {
+  if (!projectRoot && isAbs(target) !== isAbs(dest)) return 'cannot be compared with the target without args.projectRoot'
+  const scope = scopeDirOf(target)
+  const d = normPath(dest)
+  if (CLAUDE_NAMES.has(baseOf(d))) return `it is a ${baseOf(String(dest).replace(/\\/g, '/'))} file, another directory's guidance and never a size destination`
+  if (!inDir(dirOf(d), scope)) return `it is outside the source's directory scope (${scope === '' ? 'the project root' : scope + '/'})`
+  const owner = ownerDirs.find((o) => o !== scope && inDir(o, scope) && inDir(dirOf(d), o))
+  if (owner !== undefined) return `${owner}/ holds its own CLAUDE.md, so it is in that directory's scope`
+  return null
+}
+const scopeRefusals = []
+for (const f of input.perFile) {
+  (Array.isArray(f.edits) ? f.edits : []).forEach((e, n) => {
+    if (e.decision === 'skip' || !isSizeItem(e) || !Array.isArray(e.destinations)) return
+    for (const dest of e.destinations) {
+      const why = sizeScopeViolation(f.file, dest)
+      if (why) scopeRefusals.push(`- ${f.file} edit ${n + 1} (${e.category ?? '?'} / ${e.taxonomy ?? '?'}, line ${e.line ?? '?'}): destination ${dest}: ${why}`)
+    }
+  })
+}
+if (scopeRefusals.length > 0) {
+  throw new Error(`remediate.js: size edit(s) out of directory scope; nothing dispatched:\n${scopeRefusals.join('\n')}\nRule: a size remedy changes only the form (inline, or a document the source references inside its own directory scope) and never the directory. Moving content to another directory is only the remedy of a scoping finding with a cited cause (cohesion-principles.md), never part of a size plan; a destination over its own limit is its own finding, or the plan states a shortfall (claude-md-standards.md R-3, project-doc-standards.md PD-7, skill-standards.md 3.1).`)
+}
+
 // Drop files whose every edit is a skip -- nothing to do, no lane needed.
 const actionable = input.perFile.filter(
   (f) => Array.isArray(f.edits) && f.edits.some((e) => e.decision !== 'skip')
@@ -376,26 +447,8 @@ for (const f of actionable) {
   if (kept.some((e) => e.decision !== 'skip')) runnable.push({ ...f, edits: kept })
 }
 
-// Write sets. A lane writes its target plus every destination its edits name.
-// Paths are compared after normalization: separators, '.', '..', repeated
-// slashes, a relative path resolved against args.projectRoot when given, and
-// case folded (two spellings of one file on a case-insensitive disk must not
-// land in one wave; folding can only add a wave, never merge two writers).
-const projectRoot = typeof input.projectRoot === 'string' && input.projectRoot !== '' ? input.projectRoot : null
-function normPath(p) {
-  let s = String(p).replace(/\\/g, '/')
-  const absolute = /^([A-Za-z]:)?\//.test(s)
-  if (!absolute && projectRoot) s = projectRoot.replace(/\\/g, '/') + '/' + s
-  const drive = /^[A-Za-z]:/.test(s) ? s.slice(0, 2) : ''
-  const rest = drive ? s.slice(2) : s
-  const out = []
-  for (const part of rest.split('/')) {
-    if (part === '' || part === '.') continue
-    if (part === '..') { if (out.length > 0 && out[out.length - 1] !== '..') out.pop(); else if (!rest.startsWith('/')) out.push('..') }
-    else out.push(part)
-  }
-  return (drive + (rest.startsWith('/') ? '/' : '') + out.join('/')).toLowerCase()
-}
+// Write sets. A lane writes its target plus every destination its edits name,
+// compared after normPath (above).
 const destinationsOf = (f) => f.edits
   .filter((e) => e.decision !== 'skip' && Array.isArray(e.destinations))
   .flatMap((e) => e.destinations)

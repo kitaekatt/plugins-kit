@@ -182,7 +182,14 @@ single-task doc is still over the stated limit.
 
 **Remedy (move-only):** relocate blocks to named destinations (an existing
 file or a new one) and leave a pointer line for each, in a link form from
-`summarize_and_reference.link_forms` in `../cohesion-principles.md`. Removal is
+`summarize_and_reference.link_forms` in `../cohesion-principles.md`. Every
+destination stays in the doc's directory scope: the doc's own directory or
+below it, where the nearest CLAUDE.md at or above the destination's directory
+is the same as the doc's (never a subdirectory with its own CLAUDE.md, a
+sibling, a parent, or a CLAUDE.md, CLAUDE.local.md or AGENTS.md file). Size
+never changes the directory: a destination over its own limit is its own PD-7
+finding, and moving content to another directory is only the remedy of a
+scoping finding with a cited cause, never part of a size plan. Removal is
 limited to falsified, duplicated or default content; verified content is never
 shortened or reworded to meet the target. When no relocation plan reaches
 0.8X, the finding states the shortfall and stays open.
