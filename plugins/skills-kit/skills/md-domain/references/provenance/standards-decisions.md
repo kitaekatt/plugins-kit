@@ -930,4 +930,36 @@ claude_md:
         gpt-6.3-astra, whose rulings the design adopts.
       origin: Audit of 2026-12-16 and the independent review by gpt-6.3-astra of the fix plan, same date; orchestrator-relayed.
       added: "2026-12-16"
+
+    - id: size_move_last
+      keywords: [size remediation, move-last, R-4, R-3, critical exclusions, never move, priority, one-line guardrail, pointer, shortfall, hazard-heavy child CLAUDE.md, A-4, C-5]
+      summary: "R-4 content (error patterns, build commands, gotchas and traps) is never removed for size, but a relocation plan moves it LAST: only after every other movable block has moved and the target is still out of reach, leaving a one-line guardrail inline behind a pointer. It replaces the earlier rule that this content never moves for size."
+      detail: |
+        Surface: size_remediation_is_move_only left two rules in collision. R-3
+        made a child CLAUDE.md over 60 effective lines a hard FAIL with a fix
+        target of 48, and R-4 (critical exclusions) said the same file's error
+        patterns, build commands and gotchas never move for size. Size became a
+        hard FAIL in skills-kit 0.98.14 on 2026-12-02, while R-4 dates from
+        0.5.2 on 2026-05-01, so the exclusion predated the failure it now
+        blocked.
+        Finding: a hazard-heavy child file had a permanent, unfixable
+        shortfall: every other block could move and the file still stayed over
+        60 lines. A never-move rule cannot be satisfied by a plan, and rule A-4
+        already accepts the alternative (the fact, or at least a one-line
+        guardrail, stays inline in CLAUDE.md).
+        Ruling (user, 2026-12-17): "I think this should be phrased in terms of
+        priority i.e. move these last, vs never move".
+        Follow-up: R-4 reads "Move-last content". It is never removed to meet a
+        size target, a relocation plan moves it only after every other movable
+        block and only while the target is still out of reach, and the pointer
+        line states the hazard or command in one line and links the full text.
+        The ban on moving a durable hazard into a defects or issues log stays,
+        migration findings rank this content last, and a plan that still
+        cannot reach an R-3 limit by relocation states the shortfall and is
+        reported, not applied. R-3's remedy, C-5's critical exception and the
+        generator's SIZE_RELOCATION_RULE_TEXT (which applies to every lane) carry
+        the same priority. Thresholds, the 0.8X target, and the bans on removing
+        or rewording verified content are unchanged.
+      origin: User ruling, 2026-12-17; orchestrator-relayed.
+      added: "2026-12-17"
 ```
