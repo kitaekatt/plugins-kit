@@ -9,14 +9,14 @@
       "1.51.2": {
         "version": "1.51.2"
       },
-      "2.0.0": {
-        "version": "2.0.0"
+      "2.0.1": {
+        "version": "2.0.1"
       }
     }
   },
   "schema": 1,
   "source": {
-    "commit": "4c5af1d0bff77d9ccc1b0b8d1e341b05090a1ae4",
+    "commit": "423c33099ecd3bab946e2479ba307d9e4edb1b1e",
     "repository": "https://github.com/kitaekatt/katsoft-libs"
   }
 }
