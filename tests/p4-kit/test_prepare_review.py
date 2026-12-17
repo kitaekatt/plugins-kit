@@ -272,11 +272,12 @@ class TestBootstrapDependencyDiagnostics:
 
         assert completed.stderr == (
             "[p4-kit] the installed 'plugins-kit:bootstrap' plugin is too old "
-            "or stale for p4-kit's code review (requires bootstrap >= 0.168.0; "
+            "or stale for p4-kit's code review (requires bootstrap >= 0.182.0; "
             "missing: bootstrap_lib.code_review.pipeline.run_vcs(timeout=...), "
             "bootstrap_lib.code_review.mechanical_repository, "
-            "bootstrap_lib.code_review.pipeline.assemble_bundle(mechanical_contract=...), "
-            "bootstrap_lib.code_review.kit_scripts). "
+            "bootstrap_lib.code_review.pipeline.assemble_bundle(mechanical_contract=..., description=...), "
+            "bootstrap_lib.code_review.kit_scripts, "
+            "bootstrap_lib.code_review.chunking.LANE_CHUNK_BYTES). "
             "Run `claude plugin update bootstrap@plugins-kit`. Then start a new "
             "session and retry.\n"
         )
@@ -305,6 +306,32 @@ class TestBootstrapDependencyDiagnostics:
         assert "Traceback" not in completed.stderr
         assert "[p4-kit] the installed 'plugins-kit:bootstrap' plugin is too old" in completed.stderr
         assert "bootstrap_lib.code_review.kit_scripts" in completed.stderr
+
+    def test_bootstrap_without_lane_briefs_reports_update_remedy(self, tmp_path):
+        """A bootstrap whose assemble_bundle predates lane briefs (and the
+        lane-readable chunk size shipped with them) is refused as too old
+        rather than crashing on the description keyword."""
+        package = tmp_path / "bootstrap_lib" / "code_review"
+        package.mkdir(parents=True)
+        (package.parent / "__init__.py").write_text("", encoding="utf-8")
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        for module in ("ledger.py", "mechanical_repository.py", "kit_scripts.py"):
+            (package / module).write_text("", encoding="utf-8")
+        (package / "pipeline.py").write_text(
+            "def run_vcs(executable, args, cwd=None, timeout=None):\n"
+            "    return 0, '', ''\n"
+            "def assemble_bundle(mechanical_contract=None):\n"
+            "    return {}\n",
+            encoding="utf-8",
+        )
+        env = dict(os.environ, _BOOTSTRAP_GUARD_SKIP_REEXEC="1", PYTHONPATH=str(tmp_path))
+
+        completed = self._run_prepare(env)
+
+        assert completed.returncode != 0
+        assert "Traceback" not in completed.stderr
+        assert "requires bootstrap >= 0.182.0" in completed.stderr
+        assert "assemble_bundle(mechanical_contract=..., description=...)" in completed.stderr
 
 
 class TestZtagReaderCharacterization:
@@ -4425,3 +4452,75 @@ def test_pending_shelf_race_retries_complete_capture_once(tmp_path):
     record = bundle["diff_chunks"][0]["mechanical_scan"]["files"][0]
     assert record["mechanical_contract"] == 2
     assert "local_link_targets" in record["checks_run"]
+
+
+def test_a_5mb_changelist_yields_only_lane_readable_chunks_that_cover_every_file(tmp_path):
+    """A CL with about 5 MB of edits and adds must produce chunks one reviewer
+    lane can read: every chunk within bootstrap's LANE_CHUNK_BYTES and none
+    marked oversized, with every changed file in some chunk and every lane
+    brief written. Under the former 1 MB cap the same CL produced ~1 MB
+    chunks and the review runner launched no lanes."""
+    from bootstrap_lib.code_review.chunking import LANE_CHUNK_BYTES
+
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    edits = [f"//depot/src/dir{i % 5}/file{i}.cpp" for i in range(30)]
+    add = "//depot/src/new_module.py"
+    ADDED_LINES = 70_000
+    added_text = "".join(f"value_{i:06d} = compute({i})  # added line\n" for i in range(ADDED_LINES))
+
+    def edit_body(depot: str) -> str:
+        out = ""
+        for h in range(30):
+            start = 1 + h * 120
+            out += f"@@ -{start},60 +{start},60 @@\n"
+            for i in range(30):
+                out += f"-old line {h}.{i} in {depot}\n+new line {h}.{i} in {depot}\n"
+        return out
+
+    describe_out = (
+        "Change 186141 by author@client on 2026/12/17\n\n\tLarge change\n\n"
+        "Affected files ...\n\n"
+        + "".join(f"... {d}#3 edit\n" for d in edits)
+        + f"... {add}#1 add\n\nDifferences ...\n\n"
+        + "".join(f"==== {d}#3 (text) ====\n\n{edit_body(d)}\n" for d in edits)
+        + f"==== {add}#1 (text) ====\n\n"
+    )
+    assert len(describe_out.encode("utf-8")) + len(added_text.encode("utf-8")) > 5 * 1024 * 1024
+
+    def fake_run_p4(args):
+        if args[:2] == ["describe", "-du"]:
+            return (0, describe_out, "")
+        if args[:2] == ["-ztag", "where"]:
+            return (0, "".join(
+                f"... depotFile {d}\n... path {workspace / d[len('//depot/'):]}\n\n"
+                for d in args[2:]
+            ), "")
+        if args[:2] == ["-ztag", "info"]:
+            return (0, f"... clientRoot {workspace}\n... clientName client\n", "")
+        if args == ["print", "-q", f"{add}#1"]:
+            return (0, added_text, "")
+        if args[:2] == ["-ztag", "fstat"]:
+            return (1, "", "no such file(s)")
+        if args[:3] == ["-ztag", "reconcile", "-n"]:
+            return (1, "", "no file(s) to reconcile.\n")
+        if args[:4] == ["-ztag", "opened", "-c", "default"]:
+            return (0, "", "")
+        if args[:4] == ["-ztag", "resolve", "-n", "-c"]:
+            return (1, "", "no file(s) to resolve.\n")
+        raise AssertionError(f"unexpected p4 command: {args}")
+
+    with patch.object(pr, "run_p4", side_effect=fake_run_p4):
+        bundle = pr.build_bundle("186141", tmp_path / "bundle")
+
+    chunks = bundle["diff_chunks"]
+    assert len(chunks) > 1
+    assert all(c["bytes"] <= LANE_CHUNK_BYTES for c in chunks)
+    assert not any(c.get("oversized") for c in chunks)
+    assert {cf["depot"] for cf in bundle["changed_files"]} == {*edits, add}
+    assert all(cf["chunk_index"] is not None for cf in bundle["changed_files"])
+    on_disk = _concat_diff_from_chunks(bundle)
+    assert on_disk.count("+value_") == ADDED_LINES
+    for chunk in chunks:
+        for rel in chunk["lane_briefs"].values():
+            assert (tmp_path / "bundle" / rel).is_file()

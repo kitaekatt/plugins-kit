@@ -65,8 +65,10 @@ git toplevel plus a short hash of its resolved path). Without it two repos'
 the second silently overwrites the first's chunks and pre-images.
 
 The diff is partitioned into chunks <=MAX_CHUNK_BYTES at file boundaries
-(directory transitions preferred) so reviewer subagents can Read one
-chunk per agent and fan out across a large diff. Chunking, CLAUDE.md
+(directory transitions preferred; a file too large for one chunk is split
+at hunk, then line, boundaries) so reviewer subagents can Read one chunk
+per agent and fan out across a large diff. Each chunk also gets one lane
+brief per reviewer (`diff_chunks[i].lane_briefs`). Chunking, CLAUDE.md
 ancestor walk, and submit-gate parsing live in bootstrap_lib.code_review
 and are shared with p4-kit's p4-code-review skill.
 
@@ -154,12 +156,13 @@ from bootstrap_guard import data_dir, reexec_under_plugin_venv  # noqa: E402
 
 reexec_under_plugin_venv("git-kit")
 
-_MIN_BOOTSTRAP_VERSION = "0.168.0"
+_MIN_BOOTSTRAP_VERSION = "0.182.0"
 _BOOTSTRAP_FRONTIER = (
     "bootstrap_lib.code_review.pipeline.run_vcs(timeout=...), "
     "bootstrap_lib.code_review.mechanical_repository, "
-    "bootstrap_lib.code_review.pipeline.assemble_bundle(mechanical_contract=...), "
-    "bootstrap_lib.code_review.kit_scripts"
+    "bootstrap_lib.code_review.pipeline.assemble_bundle(mechanical_contract=..., description=...), "
+    "bootstrap_lib.code_review.kit_scripts, "
+    "bootstrap_lib.code_review.chunking.LANE_CHUNK_BYTES"
 )
 
 
@@ -207,7 +210,13 @@ try:
     bundle_parameters = inspect.signature(review_pipeline.assemble_bundle).parameters
 except (AttributeError, TypeError, ValueError):
     _exit_bootstrap_too_old()
-if "timeout" not in run_vcs_parameters or "mechanical_contract" not in bundle_parameters:
+if (
+    "timeout" not in run_vcs_parameters
+    or "mechanical_contract" not in bundle_parameters
+    # Lane briefs and the lane-readable chunk size ship together in
+    # bootstrap 0.182.0, so the keyword also proves LANE_CHUNK_BYTES exists.
+    or "description" not in bundle_parameters
+):
     _exit_bootstrap_too_old()
 
 from bootstrap_lib.path_repair import repair_path  # noqa: E402
@@ -222,6 +231,7 @@ from bootstrap_lib.code_review.kit_scripts import (  # noqa: E402
 # Shared VCS-neutral review pipeline -- subprocess wrapper, section
 # splitting, chunking + CLAUDE.md walk + submit-gate scan, bundle
 # emission. See bootstrap_lib/code_review/pipeline.py.
+from bootstrap_lib.code_review.chunking import LANE_CHUNK_BYTES  # noqa: E402
 from bootstrap_lib.code_review.pipeline import (  # noqa: E402
     assemble_bundle,
     emit_bundle,
@@ -257,11 +267,10 @@ repair_path()
 # for the full contract before changing any of these shapes.
 
 
-# Mirror p4-kit's choice for the same reason -- Read tool refuses files
-# beyond some unpublished threshold (a 1.4 MB plain-text diff fails).
-# 1 MB leaves ~40% headroom and keeps chunk counts close to 1 for typical
-# diffs. Tune downward if a Read failure surfaces.
-MAX_CHUNK_BYTES = 1024 * 1024
+# Max bytes per per-chunk diff file: what one reviewer lane can read. The
+# size and its basis live with the chunker (LANE_CHUNK_BYTES), shared with
+# p4-kit.
+MAX_CHUNK_BYTES = LANE_CHUNK_BYTES
 
 # Derived from bootstrap_guard.data_dir("git-kit") -- not hand-built from
 # Path.home() -- so CLAUDE_BOOTSTRAP_DATA_ROOT redirects this too. Without
@@ -1433,6 +1442,7 @@ def build_bundle(
         bundle_dir=bundle_dir,
         max_chunk_bytes=MAX_CHUNK_BYTES,
         workspace_root=read_root,
+        description=description,
         claim_globs=claim_globs,
         # Deliberately the OLD kwarg spelling. git-kit and bootstrap are
         # versioned and cached independently, so a new git-kit routinely runs

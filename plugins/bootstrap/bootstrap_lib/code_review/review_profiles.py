@@ -47,7 +47,9 @@ DEFAULTS_PATH = _SCRIPT_DIR / "defaults" / CONFIG_NAME
 PathLike = str | Path
 Provenance = tuple[str, Path, str]
 
-TOP_LEVEL_FIELDS = frozenset({"profiles", "codex_validator_concurrency", "runner_model"})
+TOP_LEVEL_FIELDS = frozenset(
+    {"profiles", "codex_validator_concurrency", "max_review_lanes", "runner_model"}
+)
 # The model of the BACKGROUND RUNNER agent (technique background_review, step 3).
 # The runner is launched before a profile is selected -- the runner itself picks
 # data_only or code -- so the entry is top-level, not per profile. It is an
@@ -59,6 +61,12 @@ RUNNER_MODEL = "runner_model"
 # measured limit; a user who has observed their own account's limit states it
 # in a higher layer. An issue past the bound goes to the next usable entry.
 CODEX_VALIDATOR_CONCURRENCY = "codex_validator_concurrency"
+# The most reviewer lanes (reviewers x chunks) one review dispatches. Every lane
+# result passes through the one agent that runs the review, so the fan-out has
+# to fit that agent; chunks past the budget are reported as not reviewed, by
+# chunk and file, never dropped silently. A team on a metered plan lowers it, a
+# team whose runner has a larger window raises it.
+MAX_REVIEW_LANES = "max_review_lanes"
 PROFILE_FIELDS = frozenset(
     {"id", "selection", "reviewers", "validator_models", "disabled"}
 )
@@ -407,12 +415,14 @@ def _validate_selection(value: Any, source: Path | str, location: str) -> None:
         )
 
 
-def _validate_concurrency(value: Any, source: Path | str) -> None:
+def _validate_concurrency(
+    value: Any, source: Path | str, field: str = CODEX_VALIDATOR_CONCURRENCY
+) -> None:
     """Require a positive integer (a bool is not one)."""
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         _fail(
             source,
-            CODEX_VALIDATOR_CONCURRENCY,
+            field,
             f"must be a positive integer, got {value!r}",
         )
 
@@ -563,6 +573,8 @@ def _validate_layer(
     _validate_known_fields(value, TOP_LEVEL_FIELDS, source, "top level")
     if CODEX_VALIDATOR_CONCURRENCY in value:
         _validate_concurrency(value[CODEX_VALIDATOR_CONCURRENCY], source)
+    if MAX_REVIEW_LANES in value:
+        _validate_concurrency(value[MAX_REVIEW_LANES], source, MAX_REVIEW_LANES)
     if RUNNER_MODEL in value:
         _validate_entries(value[RUNNER_MODEL], source, RUNNER_MODEL)
     if "profiles" not in value:
@@ -610,6 +622,9 @@ def _validate_resolved(
     if CODEX_VALIDATOR_CONCURRENCY not in value:
         _fail(source, "top level", f"required field missing: {CODEX_VALIDATOR_CONCURRENCY}")
     _validate_concurrency(value[CODEX_VALIDATOR_CONCURRENCY], source)
+    if MAX_REVIEW_LANES not in value:
+        _fail(source, "top level", f"required field missing: {MAX_REVIEW_LANES}")
+    _validate_concurrency(value[MAX_REVIEW_LANES], source, MAX_REVIEW_LANES)
     if RUNNER_MODEL not in value:
         _fail(source, "top level", f"required field missing: {RUNNER_MODEL}")
     _validate_entries(value[RUNNER_MODEL], source, RUNNER_MODEL)
@@ -882,6 +897,7 @@ def canonical_projection(value: Mapping[str, Any]) -> dict[str, Any]:
         "profiles": profiles,
         RUNNER_MODEL: _complete_entries(active[RUNNER_MODEL], RUNNER_MODEL),
         CODEX_VALIDATOR_CONCURRENCY: active[CODEX_VALIDATOR_CONCURRENCY],
+        MAX_REVIEW_LANES: active[MAX_REVIEW_LANES],
     }
 
 

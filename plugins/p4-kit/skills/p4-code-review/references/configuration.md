@@ -107,6 +107,8 @@ layer from the process working directory. It is the same root the prepare bundle
   resolved table, not just its fields.
 - Top-level `codex_validator_concurrency` is a positive integer; a higher layer stating it
   replaces the lower value. See "How a validator declaration is routed" below.
+- Top-level `max_review_lanes` is a positive integer; a higher layer stating it replaces the
+  lower value. See "The lane budget" below.
 - Top-level `runner_model` is an ordered list of `{id, effort}` entries like a reviewer's
   `model`, and a PLAIN list: a higher layer stating it replaces the lower one outright. See
   "The background runner's model" below.
@@ -199,6 +201,12 @@ profiles:
 # The most codex validators step 7 runs at once. `codex exec` documents no
 # concurrency control; set the limit your account sustains in a user or project layer.
 codex_validator_concurrency: 4
+# The most reviewer lanes (reviewers x chunks) one review dispatches. A chunk
+# holds about 180 KB of diff, sized for one lane to read, so 120 lanes review
+# about 7 MB with the three-reviewer code profile. Every lane result passes
+# through the one agent running the review, which bounds the fan-out; chunks
+# past the budget are reported as not reviewed, by chunk and file.
+max_review_lanes: 120
 # The model the background review runner launches under (technique background_review,
 # step 3). The runner only coordinates -- prepare, lane dispatch, render -- because every
 # reviewer and validator lane takes its own model from the profile above, so a modest
@@ -206,6 +214,24 @@ codex_validator_concurrency: 4
 # launches the first entry naming a model an Agent can run (sonnet, opus, haiku, fable).
 runner_model:
 - {id: sonnet, effort: medium}
+```
+
+## The lane budget
+
+prepare splits the diff into chunks of at most `LANE_CHUNK_BYTES` (about 180 KB, in
+`bootstrap_lib.code_review.chunking`), the most one reviewer lane can read in full, splitting a
+large file at hunk and line boundaries. Every reviewer runs once per chunk, so a large change
+means many lanes, and every lane's result passes through the one agent that runs the review.
+`max_review_lanes` caps that fan-out: the review plans the first `floor(max_review_lanes / R)`
+chunks, where R is the selected profile's reviewer count, and reports every other chunk, by
+chunk and file, under `## Coverage not reviewed`, marking the review partial. The shipped 120
+lanes cover about 40 chunks (about 7 MB of diff) with the three-reviewer `code` profile.
+
+Lower it on a metered plan, where each lane costs; raise it when the agent running the review
+has a larger context window, so a larger refactor is covered in one review:
+
+```yaml
+max_review_lanes: 240
 ```
 
 ## The background runner's model

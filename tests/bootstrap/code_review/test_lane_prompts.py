@@ -598,3 +598,47 @@ def test_full_read_rule_in_every_canonical_prompt() -> None:
         flat = " ".join(prompt.system.split())
         assert sentence in flat, lane
         assert "Never review from a partial page." in flat, lane
+
+
+class TestAgentBrief:
+    """An Agent lane brief carries the lane's whole input except the diff,
+    which it names by path, and stays compact on a chunk of many files."""
+
+    _CLEAN = {"checks_run": ["non_ascii"], "findings": []}
+
+    def _scan(self, names, dirty=()):
+        records = [{"file": n, **self._CLEAN} for n in names]
+        records += [
+            {"file": n, "checks_run": ["non_ascii"],
+             "findings": [{"check": "non_ascii", "line": 3, "detail": "U+2014"}]}
+            for n in dirty
+        ]
+        return {"schema_version": 2, "files": records}
+
+    def test_identical_clean_records_collapse_and_findings_stay_per_file(self) -> None:
+        names = [f"src/f{i}.py" for i in range(40)]
+        text = lp.format_mechanical_findings(
+            self._scan(names, dirty=["src/bad.py"]), group_files=True,
+        )
+        assert text.count("Checks run: non_ascii") == 2
+        assert "- Files (40), each with the record below:" in text
+        assert all(f"    - {n}" in text for n in names)
+        assert "- File: src/bad.py" in text
+        assert "src/bad.py:3 [non_ascii] U+2014" in text
+        ungrouped = lp.format_mechanical_findings(self._scan(names, dirty=["src/bad.py"]))
+        assert ungrouped.count("Checks run: non_ascii") == 41
+
+    def test_reviewer_a_brief_groups_files_by_governing_chain(self) -> None:
+        names = [f"a/f{i}.py" for i in range(30)] + ["b/g.py"]
+        chain_a = ["/ws/a/CLAUDE.md", "/ws/CLAUDE.md"]
+        brief = lp.build_agent_brief(
+            "reviewer_a_claude_md_compliance",
+            chunk_path="/bundle/chunks/chunk-000.diff",
+            files=names,
+            claude_mds={**{n: chain_a for n in names[:-1]}, "b/g.py": []},
+        )
+        assert brief.count("/ws/a/CLAUDE.md") == 1
+        assert "- Governed by /ws/a/CLAUDE.md, /ws/CLAUDE.md:" in brief
+        assert "- Governed by no CLAUDE.md:\n    - b/g.py" in brief
+        assert brief.startswith(lp.LANE_PROMPTS["reviewer_a_claude_md_compliance"].system)
+        assert "the chunk diff is the file /bundle/chunks/chunk-000.diff" in brief

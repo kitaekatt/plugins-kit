@@ -240,11 +240,12 @@ class TestBootstrapDependencyDiagnostics:
 
         assert completed.stderr == (
             "[git-kit] the installed 'plugins-kit:bootstrap' plugin is too old "
-            "or stale for git-kit's code review (requires bootstrap >= 0.168.0; "
+            "or stale for git-kit's code review (requires bootstrap >= 0.182.0; "
             "missing: bootstrap_lib.code_review.pipeline.run_vcs(timeout=...), "
             "bootstrap_lib.code_review.mechanical_repository, "
-            "bootstrap_lib.code_review.pipeline.assemble_bundle(mechanical_contract=...), "
-            "bootstrap_lib.code_review.kit_scripts). "
+            "bootstrap_lib.code_review.pipeline.assemble_bundle(mechanical_contract=..., description=...), "
+            "bootstrap_lib.code_review.kit_scripts, "
+            "bootstrap_lib.code_review.chunking.LANE_CHUNK_BYTES). "
             "Run `claude plugin update bootstrap@plugins-kit`. Then start a new "
             "session and retry.\n"
         )
@@ -273,6 +274,32 @@ class TestBootstrapDependencyDiagnostics:
         assert "Traceback" not in completed.stderr
         assert "[git-kit] the installed 'plugins-kit:bootstrap' plugin is too old" in completed.stderr
         assert "bootstrap_lib.code_review.kit_scripts" in completed.stderr
+
+    def test_bootstrap_without_lane_briefs_reports_update_remedy(self, tmp_path):
+        """A bootstrap whose assemble_bundle predates lane briefs (and the
+        lane-readable chunk size shipped with them) is refused as too old
+        rather than crashing on the description keyword."""
+        package = tmp_path / "bootstrap_lib" / "code_review"
+        package.mkdir(parents=True)
+        (package.parent / "__init__.py").write_text("", encoding="utf-8")
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        for module in ("ledger.py", "mechanical_repository.py", "kit_scripts.py"):
+            (package / module).write_text("", encoding="utf-8")
+        (package / "pipeline.py").write_text(
+            "def run_vcs(executable, args, cwd=None, timeout=None):\n"
+            "    return 0, '', ''\n"
+            "def assemble_bundle(mechanical_contract=None):\n"
+            "    return {}\n",
+            encoding="utf-8",
+        )
+        env = dict(os.environ, _BOOTSTRAP_GUARD_SKIP_REEXEC="1", PYTHONPATH=str(tmp_path))
+
+        completed = self._run_prepare(env)
+
+        assert completed.returncode != 0
+        assert "Traceback" not in completed.stderr
+        assert "requires bootstrap >= 0.182.0" in completed.stderr
+        assert "assemble_bundle(mechanical_contract=..., description=...)" in completed.stderr
 
 # ---------------------------------------------------------------------------
 # detect_default_range -- G2: auto-detect on main/master without upstream
@@ -1046,6 +1073,52 @@ class TestBuildBundle:
         assert bundle["untracked_or_unstaged"] == []
         assert bundle["merge_conflicts"] == []
         assert bundle["submit_gates"] == []
+
+    def test_a_5mb_range_yields_only_lane_readable_chunks_that_cover_every_file(
+        self, git_repo, tmp_path
+    ):
+        """A range with about 5 MB of edits and new files must produce chunks
+        one reviewer lane can read: every chunk within bootstrap's
+        LANE_CHUNK_BYTES and none marked oversized, every changed file in some
+        chunk, and every lane brief written. Under the former 1 MB cap the
+        same range produced ~1 MB chunks and the review runner launched no
+        lanes."""
+        from bootstrap_lib.code_review.chunking import LANE_CHUNK_BYTES
+
+        src = git_repo.path / "src"
+        src.mkdir()
+        edited = [f"src/mod{i}.py" for i in range(30)]
+        for rel in edited:
+            (git_repo.path / rel).write_text(
+                "".join(f"old_{i:05d} = {i}\n" for i in range(3000)), encoding="utf-8"
+            )
+        git_repo.git("add", ".")
+        git_repo.git("commit", "-qm", "base")
+        git_repo.git("checkout", "-qb", "feature")
+        for rel in edited:
+            (git_repo.path / rel).write_text(
+                "".join(f"new_{i:05d} = {i} + 1\n" for i in range(3000)), encoding="utf-8"
+            )
+        added_lines = 70_000
+        (src / "new_module.py").write_text(
+            "".join(f"value_{i:06d} = compute({i})  # added line\n" for i in range(added_lines)),
+            encoding="utf-8",
+        )
+        git_repo.git("add", ".")
+        git_repo.git("commit", "-qm", "large change")
+
+        bundle = pr.build_bundle("main..HEAD", tmp_path / "bundle", auto_reason=None)
+
+        chunks = bundle["diff_chunks"]
+        assert sum(c["bytes"] for c in chunks) > 5 * 1024 * 1024
+        assert all(c["bytes"] <= LANE_CHUNK_BYTES for c in chunks)
+        assert not any(c.get("oversized") for c in chunks)
+        assert {cf["path"] for cf in bundle["changed_files"]} == {*edited, "src/new_module.py"}
+        assert all(cf["chunk_index"] is not None for cf in bundle["changed_files"])
+        assert _concat_diff_from_chunks(bundle).count("+value_") == added_lines
+        for chunk in chunks:
+            for rel in chunk["lane_briefs"].values():
+                assert (tmp_path / "bundle" / rel).is_file()
 
     def test_ledger_fields_and_hit_roundtrip(self, git_repo, tmp_path):
         (git_repo.path / "src").mkdir()

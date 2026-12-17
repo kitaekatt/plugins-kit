@@ -86,8 +86,10 @@ validator) -- not in-diff issues. Authoring format:
 
 Diff text is NOT inlined in the bundle. It is partitioned into chunks of
 <= MAX_CHUNK_BYTES each, written to <bundle_dir>/chunks/chunk-NNN.diff,
-and indexed by `diff_chunks`. Each `changed_files` entry carries the
-`chunk_index` that contains its diff. Reviewer subagents Read one chunk
+and indexed by `diff_chunks`; a file too large for one chunk is split at
+hunk, then line, boundaries. Each `changed_files` entry carries the
+`chunk_index` that contains its diff (a split file also `chunk_indices`),
+and each chunk one lane brief per reviewer (`diff_chunks[i].lane_briefs`). Reviewer subagents Read one chunk
 per agent -- one large CL fans out across multiple agents in parallel
 instead of forcing every reviewer to ingest the full diff. The bundle
 itself (also written to <bundle_dir>/bundle.json) is small enough to
@@ -255,12 +257,13 @@ reexec_under_plugin_venv("p4-kit")
 # under that venv the import below just works -- no path discovery. The try/except
 # below remains as a safety net for the installed-but-not-yet-provisioned window.
 
-_MIN_BOOTSTRAP_VERSION = "0.168.0"
+_MIN_BOOTSTRAP_VERSION = "0.182.0"
 _BOOTSTRAP_FRONTIER = (
     "bootstrap_lib.code_review.pipeline.run_vcs(timeout=...), "
     "bootstrap_lib.code_review.mechanical_repository, "
-    "bootstrap_lib.code_review.pipeline.assemble_bundle(mechanical_contract=...), "
-    "bootstrap_lib.code_review.kit_scripts"
+    "bootstrap_lib.code_review.pipeline.assemble_bundle(mechanical_contract=..., description=...), "
+    "bootstrap_lib.code_review.kit_scripts, "
+    "bootstrap_lib.code_review.chunking.LANE_CHUNK_BYTES"
 )
 
 
@@ -307,7 +310,13 @@ try:
     bundle_parameters = inspect.signature(review_pipeline.assemble_bundle).parameters
 except (AttributeError, TypeError, ValueError):
     _exit_bootstrap_too_old()
-if "timeout" not in run_vcs_parameters or "mechanical_contract" not in bundle_parameters:
+if (
+    "timeout" not in run_vcs_parameters
+    or "mechanical_contract" not in bundle_parameters
+    # Lane briefs and the lane-readable chunk size ship together in
+    # bootstrap 0.182.0, so the keyword also proves LANE_CHUNK_BYTES exists.
+    or "description" not in bundle_parameters
+):
     _exit_bootstrap_too_old()
 
 # Repair PATH before any subprocess fan-out. On Windows, a bloated
@@ -334,6 +343,7 @@ from bootstrap_lib.code_review.mechanical_repository import (  # noqa: E402
     ReadResult,
     StatResult,
 )
+from bootstrap_lib.code_review.chunking import LANE_CHUNK_BYTES  # noqa: E402
 from bootstrap_lib.code_review.pipeline import (  # noqa: E402
     assemble_bundle,
     emit_bundle,
@@ -681,12 +691,10 @@ def _p4_timeout_s() -> float:
 # 100 keeps each batch well under any platform's limit with room to spare.
 _P4_PATH_BATCH = 100
 
-# Max bytes per per-chunk diff file. Sized for the Read tool: large CLs
-# fail with "file too large" above some unpublished threshold (a 1.4 MB
-# diff hit it on CL 148623, 119 files). 1 MB leaves ~40% headroom under
-# the only known failure point and keeps chunk counts close to 1 for
-# typical CLs. Tune downward if a Read failure surfaces.
-MAX_CHUNK_BYTES = 1024 * 1024
+# Max bytes per per-chunk diff file: what one reviewer lane can read. The
+# size and its basis live with the chunker (LANE_CHUNK_BYTES), shared with
+# git-kit.
+MAX_CHUNK_BYTES = LANE_CHUNK_BYTES
 
 # Where bundles land on disk. <CL> directory holds bundle.json and
 # chunks/. Overwritten on each prepare_review run for the same CL.
@@ -2378,6 +2386,7 @@ def build_bundle(
         bundle_dir=bundle_dir,
         max_chunk_bytes=MAX_CHUNK_BYTES,
         workspace_root=workspace_root,
+        description=description,
         claim_globs=claim_globs,
         # Deliberately the OLD kwarg spelling. p4-kit and bootstrap are
         # versioned and cached independently, so a new p4-kit routinely runs

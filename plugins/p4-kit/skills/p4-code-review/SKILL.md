@@ -11,7 +11,7 @@ description: Use when reviewing a Perforce changelist, or before asking the user
 
 **Main thread: technique `background_review` below is everything you need. Read references/full-review.md only to run `--inline` or as the `--runner`.**
 
-Review a Perforce changelist with a multi-agent code review that runs in the BACKGROUND by default, so the agent keeps working (technique `background_review`): a pending CL in this workspace is reviewed on its frozen shelf (or, when the shelf is not the review's own and differs, on a frozen copy of the workspace files), a submitted CL or another client's CL as it stands, and a runner returns the verdict. A review Claude invokes asks no pre-launch question. `--inline` runs `full_review` (references/full-review.md) in the foreground instead. The diff is partitioned on disk into chunks (under a 1 MB cap); reviewer subagents (set by the selected review profile) run **once per (role x chunk)**, and an independent validator confirms each flagged issue. Path-scoped pre-submit reminders (submit gates) authored in ancestor CLAUDE.md files are surfaced alongside the review for author confirmation. The diff chunks, bundle.json, and pre-images in bundle.bundle_dir are transient scratch under the plugin data root; declined findings persist in a durable ledger (references/declined-ledger.md).
+Review a Perforce changelist with a multi-agent code review that runs in the BACKGROUND by default, so the agent keeps working (technique `background_review`): a pending CL in this workspace is reviewed on its frozen shelf (or, when the shelf is not the review's own and differs, on a frozen copy of the workspace files), a submitted CL or another client's CL as it stands, and a runner returns the verdict. A review Claude invokes asks no pre-launch question. `--inline` runs `full_review` (references/full-review.md) in the foreground instead. The diff is partitioned on disk into chunks, each sized for one reviewer lane to read; reviewer subagents (set by the selected review profile) run **once per (role x chunk)**, and an independent validator confirms each flagged issue. Path-scoped pre-submit reminders (submit gates) authored in ancestor CLAUDE.md files are surfaced alongside the review for author confirmation. The diff chunks, bundle.json, and pre-images in bundle.bundle_dir are transient scratch under the plugin data root; declined findings persist in a durable ledger (references/declined-ledger.md).
 
 ```yaml
 technique_skill:
@@ -89,7 +89,7 @@ technique_skill:
               Never ask the user, edit, reconcile, reopen,
               shelve or submit. Return the rendered review, bundle.snapshot.record, bundle.change_id,
               bundle.ledger_baseline, bundle.bundle_dir, every NEEDS-THE-USER gate as a `?` item with its
-              question, the fold-in candidates, and every lane failure. Finish with step 10's cleanup and,
+              question, the fold-in candidates, and every lane failure and every chunk not reviewed. Finish with step 10's cleanup and,
               when frozen, `snapshot_review.py drop <record> --tree-only`.
             Then tell the user in one line that the review of CL <CL> is running on snapshot <snapshot>,
             and RETURN TO WORK. Do not wait, poll, sleep or check on the runner: its verdict arrives as a
