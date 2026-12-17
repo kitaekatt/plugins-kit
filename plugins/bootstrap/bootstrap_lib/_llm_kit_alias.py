@@ -22,7 +22,7 @@ import sys
 
 LLM_KIT_DIST = "katsoft-llm-kit"
 LLM_KIT_PACKAGE = "llm_kit"
-LLM_KIT_REQUIREMENT = "katsoft-llm-kit>=1.3,<2"
+LLM_KIT_REQUIREMENT = "katsoft-llm-kit>=2.0,<3"
 
 
 def alias(name: str, target: str):

@@ -28,9 +28,73 @@ _KIT_SRC = str(_REPO_ROOT / "packages" / "katsoft-llm-kit" / "src")
 if _KIT_SRC not in sys.path:
     sys.path.append(_KIT_SRC)
 
+import importlib.util
+
 import pytest
 
 import dispatch
+
+
+def _real_model_resolution_available() -> bool:
+    """Whether the importable llm_kit ships model resolution (katsoft-llm-kit 2.0.0)."""
+    try:
+        return importlib.util.find_spec("llm_kit.dispatch.model_resolution") is not None
+    except ImportError:
+        return False
+
+
+# Evaluated before the autouse registry stub replaces llm_kit in sys.modules.
+REAL_MODEL_RESOLUTION = _real_model_resolution_available()
+
+# The stand-in Codex catalogue the stubbed resolver reads: the newest listed
+# member of each family and each model's effort menu. Synthetic by design: no
+# test pins an id from a real catalogue.
+FAMILY_CATALOGUE = {"sol": "gpt-9.2-sol", "luna": "gpt-9-luna"}
+MODEL_MENUS = {
+    "gpt-9.2-sol": ("low", "medium", "high", "xhigh", "ultra"),
+    "gpt-9-luna": ("low", "medium", "high"),
+}
+
+
+class FakeModelResolutionError(Exception):
+    def __init__(self, reason: str, message: str) -> None:
+        super().__init__(message)
+        self.reason = reason
+
+
+def _install_model_resolution(monkeypatch) -> ModuleType:
+    """Stand in for llm_kit.dispatch.model_resolution over FAMILY_CATALOGUE.
+
+    Mirrors the contract dispatch relies on: an exact entry keeps its model, a
+    family entry takes the catalogue's newest member, and an effort the model's
+    menu lacks raises ModelResolutionError. Every call is recorded.
+    """
+    package = ModuleType("llm_kit.dispatch")
+    package.__path__ = []
+    module = ModuleType("llm_kit.dispatch.model_resolution")
+    module.calls = []
+    module.ModelResolutionError = FakeModelResolutionError
+
+    def resolve_entry(entry, *, effort=None, project_root=None, cwd=None, **kwargs):
+        module.calls.append({"entry": entry, "effort": effort, "cwd": cwd, "project_root": project_root})
+        family = getattr(entry, "model_family", None)
+        model = getattr(entry, "model", None)
+        if family is not None:
+            if family not in FAMILY_CATALOGUE:
+                raise FakeModelResolutionError("family-unknown", f"no listed member of family {family!r}")
+            model = FAMILY_CATALOGUE[family]
+        menu = MODEL_MENUS.get(model)
+        if effort is not None and menu is not None and effort not in menu:
+            raise FakeModelResolutionError(
+                "effort-unsupported",
+                f"model {model!r} does not accept effort {effort!r}; accepted efforts: {'|'.join(menu)}",
+            )
+        return SimpleNamespace(model=model, model_family=family, effort=effort, efforts=menu)
+
+    module.resolve_entry = resolve_entry
+    monkeypatch.setitem(sys.modules, "llm_kit.dispatch", package)
+    monkeypatch.setitem(sys.modules, "llm_kit.dispatch.model_resolution", module)
+    return module
 
 
 def _install_registry(monkeypatch, entries=None, *, omit_discover=False, omit_registry=False):
@@ -59,6 +123,7 @@ def _install_registry(monkeypatch, entries=None, *, omit_discover=False, omit_re
         )
     if not omit_registry:
         monkeypatch.setitem(sys.modules, "llm_kit.registry.models", module)
+    _install_model_resolution(monkeypatch)
 
 
 @pytest.fixture(autouse=True)
@@ -596,6 +661,144 @@ def test_an_explicit_effort_wins_over_the_entry_default(tmp_path, monkeypatch, c
     assert "-c model_reasoning_effort=low" in captured.out.splitlines()[1]
 
 
+# --- a family entry resolves to a concrete model when a unit is dispatched ----
+
+
+def _family_registry(monkeypatch, **overrides):
+    """Register shipped-style entries: a family names no model id (`model` None)."""
+    entries = {
+        "sol": SimpleNamespace(
+            kind="harness", harness="codex", model=None, model_family="sol", effort="high"
+        ),
+        "luna": SimpleNamespace(
+            kind="harness", harness="codex", model=None, model_family="luna", effort=None
+        ),
+        **overrides,
+    }
+    _install_registry(monkeypatch, entries)
+    return sys.modules["llm_kit.dispatch.model_resolution"]
+
+
+def test_a_family_entry_dispatches_the_model_the_catalogue_resolves(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(dispatch.codex_lib, "resolve_cli", lambda name: ("codex",))
+    resolution = _family_registry(monkeypatch)
+    code, captured = _print_only(tmp_path, capsys, "--model", "sol")
+    assert code == 0
+    argv = shlex.split(captured.out.splitlines()[1], posix=True)
+    assert argv[argv.index("-m") + 1] == FAMILY_CATALOGUE["sol"]
+    assert "sol" not in argv  # the alias is never passed as a model id
+    (call,) = resolution.calls
+    assert call["entry"].model_family == "sol"
+    assert call["cwd"] == tmp_path, "the catalogue is read in the unit's own --cwd"
+
+
+@pytest.mark.parametrize(
+    "extra, entry_id, expected",
+    [
+        ((), "sol", "high"),                       # the entry's own effort
+        (("--effort", "low"), "sol", "low"),       # the CLI wins
+        ((), "luna", dispatch.DEFAULT_EFFORT),     # no entry effort: the default
+    ],
+)
+def test_the_effort_checked_against_the_model_is_the_one_dispatched(
+    tmp_path, monkeypatch, capsys, extra, entry_id, expected
+):
+    monkeypatch.setattr(dispatch.codex_lib, "resolve_cli", lambda name: ("codex",))
+    resolution = _family_registry(monkeypatch)
+    code, captured = _print_only(tmp_path, capsys, "--model", entry_id, *extra)
+    assert code == 0
+    (call,) = resolution.calls
+    assert call["effort"] == expected
+    assert f"-c model_reasoning_effort={expected}" in captured.out.splitlines()[1]
+
+
+def test_an_effort_the_resolved_model_lacks_refuses_with_its_reason(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(dispatch.codex_lib, "resolve_cli", lambda name: ("codex",))
+    _family_registry(monkeypatch)
+    code, captured = _print_only(tmp_path, capsys, "--model", "luna", "--effort", "ultra")
+    assert code == dispatch.EXIT_REFUSED
+    assert "effort-unsupported" in captured.err and "gpt-9-luna" in captured.err
+    assert "ARGV" not in captured.out, "nothing is built, and no effort is lowered"
+    assert not (tmp_path / "cache").exists() or not any((tmp_path / "cache").iterdir())
+
+
+def test_a_family_with_no_listed_member_refuses_instead_of_guessing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(dispatch.codex_lib, "resolve_cli", lambda name: ("codex",))
+    _family_registry(
+        monkeypatch,
+        ghost=SimpleNamespace(
+            kind="harness", harness="codex", model=None, model_family="ghost", effort=None
+        ),
+    )
+    code, captured = _print_only(tmp_path, capsys, "--model", "ghost")
+    assert code == dispatch.EXIT_REFUSED
+    assert "family-unknown" in captured.err
+
+
+def test_an_llm_kit_without_model_resolution_is_refused_by_name(tmp_path, monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "llm_kit.dispatch.model_resolution", None)
+    code, captured = _print_only(tmp_path, capsys, "--model", "sol")
+    assert code == dispatch.EXIT_REFUSED
+    assert "llm_kit.dispatch.model_resolution" in captured.err
+    assert "katsoft-llm-kit>=2.0,<3" in captured.err
+
+
+@pytest.mark.skipif(
+    not REAL_MODEL_RESOLUTION, reason="needs katsoft-llm-kit 2.0.0 (llm_kit.dispatch.model_resolution)"
+)
+def test_a_family_entry_resolves_through_the_real_library_against_a_fixture_catalogue(
+    tmp_path, monkeypatch, capsys
+):
+    """No stub: llm_kit's own resolver over a synthetic catalogue, no live codex.
+
+    The catalogue lists two sol generations; dispatch must take the newer, and
+    must read it in the unit's --cwd.
+    """
+    from datetime import datetime, timezone
+
+    for name in tuple(sys.modules):
+        if name == "llm_kit" or name.startswith("llm_kit."):
+            monkeypatch.delitem(sys.modules, name, raising=False)
+    from llm_kit.adapters import codex_catalog
+    from llm_kit.registry import models as registry
+    from llm_kit.registry.model_endpoints import EndpointEntry
+    from llm_kit.registry.model_family import CatalogModel, CatalogSnapshot
+
+    entry = EndpointEntry(
+        id="sol", base_url=None, model=None, kind="harness", harness="codex",
+        effort="high", model_family="sol",
+    )
+    monkeypatch.setattr(registry, "discover_model_entries", lambda project_root=None: {"sol": entry})
+    menu = ("low", "medium", "high", "xhigh")
+    read_in: list = []
+
+    def fixture_catalogue(cwd, *, env=None, **kwargs):
+        read_in.append(Path(cwd))
+        return CatalogSnapshot(
+            models=(
+                CatalogModel("gpt-7.1-sol", "list", menu, "medium", None),
+                CatalogModel("gpt-7.3-sol", "list", menu, "medium", None),
+                CatalogModel("gpt-8-luna", "list", menu, "medium", None),
+            ),
+            client_version="0.0.0-test",
+            fetched_at=datetime.now(timezone.utc),
+            codex_home=tmp_path / "codex-home",
+            cwd=Path(cwd),
+        )
+
+    monkeypatch.setattr(codex_catalog, "read_codex_catalog", fixture_catalogue)
+    monkeypatch.setattr(dispatch.codex_lib, "resolve_cli", lambda name: ("codex",))
+    code, captured = _print_only(tmp_path, capsys, "--model", "sol")
+    assert code == 0, captured.err
+    argv = shlex.split(captured.out.splitlines()[1], posix=True)
+    assert argv[argv.index("-m") + 1] == "gpt-7.3-sol"
+    assert read_in == [tmp_path]
+
+    code, captured = _print_only(tmp_path, capsys, "--model", "sol", "--effort", "ultra")
+    assert code == dispatch.EXIT_REFUSED
+    assert "effort-unsupported" in captured.err and "gpt-7.3-sol" in captured.err
+
+
 def test_there_is_no_hardcoded_default_model(tmp_path, capsys):
     assert not hasattr(dispatch, "DEFAULT_MODEL")
     with pytest.raises(SystemExit) as exited:
@@ -694,7 +897,7 @@ def test_an_llm_kit_that_predates_the_codex_module_is_refused_by_name(tmp_path):
     proc = _run_dispatch(tmp_path, llm_kit_tree=tmp_path / "old")
     assert proc.returncode == dispatch.EXIT_BOOTSTRAP_MISSING, proc.stderr
     assert "predates llm_kit.adapters.codex_command" in proc.stderr
-    assert "katsoft-llm-kit>=1.3,<2" in proc.stderr
+    assert "katsoft-llm-kit>=2.0,<3" in proc.stderr
     assert "ARGV" not in proc.stdout           # nothing was built or run
 
 

@@ -962,4 +962,54 @@ claude_md:
         or rewording verified content are unchanged.
       origin: User ruling, 2026-12-17; orchestrator-relayed.
       added: "2026-12-17"
+
+    - id: size_destination_scope
+      keywords: [size remediation, destination, directory scope, nearest CLAUDE.md, R-3, R-4, PD-7, skill 3.1, skill 10.2, scoping finding, full destination, capacity, check_content_loss snapshot, remediate guard]
+      summary: "A size remedy chooses only the form -- content stays inline, or moves to a document the source references inside its own directory scope -- and never the directory. A destination's capacity never selects a directory. Moving content to another directory is only the remedy of a scoping finding, never part of a size plan, and two guards refuse an out-of-scope size move."
+      detail: |
+        Surface: an audit's size plans named 111 destinations, 27 of them
+        outside the source's directory (into other child CLAUDE.md files and
+        sibling docs/ trees), several of them over their own limits, and an
+        orchestrator then redirected a move to yet another directory because
+        the first destination was full. R-3's remedy named "the destination
+        path (an existing file or a new one)" with no rule on the directory,
+        the generator's SIZE_RELOCATION_RULE_TEXT had the same gap, and R-4
+        item 3 offered `<project>/docs/` or `.claude/docs/` as an escape hatch
+        on size alone.
+        Finding: with no directory rule, a size plan picked directories by
+        what had room, so the directory a fact lived in, which decides who
+        sees it, became a side effect of file sizes.
+        Ruling (user, 2026-12-17): "The directory choice is the primary filter
+        as to whether or not the information is seen. You should never pick a
+        different directory because "the first one was full" that implies
+        you're picking directories in a semi-random method." And: "the core
+        insight here is there is ever only one correct directory for
+        CLAUDE.md information to go into. Your choice in terms of where
+        information goes is: Is it in CLAUDE.md, or is it in a document
+        referenced from CLAUDE.md. If you move the directory information is in
+        it should be because the information is incorrectly scoped."
+        Follow-up: directory scope is mechanical. For a CLAUDE.md, a
+        destination is in scope when the nearest CLAUDE.md at or above the
+        destination's directory is the source itself (`<dir>/x.md` and
+        `<dir>/docs/x.md` are in scope; a subdirectory with its own CLAUDE.md,
+        a sibling and a parent are not). For a project doc, the doc's own
+        directory and below under the same nearest-CLAUDE.md rule; for a
+        SKILL.md or a skill reference, the skill's own directory. A
+        CLAUDE.md-family file is never a size destination. R-3, PD-7,
+        skill-standards 3.1 and 10.2, R-4, cohesion-principles'
+        project_reference_md note and SIZE_RELOCATION_RULE_TEXT state it; R-4
+        item 3 keeps the project reference doc as a destination and its
+        maturation role, and drops the size-alone escape hatch to another
+        directory. A destination over its own limit is its own finding, and a
+        plan that cannot reach its target in scope states the shortfall. Two
+        guards refuse an out-of-scope size move loudly, naming the move and
+        the rule: check_content_loss.py snapshot (both remediation paths run
+        it before the first edit; it applies the full rule to every move out
+        of a source that carries a --target), and the generated
+        *-remediate.js scripts (before any lane is dispatched; a Workflow
+        script has no filesystem, so they apply the lexical part). A scoping
+        relocation out of a file that also carries a size FIX runs in its own
+        round. R-4's move-last priority (size_move_last) is unchanged.
+      origin: User ruling, 2026-12-17; orchestrator-relayed from a consumer repository's audit.
+      added: "2026-12-17"
 ```

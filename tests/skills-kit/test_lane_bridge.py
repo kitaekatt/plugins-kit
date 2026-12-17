@@ -168,17 +168,26 @@ class FakeCodex:
         return None
 
 
-def _lib(state_id: str = "luna", floor: bool = False) -> dict:
+def _lib(state_id: str = "luna", floor: bool = False, selection: Any = None,
+         built: list | None = None) -> dict:
+    """The llm_kit names with a fake Reselector.
+
+    ``selection`` is the backend selection a real ranking attaches to the state
+    it returns (``EntryState.selection``); None models a ranking that attached
+    none. Each Reselector built is appended to ``built``.
+    """
     lib = lane_bridge._llm_kit()
 
     class FakeReselector:
         def __init__(self, names, **kwargs):
             self.names, self.kwargs = names, kwargs
+            if built is not None:
+                built.append(self)
 
         def select(self):
             if floor:
                 raise lib["NoUsableRoutingTarget"](self.names, (), "process")
-            return type("State", (), {"id": state_id})()
+            return type("State", (), {"id": state_id, "selection": selection})()
 
     lib = dict(lib, Reselector=FakeReselector,
                call_with_fallthrough=lambda reselector, call, first: call(first))
@@ -201,6 +210,41 @@ def _run(payload: dict, backend: Any, **lib_kwargs: Any) -> dict:
     backend.runner = lambda argv, prompt, root, **kw: seen_argv.append(argv)
     status = lane_bridge.run_lane(payload, lib=_lib(**lib_kwargs), backend_factory=_factory(backend))
     return status
+
+
+def test_run_lane_dispatches_on_the_selection_the_ranking_resolved(tmp_path):
+    """A family entry is resolved against the Codex catalogue once, in the lane's cwd.
+
+    The ranking resolves the entry and attaches the selection to the state it
+    returns; the lane must run that selection and never build a second one (a
+    second build is a second catalogue read that could pick another model).
+    Revert that turns this RED: build the selection with the factory again.
+    """
+    backend = FakeCodex(answer={"verdict": "COMPLIANT", "findings": [], "summary": None})
+    backend.runner = lambda argv, prompt, root, **kw: None
+    ranked = type("Sel", (), {"backend": backend, "model": "gpt-9-luna", "endpoint": "luna"})()
+    factory = _factory(backend, model="gpt-0-never-used")
+    built: list = []
+    status = lane_bridge.run_lane(
+        _payload(cwd=str(tmp_path)), lib=_lib(selection=ranked, built=built), backend_factory=factory
+    )
+    assert factory.calls == [], "the lane resolved the entry a second time"
+    assert status["served_model"] == "gpt-9-luna"
+    assert backend.seen[0]["model"] == "gpt-9-luna"
+    assert built[0].kwargs["cwd"] == tmp_path.resolve(), "the catalogue is read where the lane runs"
+
+
+def test_run_lane_builds_the_selection_in_its_cwd_when_the_ranking_attached_none(tmp_path):
+    backend = FakeCodex(answer={"verdict": "COMPLIANT", "findings": [], "summary": None})
+    backend.runner = lambda argv, prompt, root, **kw: None
+    seen_kwargs: list = []
+
+    def factory(name, **kwargs):
+        seen_kwargs.append(kwargs)
+        return type("Sel", (), {"backend": backend, "model": "gpt-9-luna", "endpoint": name})()
+
+    lane_bridge.run_lane(_payload(cwd=str(tmp_path)), lib=_lib(), backend_factory=factory)
+    assert seen_kwargs == [{"project_root": str(tmp_path.resolve()), "cwd": tmp_path.resolve()}]
 
 
 @pytest.mark.parametrize("access, sandbox", [("read-only", "read-only"), ("write", "workspace-write")])

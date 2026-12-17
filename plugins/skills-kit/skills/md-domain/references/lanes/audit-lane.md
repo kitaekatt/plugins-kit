@@ -664,6 +664,17 @@ limit uses), and one `--whole-file-move` per whole file the plan relocates. Afte
 the last lane finishes, run `check --root <projectRoot> --snapshot <snapshot>
 [--justify <justify file>]` with the same interpreter and script path.
 
+A source with a `--target` is a size source, and every move out of it is part
+of a size plan. `snapshot` refuses (exit 2, writing nothing) each such move
+whose destination is outside the source's directory scope (claude-md-standards.md
+R-3, project-doc-standards.md PD-7, skill-standards.md 3.1), naming the move,
+the reason and the rule; the remediate workflows refuse an out-of-scope size
+item the same way before they dispatch a lane. Never answer a refusal by
+choosing another directory: fix the plan inside the scope, or state the
+shortfall. A scoping relocation out of a file that also carries a size FIX runs
+in its own snapshot, apply and check round, with no `--target` on that source,
+before the size round.
+
 Remediation is incomplete until `check` exits 0. Exit 0 is not proof that nothing
 was lost. The check does not detect a change of unit order, or a change of meaning
 that keeps every unit's exact text. Units are keyed by heading path and exact text,
@@ -697,7 +708,9 @@ Stopping just under X is an incomplete remediation: the next small
 addition crosses X again, and the audit repeats to relocate a few lines.
 
 - A size finding states the target number (0.8X), the current size, and a
-  relocation plan: each block, its destination and its pointer. Content leaves
+  relocation plan: each block, its destination inside the source's directory
+  scope, and its pointer. Size never changes the directory, and a full
+  destination never selects another one. Content leaves
   the file by moving; it is removed only when falsified, duplicated (the
   surviving copy cited) or default, and content the standards keep inline is
   never removed to meet a target.

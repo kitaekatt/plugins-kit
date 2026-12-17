@@ -126,3 +126,62 @@ def test_size_relocation_rule_text_states_the_move_last_priority() -> None:
     assert "never moved for size" not in text
     assert "protected content" not in text
     assert "by relocation" in text
+
+
+# A size remedy chooses only the FORM -- inline, or a document the source
+# references inside its own directory scope -- never the directory. User ruling
+# 2026-12-17 (provenance: standards-decisions.md, size_destination_scope).
+COHESION = (STANDARDS.parent / "cohesion-principles.md").read_text(encoding="utf-8")
+DECISIONS = (STANDARDS.parent / "provenance" / "standards-decisions.md").read_text(encoding="utf-8")
+def _flat(text: str) -> str:
+    """Collapse wrapping, so a phrase split across lines still matches."""
+    return " ".join(text.split())
+
+
+SCOPE_TEXTS = {name: _flat(text) for name, text in
+               {"R-3": R3, "PD-7": PD7, "skill 3.1": SKILL_31, "skill 10.2": SKILL_102_SIZE}.items()}
+
+
+@pytest.mark.parametrize("name", sorted(SCOPE_TEXTS))
+def test_size_remedy_never_changes_the_directory(name: str) -> None:
+    text = SCOPE_TEXTS[name]
+    assert "never changes the directory" in text, name
+    assert "directory scope" in text or "own directory" in text, name
+
+
+def test_r3_states_the_mechanical_scope_and_capacity_rules() -> None:
+    assert "nearest CLAUDE.md at or above" in R3
+    assert "scoping finding" in R3
+    assert "over its own limit" in R3  # a full destination never selects another directory
+
+
+def test_skill_size_remedy_scope_is_the_skill_directory() -> None:
+    assert "skill's own directory" in _flat(SKILL_31)
+    assert "skill's own directory" in _flat(SKILL_102_SIZE)
+
+
+def test_r4_offers_no_other_directory_on_size_grounds() -> None:
+    assert "escape hatch" not in R4
+    assert "too large for inline" not in R4
+    assert "scoping finding" in R4
+
+
+def test_project_reference_doc_is_no_size_escape_out_of_the_directory() -> None:
+    entry = _flat(_section(COHESION, "- id: project_reference_md", "- id: script_or_asset"))
+    assert "escape hatch when a CLAUDE.md is too large" not in entry
+    assert "directory scope" in entry
+
+
+def test_size_relocation_rule_text_keeps_the_directory() -> None:
+    text = _gen().SIZE_RELOCATION_RULE_TEXT
+    assert "never changes the directory" in text
+    assert "directory scope" in text
+    assert "scoping finding" in text
+    assert "over its own limit" in text
+
+
+def test_the_scope_ruling_is_recorded_verbatim() -> None:
+    assert "- id: size_destination_scope" in DECISIONS
+    flat = _flat(DECISIONS)
+    assert "there is ever only one correct directory for CLAUDE.md information to go into" in flat
+    assert "You should never pick a different directory because" in flat

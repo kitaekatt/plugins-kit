@@ -2185,11 +2185,12 @@ class TestRenderedCodexCommandKeepsItsSilentFailureFlags:
 
 
 class TestAnAdapterFailureIsDisclosedNotProbed:
-    """An adapter whose build_argv rejects `add_dirs` falls back with its own error.
+    """A builder that rejects `add_dirs` falls back with its own error.
 
     llm-kit is the pinned katsoft-llm-kit package, so the renderer carries no
-    version probe for the keyword: the TypeError an adapter raises is the
-    disclosed fallback reason.
+    version probe for the keyword: the TypeError a builder raises is the
+    disclosed fallback reason. Codex is rendered through the offline command
+    builder; another harness through its adapter.
     """
 
     @pytest.fixture(autouse=True)
@@ -2198,19 +2199,13 @@ class TestAnAdapterFailureIsDisclosedNotProbed:
         for lib in (repo / "packages" / "katsoft-llm-kit" / "src", repo / "plugins" / "bootstrap"):
             monkeypatch.syspath_prepend(str(lib))
 
-    def test_the_fallback_note_carries_the_adapters_error(self, monkeypatch):
-        import llm_kit.adapters.harness_adapters as harness_adapters
+    def test_the_fallback_note_carries_the_builders_error(self, monkeypatch):
+        import llm_kit.adapters.codex_command as codex_command
 
-        class _PreAddDirsCodexAdapter:
-            def __init__(self, argv_prefix=None):
-                self.argv_prefix = argv_prefix
+        def pre_add_dirs_builder(*, root, model=None, effort=None, output_file=None, argv_prefix=None):
+            return ["codex", "exec", "-C", str(root), "-o", str(output_file), "-"]
 
-            def build_argv(self, entry, root, *, prompt, output_file=None):
-                return ["codex", "exec", "-C", str(root), "-o", str(output_file), "-"]
-
-        monkeypatch.setattr(
-            harness_adapters, "resolve_harness_adapter", lambda entry: _PreAddDirsCodexAdapter()
-        )
+        monkeypatch.setattr(codex_command, "build_codex_exec_argv", pre_add_dirs_builder)
         notes: list = []
         rendered = og.adapter_command_text_provider(
             {"id": "codex", "command": "codex exec ... -"},
@@ -2230,6 +2225,117 @@ class TestAnAdapterFailureIsDisclosedNotProbed:
         assert "TypeError" in notes[0]
         assert "add_dirs" in notes[0]
         assert "claude plugin update" not in notes[0]
+
+
+class TestAFamilyEntryRendersOffline:
+    """A Codex entry that names a model family has `model` None.
+
+    Resolving a family needs the Codex catalogue, which is dispatch's job;
+    rendering the policy must neither read it nor refuse the entry. Revert
+    that turns the normalization test RED: restore the `no model` skip.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _shared_libs_on_path(self, monkeypatch):
+        repo = Path(__file__).resolve().parents[2]
+        for lib in (repo / "packages" / "katsoft-llm-kit" / "src", repo / "plugins" / "bootstrap"):
+            monkeypatch.syspath_prepend(str(lib))
+
+    @staticmethod
+    def _forbid_process_launch(monkeypatch):
+        """Any subprocess a render started would be a catalogue read (`codex debug models`)."""
+        import subprocess
+
+        def refuse(*args, **kwargs):
+            raise AssertionError(f"rendering started a process: {args!r}")
+
+        monkeypatch.setattr(subprocess, "run", refuse)
+        monkeypatch.setattr(subprocess, "Popen", refuse)
+        try:
+            from llm_kit.adapters import codex_catalog
+        except ImportError:  # a library that predates the catalogue reader has none to refuse
+            return
+        monkeypatch.setattr(codex_catalog, "read_codex_catalog", refuse)
+
+    def test_a_family_entry_is_kept_with_its_family_and_no_model(self, monkeypatch):
+        family_entry = SimpleNamespace(
+            id="sol", kind="harness", harness="codex", model=None, model_family="sol", effort="high"
+        )
+        discovery = SimpleNamespace(entries={"sol": family_entry}, notes=[])
+        normalized, notes = _normalize_with(monkeypatch, discovery)
+        assert notes == []
+        assert normalized["sol"]["model"] is None
+        assert normalized["sol"]["model_family"] == "sol"
+        assert normalized["sol"]["effort"] == "high"
+
+    def test_an_entry_naming_neither_a_model_nor_a_family_is_still_skipped(self, monkeypatch):
+        bare = SimpleNamespace(id="x", kind="harness", harness="codex", model=None, model_family=None)
+        normalized, notes = _normalize_with(monkeypatch, SimpleNamespace(entries={"x": bare}, notes=[]))
+        assert "x" not in normalized
+        assert any("`x` skipped: no model" in note for note in notes)
+
+    def test_the_rendered_command_for_a_family_entry_has_no_model_flag(self, monkeypatch):
+        self._forbid_process_launch(monkeypatch)
+        rendered = og.adapter_command_text_provider(
+            {"id": "codex", "command": "codex exec ... -"},
+            model_entries={
+                "sol": {
+                    "id": "sol", "kind": "harness", "harness": "codex",
+                    "model": None, "model_family": "sol", "effort": "high",
+                }
+            },
+            notes=(notes := []),
+        )
+        assert notes == [], f"the family entry fell back: {notes}"
+        argv = shlex.split(rendered)
+        assert argv[:2] == ["codex", "exec"]
+        assert "-m" not in argv, "no model id is known without the catalogue"
+        assert "model_reasoning_effort=high" in argv
+        assert "--add-dir" in argv, "the scratchpad grant survives (silent failure without it)"
+
+    def test_an_exact_model_entry_still_renders_its_id(self, monkeypatch):
+        self._forbid_process_launch(monkeypatch)
+        rendered = og.adapter_command_text_provider(
+            {"id": "codex", "command": "codex exec ... -"},
+            model_entries={
+                "pinned": {
+                    "id": "pinned", "kind": "harness", "harness": "codex",
+                    "model": "gpt-5.6-sol", "effort": "high",
+                }
+            },
+            notes=[],
+        )
+        argv = shlex.split(rendered)
+        assert argv[argv.index("-m") + 1] == "gpt-5.6-sol"
+
+    def test_a_whole_render_with_a_family_entry_reads_no_catalogue(self, monkeypatch, tmp_path):
+        self._forbid_process_launch(monkeypatch)
+        entries = {
+            "sol": {
+                "id": "sol", "kind": "harness", "harness": "codex",
+                "model": None, "model_family": "sol", "effort": "high",
+            }
+        }
+        monkeypatch.setattr(og, "user_config_path", lambda: tmp_path / "none.yaml")
+        monkeypatch.setattr(og, "discover_model_definitions", lambda _root: (entries, []))
+        monkeypatch.setattr(
+            og,
+            "detect_backend",
+            lambda backend: (False, "stubbed absent") if backend.get("id") == "opencode" else (True, "stubbed"),
+        )
+        config, provenance = og.resolve_config(tmp_path / "no-project")
+        rendered = og.render(config, provenance)
+        assert "Degraded render" not in rendered
+        assert "model family `sol` (resolved at dispatch)" in rendered
+        assert "-m " not in _codex_command(rendered)
+
+
+def _normalize_with(monkeypatch, discovery):
+    """`discover_model_definitions` over a fake llm_kit discovery result."""
+    module = ModuleType("llm_kit.registry.models")
+    module.discover_model_entries = lambda project_root=None: discovery
+    monkeypatch.setitem(sys.modules, "llm_kit.registry.models", module)
+    return og.discover_model_definitions(Path("."))
 
 
 class TestCodexDispatchDocMatchesTheShippedCommand:

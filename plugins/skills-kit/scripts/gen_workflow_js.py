@@ -404,6 +404,77 @@ for (const f of input.perFile) {
   }
 }
 
+// Paths are compared after normalization: separators, '.', '..', repeated
+// slashes, a relative path resolved against args.projectRoot when given, and
+// case folded (two spellings of one file on a case-insensitive disk must not
+// land in one wave; folding can only add a wave, never merge two writers).
+const projectRoot = typeof input.projectRoot === 'string' && input.projectRoot !== '' ? input.projectRoot : null
+function normPath(p) {
+  let s = String(p).replace(/\\\\/g, '/')
+  const absolute = /^([A-Za-z]:)?\\//.test(s)
+  if (!absolute && projectRoot) s = projectRoot.replace(/\\\\/g, '/') + '/' + s
+  const drive = /^[A-Za-z]:/.test(s) ? s.slice(0, 2) : ''
+  const rest = drive ? s.slice(2) : s
+  const out = []
+  for (const part of rest.split('/')) {
+    if (part === '' || part === '.') continue
+    if (part === '..') { if (out.length > 0 && out[out.length - 1] !== '..') out.pop(); else if (!rest.startsWith('/')) out.push('..') }
+    else out.push(part)
+  }
+  return (drive + (rest.startsWith('/') ? '/' : '') + out.join('/')).toLowerCase()
+}
+
+// Size @ITEMS@ keep every destination in the source's directory scope
+// (claude-md-standards.md R-3, project-doc-standards.md PD-7, skill-standards.md
+// 3.1). A size remedy chooses only the form -- inline, or a document the source
+// references inside its scope -- never the directory; moving content to another
+// directory is only a scoping finding's remedy. A Workflow script has no
+// filesystem, so this guard applies the lexical part of the rule: the
+// destination sits in the scope directory or below it, is no CLAUDE.md-family
+// file, and is not under a directory whose @SCOPE_OWNER@ this run names.
+// scripts/check_content_loss.py snapshot, which both remediation paths run
+// before the first edit, applies the full rule (any subdirectory holding its
+// own CLAUDE.md). An out-of-scope size @ITEM_NOUN@ throws before any agent is
+// dispatched, in both fix modes, naming every offender.
+const SIZE_TAXONOMIES = new Set(['F_hygiene_threshold', 'J_size_signal', 'J_hygiene_threshold'])
+const SIZE_CRITERIA = new Set(['crp_size_signal', 'R-3', 'PD-7'])
+const CLAUDE_NAMES = new Set(['claude.md', 'claude.local.md', 'agents.md'])
+const SCOPE_OWNER_NAMES = new Set([@SCOPE_OWNER_NAMES@])
+const isSizeItem = (x) => x.size_target !== undefined || x.shortfall !== undefined ||
+  SIZE_TAXONOMIES.has(x.taxonomy) || SIZE_CRITERIA.has(x.criterion)
+const dirOf = (p) => { const i = p.lastIndexOf('/'); return i < 0 ? '' : p.slice(0, i) }
+const baseOf = (p) => p.slice(p.lastIndexOf('/') + 1)
+const isAbs = (p) => /^([A-Za-z]:)?[\\\\/]/.test(String(p))
+const inDir = (d, scope) => d === scope || (scope === '' ? !(d === '..' || d.startsWith('../')) : d.startsWith(scope + '/'))
+@SCOPE_DIR_FN@
+const ownerDirs = input.perFile
+  .map((f) => normPath(f.@KEY@))
+  .filter((p) => SCOPE_OWNER_NAMES.has(baseOf(p)))
+  .map(dirOf)
+function sizeScopeViolation(target, dest) {
+  if (!projectRoot && isAbs(target) !== isAbs(dest)) return 'cannot be compared with the target without args.projectRoot'
+  const scope = scopeDirOf(target)
+  const d = normPath(dest)
+  if (CLAUDE_NAMES.has(baseOf(d))) return `it is a ${baseOf(String(dest).replace(/\\\\/g, '/'))} file, another directory's guidance and never a size destination`
+  if (!inDir(dirOf(d), scope)) return `it is outside the source's directory scope (${scope === '' ? 'the project root' : scope + '/'})`
+  const owner = ownerDirs.find((o) => o !== scope && inDir(o, scope) && inDir(dirOf(d), o))
+  if (owner !== undefined) return `${owner}/ holds its own @SCOPE_OWNER@, so it is in that directory's scope`
+  return null
+}
+const scopeRefusals = []
+for (const f of input.perFile) {
+  (Array.isArray(f.@ITEMS@) ? f.@ITEMS@ : []).forEach((@IV@, n) => {
+    if (@IV@.decision === 'skip' || !isSizeItem(@IV@) || !Array.isArray(@IV@.destinations)) return
+    for (const dest of @IV@.destinations) {
+      const why = sizeScopeViolation(f.@KEY@, dest)
+      if (why) scopeRefusals.push(`- ${f.@KEY@} @ITEM_NOUN@ ${n + 1} (${@IV@.@ACTION_FIELD@ ?? '?'} / ${@IV@.taxonomy ?? '?'}, line ${@IV@.line ?? '?'}): destination ${dest}: ${why}`)
+    }
+  })
+}
+if (scopeRefusals.length > 0) {
+  throw new Error(`remediate.js: size @ITEM_NOUN@(s) out of directory scope; nothing dispatched:\\n${scopeRefusals.join('\\n')}\\nRule: a size remedy changes only the form (inline, or a document the source references inside its own directory scope) and never the directory. Moving content to another directory is only the remedy of a scoping finding with a cited cause (cohesion-principles.md), never part of a size plan; a destination over its own limit is its own finding, or the plan states a shortfall (claude-md-standards.md R-3, project-doc-standards.md PD-7, skill-standards.md 3.1).`)
+}
+
 // Drop files whose every @ITEM_NOUN@ is a skip @EM@ nothing to do, no lane needed.
 const actionable = input.perFile.filter(
   (f) => Array.isArray(f.@ITEMS@) && f.@ITEMS@.some((@IV@) => @IV@.decision !== 'skip')
@@ -446,26 +517,8 @@ for (const f of actionable) {
   if (kept.some((@IV@) => @IV@.decision !== 'skip')) runnable.push({ ...f, @ITEMS@: kept })
 }
 
-// Write sets. A lane writes its target plus every destination its @ITEMS@ name.
-// Paths are compared after normalization: separators, '.', '..', repeated
-// slashes, a relative path resolved against args.projectRoot when given, and
-// case folded (two spellings of one file on a case-insensitive disk must not
-// land in one wave; folding can only add a wave, never merge two writers).
-const projectRoot = typeof input.projectRoot === 'string' && input.projectRoot !== '' ? input.projectRoot : null
-function normPath(p) {
-  let s = String(p).replace(/\\\\/g, '/')
-  const absolute = /^([A-Za-z]:)?\\//.test(s)
-  if (!absolute && projectRoot) s = projectRoot.replace(/\\\\/g, '/') + '/' + s
-  const drive = /^[A-Za-z]:/.test(s) ? s.slice(0, 2) : ''
-  const rest = drive ? s.slice(2) : s
-  const out = []
-  for (const part of rest.split('/')) {
-    if (part === '' || part === '.') continue
-    if (part === '..') { if (out.length > 0 && out[out.length - 1] !== '..') out.pop(); else if (!rest.startsWith('/')) out.push('..') }
-    else out.push(part)
-  }
-  return (drive + (rest.startsWith('/') ? '/' : '') + out.join('/')).toLowerCase()
-}
+// Write sets. A lane writes its target plus every destination its @ITEMS@ name,
+// compared after normPath (above).
 const destinationsOf = (f) => f.@ITEMS@
   .filter((@IV@) => @IV@.decision !== 'skip' && Array.isArray(@IV@.destinations))
   .flatMap((@IV@) => @IV@.destinations)
@@ -930,10 +983,31 @@ ${WRITE_RULES}
 Return a summary: counts of applied/skipped/failed and a per-item action list.`
 }"""
 
+# The size-scope guard's per-lane parts (REMEDIATE_TEMPLATE, "Size ... keep every
+# destination in the source's directory scope"). A CLAUDE.md or a project doc
+# scopes to its own directory; a SKILL.md to its own directory and a skill
+# reference to the skill directory above its references/ folder.
+DIR_SCOPE_FN = """\
+function scopeDirOf(target) { return dirOf(normPath(target)) }"""
+SKILL_SCOPE_FN = """\
+function scopeDirOf(target) {
+  const t = normPath(target)
+  if (baseOf(t) !== 'skill.md') {
+    const i = t.lastIndexOf('/references/')
+    if (i >= 0) return t.slice(0, i)
+  }
+  return dirOf(t)
+}"""
+CLAUDE_SCOPE = {"SCOPE_DIR_FN": DIR_SCOPE_FN, "SCOPE_OWNER": "CLAUDE.md",
+                "SCOPE_OWNER_NAMES": "'claude.md', 'claude.local.md', 'agents.md'"}
+SKILL_SCOPE = {"SCOPE_DIR_FN": SKILL_SCOPE_FN, "SCOPE_OWNER": "SKILL.md",
+               "SCOPE_OWNER_NAMES": "'skill.md'"}
+
 # Keyed by LANE ID (the md-domain dispatch-table ids), not by the dissolved
 # member-skill names. "FILE" names the generated script inside md-domain/workflow/.
 REMEDIATE_FRAGMENTS = {
     "audit_claude_md": {
+        **CLAUDE_SCOPE,
         "FILE": "claude-md-remediate.js",
         "HEADER": CLAUDE_MD_HEADER,
         "META_NAME": "md-domain-claude-md-remediate",
@@ -949,6 +1023,7 @@ REMEDIATE_FRAGMENTS = {
         "LOG_NOUN": "files",
     },
     "audit_skill": {
+        **SKILL_SCOPE,
         "FILE": "skill-remediate.js",
         "HEADER": SKILL_AUDIT_HEADER,
         "META_NAME": "md-domain-skill-remediate",
@@ -964,6 +1039,7 @@ REMEDIATE_FRAGMENTS = {
         "LOG_NOUN": "skills",
     },
     "audit_references": {
+        **CLAUDE_SCOPE,
         "FILE": "references-remediate.js",
         "HEADER": REFERENCES_HEADER,
         "META_NAME": "md-domain-references-remediate",
@@ -979,6 +1055,7 @@ REMEDIATE_FRAGMENTS = {
         "LOG_NOUN": "files",
     },
     "audit_project_doc": {
+        **CLAUDE_SCOPE,
         "FILE": "project-doc-remediate.js",
         "HEADER": PROJECT_DOC_HEADER,
         "META_NAME": "md-domain-project-doc-remediate",
@@ -1002,9 +1079,10 @@ def render_remediate(lane: str) -> str:
     out = out.replace("@EM@", EM)
     out = out.replace("@LANE_ROUTE_CHUNK@", LANE_ROUTE_CHUNK)
     out = out.replace("@HEADER@", frags["HEADER"])
+    out = out.replace("@SCOPE_DIR_FN@", frags["SCOPE_DIR_FN"])
     for token in ("META_NAME", "META_DESC", "PHASE_DETAIL", "KEY", "ACTION_FIELD",
                   "ERR_SHAPE", "ITEM_NOUN", "ITEMS", "IV", "LANE_PROMPT_FN",
-                  "LOG_NOUN"):
+                  "LOG_NOUN", "SCOPE_OWNER_NAMES", "SCOPE_OWNER"):
         out = out.replace(f"@{token}@", frags[token])
     out = out.replace("@WRITE_RULES@", REMEDIATE_WRITE_RULES)
     return out
@@ -1103,7 +1181,20 @@ SIZE_RELOCATION_RULE_TEXT = (
     "destination path (project-relative; an existing file, or a new file to create) "
     "and the pointer line left in its place, in a link form from cohesion-principles.md "
     "summarize_and_reference.link_forms (Must read when <trigger>. / Should read when "
-    "<trigger>. / Search when <trigger>.). List every destination path in the "
+    "<trigger>. / Search when <trigger>.). Every destination stays in the source's "
+    "directory scope: for a CLAUDE.md, a document in its own directory or below it "
+    "where the nearest CLAUDE.md at or above the destination's directory is the source "
+    "itself (so <dir>/x.md or <dir>/docs/x.md, never a subdirectory holding its own "
+    "CLAUDE.md); for a project doc, its own directory or below it under the same "
+    "nearest-CLAUDE.md rule; for a SKILL.md or a skill reference, the skill's own "
+    "directory (its references/). A CLAUDE.md, CLAUDE.local.md or AGENTS.md file is "
+    "never a size destination. Size never changes the directory: a size plan chooses "
+    "only the form (inline, or a referenced document in scope), never a parent, a "
+    "sibling, another CLAUDE.md's directory or another skill. A destination's capacity "
+    "never selects a directory: a destination over its own limit is its own size "
+    "finding, and when the in-scope moves cannot reach the target the plan states the "
+    "shortfall. Moving content to another directory is only the remedy of a scoping "
+    "finding with a cited cause, never part of a size plan. List every destination path in the "
     "finding's destinations array and set size_target to the numeric target (lines "
     "and/or tokens). A size relocation IS the FIX: the rule that a structural move is "
     "IMPROVE does not apply to it. Removal stays limited to the existing FIX classes "

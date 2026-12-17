@@ -43,12 +43,16 @@ import orchestration_guidance
 # an optional DEGRADE: there is no fallback command to hand-roll if it is
 # unavailable (the hand-rolled fallback is exactly the bug this closes). It is
 # part of the katsoft-llm-kit package in awesome-kit's own venv (pyproject.toml
-# pins `katsoft-llm-kit>=1.3,<2`), imported directly with no bootstrap_lib in
+# pins `katsoft-llm-kit>=2.0,<3`), imported directly with no bootstrap_lib in
 # between. "Absent" and "too old" are diagnosed separately: the module first
 # shipped in katsoft-llm-kit 1.3.0, so an llm_kit that imports without it is
 # a 1.2 or older install, and running anything else would be a stale builder.
-LLM_KIT_REQUIREMENT = "katsoft-llm-kit>=1.3,<2"
+# The model a shipped entry names is a family (`sol`), resolved at dispatch by
+# llm_kit.dispatch.model_resolution, first shipped in katsoft-llm-kit 2.0.0;
+# an llm_kit without it is the same stale-venv case and is diagnosed apart.
+LLM_KIT_REQUIREMENT = "katsoft-llm-kit>=2.0,<3"
 CODEX_COMMAND_MODULE = "llm_kit.adapters.codex_command"
+MODEL_RESOLUTION_MODULE = "llm_kit.dispatch.model_resolution"
 try:
     import llm_kit.adapters.codex_command as codex_lib  # noqa: E402
 except ImportError as exc:
@@ -608,10 +612,34 @@ def _discover_model_entries() -> Any:
     return registry.discover_model_entries
 
 
+def _model_resolution() -> Any:
+    """Return llm-kit's model-resolution module, or refuse when llm_kit predates it."""
+    try:
+        return importlib.import_module(MODEL_RESOLUTION_MODULE)
+    except ImportError as exc:
+        raise RefusedError(
+            "[awesome-kit] codex dispatch resolves a model family to a concrete model "
+            f"with {MODEL_RESOLUTION_MODULE} (first shipped in katsoft-llm-kit 2.0.0), "
+            f"which is not importable here ({type(exc).__name__}: {exc}). Upgrade the "
+            f"venv's katsoft-llm-kit to '{LLM_KIT_REQUIREMENT}': update awesome-kit, run "
+            "`bootstrap run`, and start a new session."
+        ) from exc
+
+
 def _resolve_codex_entry(
-    parser: argparse.ArgumentParser, entry_id: str, cwd: Path
-) -> tuple[str, str | None]:
-    """Resolve a declaration id to (codex model value, entry default effort)."""
+    parser: argparse.ArgumentParser,
+    entry_id: str,
+    cwd: Path,
+    cli_effort: str | None = None,
+) -> tuple[str, str]:
+    """Resolve a declaration id to (concrete codex model id, effective effort).
+
+    The effort is chosen first, by the dispatch's own precedence (`--effort`,
+    else the entry's default, else DEFAULT_EFFORT), and checked with the model
+    against the active Codex catalogue read in `cwd`, where the unit runs. A
+    model that cannot be resolved, or does not accept the effort, refuses the
+    dispatch: nothing is lowered and no other model is substituted.
+    """
     discovery = _discover_model_entries()(project_root=str(cwd))
     entries = getattr(discovery, "entries", discovery)
 
@@ -622,14 +650,27 @@ def _resolve_codex_entry(
         )
 
     entry = entries.get(entry_id)
-    if entry is None or not is_codex(entry) or not getattr(entry, "model", None):
+    names_a_model = entry is not None and (
+        getattr(entry, "model", None) or getattr(entry, "model_family", None)
+    )
+    if entry is None or not is_codex(entry) or not names_a_model:
         codex_ids = sorted(str(key) for key, value in entries.items() if is_codex(value))
         parser.error(
             f"--model {entry_id!r} is not a codex model entry; codex entries here: "
             + (", ".join(codex_ids) if codex_ids else "none")
         )
-    effort = getattr(entry, "effort", None)
-    return str(entry.model), (str(effort) if effort else None)
+    entry_effort = getattr(entry, "effort", None)
+    effort = cli_effort or (str(entry_effort) if entry_effort else None) or DEFAULT_EFFORT
+    resolution = _model_resolution()
+    try:
+        resolved = resolution.resolve_entry(
+            entry, effort=effort, project_root=str(cwd), cwd=cwd
+        )
+    except resolution.ModelResolutionError as exc:
+        raise RefusedError(
+            f"[awesome-kit] codex dispatch of {entry_id!r} refused ({exc.reason}): {exc}"
+        ) from exc
+    return str(resolved.model), str(resolved.effort or effort)
 
 
 def _validate_run_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
@@ -692,11 +733,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error(f"could not read brief: {exc}")
 
     try:
-        model, entry_effort = _resolve_codex_entry(parser, args.model, cwd)
+        model, effort = _resolve_codex_entry(parser, args.model, cwd, args.effort)
     except RefusedError as exc:
         print(str(exc), file=sys.stderr)
         return EXIT_REFUSED
-    effort = args.effort or entry_effort or DEFAULT_EFFORT
 
     try:
         compact_limit, compact_scope = _auto_compact_policy(cwd)

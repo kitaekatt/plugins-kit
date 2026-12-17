@@ -18,6 +18,20 @@ Two verbs:
         file the remediation may edit. A move or whole-file-move SRC must exist.
         The tool writes only the file --out names.
 
+        A SRC that also carries a --target is a size source, and every move out
+        of it is part of a size plan: snapshot refuses (exit 2, writing nothing)
+        each such move whose DEST is outside SRC's directory scope, naming the
+        move, the reason and the rule. Scope: a CLAUDE.md, CLAUDE.local.md or
+        AGENTS.md scopes to its own directory, a SKILL.md or a file under a
+        directory holding one (a skill reference) to the skill's directory, any
+        other document to its own directory. DEST is in scope when it is not a
+        CLAUDE.md-family file, its directory is the scope directory or below it,
+        and no directory strictly below the scope down to DEST's directory holds
+        a CLAUDE.md-family file (for a skill: another SKILL.md). So for a
+        CLAUDE.md source the nearest CLAUDE.md at or above DEST's directory is
+        the source itself. A move out of a source with no --target is not
+        checked: a scoping relocation runs in its own round.
+
     check_content_loss.py check --root R --snapshot SNAP
             [--justify J.json] [--anchor-loss error|report] [--json]
         Compare each snapshotted path's pre-image with its current content.
@@ -118,11 +132,11 @@ labels per run, posting lists capped at NEAR_POSTING).
 
 Exit codes: 0 no errors; 1 at least one ERROR; 2 usage error (bad arguments,
 unreadable or version-1 snapshot, unreadable or invalid justify file, path
-outside R). An unexpected I/O error propagates as a traceback (exit 1, so a gate
+outside R, a size move out of its source's directory scope). An unexpected I/O error propagates as a traceback (exit 1, so a gate
 fails closed). Stdlib only; run it under the bootstrap interpreter:
 
     "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" \\
-      "${CLAUDE_SKILL_DIR}/scripts/check_content_loss.py" snapshot --root R --out SNAP PATH...
+      "${SKILLS_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}/skills/md-domain/scripts/check_content_loss.py" snapshot --root R --out SNAP PATH...
 """
 
 import argparse
@@ -939,6 +953,95 @@ def _parse_target(spec: str):
     return path.strip(), metric, int(number)
 
 
+CLAUDE_NAMES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")
+SCOPE_RULE = (
+    "Rule: a size remedy changes only the form -- the content stays inline, or moves to a "
+    "document the source references inside its own directory scope -- and never changes the "
+    "directory. Moving content to another directory is only the remedy of a scoping finding "
+    "(a cited cause, cohesion-principles.md), applied in its own snapshot/apply/check round "
+    "without a --target on its source (claude-md-standards.md R-3, project-doc-standards.md "
+    "PD-7, skill-standards.md 3.1)."
+)
+
+
+def _parent(rel: str) -> str:
+    return posixpath.dirname(rel)
+
+
+def _within(rel_dir: str, scope: str) -> bool:
+    return scope == "" or rel_dir == scope or rel_dir.startswith(scope + "/")
+
+
+def _between(scope: str, rel_dir: str):
+    """Directories strictly below scope down to rel_dir, inclusive of rel_dir."""
+    out, d = [], rel_dir
+    while d != scope and d not in ("", "."):
+        out.append(d)
+        d = _parent(d)
+    return out
+
+
+def size_scope(root: Path, src: str):
+    """Return (scope directory, kind) of a size source, root-relative.
+
+    A CLAUDE.md-family file scopes to its own directory; a SKILL.md, and any file
+    below a directory holding a SKILL.md (a skill reference), to the skill's own
+    directory; any other document to its own directory."""
+    name, here = posixpath.basename(src), _parent(src)
+    if name in CLAUDE_NAMES:
+        return here, "claude-md"
+    if name == "SKILL.md":
+        return here, "skill"
+    d = here
+    while True:
+        if (root / d / "SKILL.md").is_file():
+            return d, "skill"
+        if d in ("", "."):
+            return here, "doc"
+        d = _parent(d)
+
+
+def size_scope_violation(root: Path, src: str, dest: str):
+    """Why DEST is out of the directory scope of size source SRC, or None.
+
+    In scope: DEST is not a CLAUDE.md-family file; its directory is the scope
+    directory or below it; and no directory strictly below the scope down to
+    DEST's directory holds a CLAUDE.md-family file (for a CLAUDE.md source: the
+    nearest CLAUDE.md at or above DEST's directory is the source itself) or, for
+    a skill, another SKILL.md."""
+    scope, kind = size_scope(root, src)
+    dest_dir = _parent(dest)
+    label = f"{scope}/" if scope else "the project root"
+    if posixpath.basename(dest) in CLAUDE_NAMES:
+        return f"the destination is a {posixpath.basename(dest)} file, another directory's guidance and never a size destination"
+    if not _within(dest_dir, scope):
+        return f"the destination is outside the source's directory scope ({label})"
+    owner = ("SKILL.md",) if kind == "skill" else CLAUDE_NAMES
+    for d in _between(scope, dest_dir):
+        for name in owner:
+            if (root / d / name).is_file():
+                return f"{d}/ holds its own {name}, so the destination is in that directory's scope, not {label}"
+    return None
+
+
+def _check_size_scope(root: Path, moves, wholes, targets) -> None:
+    refused = []
+    for flag, pairs in (("--move", moves), ("--whole-file-move", wholes)):
+        for src, dest in pairs:
+            if src not in targets:
+                continue
+            why = size_scope_violation(root, src, dest)
+            if why:
+                refused.append(f"  {flag} {src}={dest}: {why}")
+    if refused:
+        raise UsageError(
+            "size move out of directory scope: each source below carries a --target, so its "
+            "moves are a size plan, and a size plan never leaves the source's directory scope "
+            "(a scoping finding is the only remedy that changes the directory):\n"
+            + "\n".join(refused) + "\n" + SCOPE_RULE
+        )
+
+
 def cmd_snapshot(args) -> int:
     root = _root(args.root)
     order = []
@@ -970,6 +1073,7 @@ def cmd_snapshot(args) -> int:
         targets[rel][metric] = limit
     if not order:
         raise UsageError("snapshot needs at least one PATH, --move, --whole-file-move or --target")
+    _check_size_scope(root, moves, wholes, targets)
     files = {}
     for rel in order:
         text = _read(root, rel)

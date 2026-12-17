@@ -266,6 +266,12 @@ def _item(lane: str, instruction: str, **extra: object) -> dict:
     return base
 
 
+# A move into another directory is a scoping finding's remedy; a size item may
+# not leave its source's directory scope (test_size_destination_scope.py). The
+# write-set tests below move across directories, so they carry a scoping item.
+SCOPING = {"criterion": "C-2", "taxonomy": "A_wrong_role_content"}
+
+
 def _label(path: str) -> str:
     return "fix:" + path.replace("\\", "/")
 
@@ -279,11 +285,11 @@ def test_lanes_sharing_a_write_path_run_in_separate_waves(tmp_path: Path, lane: 
     # Revert that turns this RED: dispatch every actionable file in one
     # laneParallel call (the pre-wave template), so b.md starts before a.md ends.
     shared = "docs/topic.md"
-    a = _entry(lane, "/p/a/CLAUDE.md", _item(lane, "move block X", destinations=[shared]))
+    a = _entry(lane, "/p/a/CLAUDE.md", _item(lane, "move block X", destinations=[shared], **SCOPING))
     # Same destination, spelled with backslashes, ./ and .. -- one file after
     # normalization.
     b = _entry(lane, "/p/b/CLAUDE.md",
-               _item(lane, "move block Y", destinations=[".\\docs\\..\\docs\\topic.md"]))
+               _item(lane, "move block Y", destinations=[".\\docs\\..\\docs\\topic.md"], **SCOPING))
     c = _entry(lane, "/p/c/CLAUDE.md", _item(lane, "fix a link"))
     args = {"perFile": [a, b, c], "fixMode": "apply", "laneModels": SONNET_LOW, "projectRoot": "/p"}
     out = _run(tmp_path, lane, args, REMEDIATE_REPLY)
@@ -299,7 +305,7 @@ def test_lanes_sharing_a_write_path_run_in_separate_waves(tmp_path: Path, lane: 
 
 @pytest.mark.parametrize("lane", REMEDIATE_LANES)
 def test_a_target_that_is_another_lanes_destination_waits_for_it(tmp_path: Path, lane: str) -> None:
-    a = _entry(lane, "/p/a/CLAUDE.md", _item(lane, "move block X", destinations=["b/CLAUDE.md"]))
+    a = _entry(lane, "/p/a/CLAUDE.md", _item(lane, "move block X", destinations=["b/CLAUDE.md"], **SCOPING))
     b = _entry(lane, "/p/b/CLAUDE.md", _item(lane, "fix a link"))
     args = {"perFile": [a, b], "fixMode": "apply", "laneModels": SONNET_LOW, "projectRoot": "/p"}
     out = _run(tmp_path, lane, args, REMEDIATE_REPLY)
@@ -348,9 +354,9 @@ def test_a_lane_that_returns_nothing_is_listed_missing(tmp_path: Path, lane: str
 @pytest.mark.parametrize("lane", REMEDIATE_LANES)
 def test_destinations_and_size_target_reach_the_lane_prompt(tmp_path: Path, lane: str) -> None:
     a = _entry(lane, "/p/a/CLAUDE.md",
-               _item(lane, "move block X", destinations=["docs/new-topic.md"],
+               _item(lane, "move block X", destinations=["a/docs/new-topic.md"],
                      size_target={"lines": 48, "tokens": 2400}))
-    args = {"perFile": [a], "fixMode": "apply", "laneModels": SONNET_LOW}
+    args = {"perFile": [a], "fixMode": "apply", "laneModels": SONNET_LOW, "projectRoot": "/p"}
     out = _run(tmp_path, lane, args, REMEDIATE_REPLY)
     assert out["error"] is None, out
     (call,) = out["calls"]

@@ -644,7 +644,8 @@ imports `llm_kit.adapters.codex_command` directly behind the re-exec guard,
 because launcher resolution (`codex.cmd` via `cmd /c`) and the cmd-metacharacter
 refusal are the injection-and-Windows protections and must not be
 re-implemented; awesome-kit's `pyproject.toml` requires
-`katsoft-llm-kit>=1.37,<2`, which covers that `>=1.3,<2` floor. The
+`katsoft-llm-kit>=2.0,<3`, which covers that `>=1.3` floor and adds the model-family
+resolution `dispatch.py` calls (`llm_kit.dispatch.model_resolution`, first shipped in 2.0.0). The
 POLICY RENDERER does not: `orchestration_guidance.py`'s `detect_backend` stays
 stdlib-only and generic over every backend, duplicating `resolve_cli` (three
 lines, trusted config argv, no caller-supplied path) rather than coupling a

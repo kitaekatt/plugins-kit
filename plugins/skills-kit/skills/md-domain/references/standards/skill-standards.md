@@ -248,6 +248,10 @@ Operational rule:
 
 - The size threshold (>500 lines / >3000 tokens) is a hard FAIL. Remediate to
   at most 0.8X by relocation; CRP guides placement and cannot waive the limit.
+  Every destination stays in the skill's own directory (its `references/`):
+  size never changes the directory, so a destination in another skill, or
+  outside the skill, is a scoping move and never part of a size plan. A
+  destination over its own limit is its own finding.
 - Enumerate the proposed sections; identify whether each fires on the same
   trigger or on independent sub-triggers.
 - Split only when at least one section can be omitted on a typical
@@ -970,7 +974,8 @@ are named here so section 10 does not grow a second copy of them:
   `hygiene_thresholds` (7.1), taxonomy `J_hygiene_threshold` (7.2), the
   remediation in 3.1, and the `size_violation: improve` exception (7.4). The
   remedy is the SKILL.md remedy: split the reference into further reference
-  documents. The parent lists each one with a link form from
+  documents inside the skill's own directory, because size never changes the
+  directory. The parent lists each one with a link form from
   [cohesion-principles](../cohesion-principles.md)
   `summarize_and_reference.link_forms`. The text itself is never shortened or
   reworded to meet the target; when no split reaches 0.8X, the relocation

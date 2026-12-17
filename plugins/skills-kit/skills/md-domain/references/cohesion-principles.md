@@ -74,9 +74,11 @@ content_allocation:
         load_level: L3-equivalent (loaded on demand from CLAUDE.md; same load mechanism as a skill reference, but the consumer is CLAUDE.md, not SKILL.md)
         notes: |
           A reference document NOT contained within a skill. Two legitimate uses:
-          (a) escape hatch when a CLAUDE.md is too large -- specific tips can be moved out so the
-              CLAUDE.md stays small, while the information is still accessible (though less
-              accessible -- the reader has to follow the pointer).
+          (a) size relief for a CLAUDE.md -- specific tips can be moved out to a document the
+              CLAUDE.md references inside its own directory scope (claude-md-standards.md R-3),
+              so the CLAUDE.md stays small while the information is still accessible (though
+              less accessible -- the reader has to follow the pointer). Size never moves
+              content to another directory; only a scoping finding does.
           (b) knowledge-maturation nursery -- a place to gather knowledge about an emerging
               concept that is not yet structured enough to ship as a skill. Project references
               may graduate into skills as the concept matures (see "Skill-maturation pipeline"

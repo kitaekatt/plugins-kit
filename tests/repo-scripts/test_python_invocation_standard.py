@@ -820,6 +820,10 @@ _PYTHON_ALLOWLIST: dict[str, AllowlistEntry] = {
         "run this with workflow-kit's venv python, or",
         "informational error message naming the plugin-venv interpreter, "
         "not an invocation"),
+    "plugins/skills-kit/skills/md-domain/scripts/check_content_loss.py": AllowlistEntry(
+        '"md|mdx|py|js|mjs|cjs|',
+        "\"py\" is a file extension in the FILE_EXTS anchor regex, not an "
+        "interpreter invocation (clean-code-kit languages.py precedent)"),
 }
 
 # llm-kit is a dev-only plugin whose source master does not carry, so its entries

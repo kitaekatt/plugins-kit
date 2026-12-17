@@ -289,7 +289,9 @@ A `detect` mapping must name `always`, `command`, or `path`; an unrecognized map
 closed and omits the backend.
 
 `llm_kit` is the `katsoft-llm-kit` package in awesome-kit's venv, so the install pins its
-release range and the renderer probes only for its absence. When it is not importable
+release range and the renderer probes only for its absence. The renderer reads no Codex
+catalogue: a Codex entry that names a model family renders without a model id, and
+`dispatch.py` resolves it when a unit is launched. When it is not importable
 (for example the script ran outside the venv), registry entries drop from every row and
 their model section is removed; the Agent-tool core ids still render, and a row left with no
 core id renders the floor.

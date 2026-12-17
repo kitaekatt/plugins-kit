@@ -1,12 +1,12 @@
 [project]
 name = "task-kit"
-version = "0.36.2"
+version = "0.36.3"
 description = "Runtime dependencies for the task-kit task skill and CLI, including YAML support."
 requires-python = ">=3.12"
 dependencies = [
     "pyyaml>=6.0",
     "psutil>=6",
-    "katsoft-llm-kit[config,sdk,local]>=1.46.0,<2",
+    "katsoft-llm-kit[config,sdk,local]>=2.0,<3",
     "katsoft-contracts>=1.0,<2",
 ]
 
