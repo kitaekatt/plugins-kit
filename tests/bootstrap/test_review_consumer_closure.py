@@ -101,11 +101,14 @@ def _assemble_in_consumer(
                        'text': '@@ -0,0 +1 @@\\n+closure_marker\\n'}],
             files=[{'identifier': 'probe.txt', 'local': None}],
             bundle_dir=root / 'bundle', max_chunk_bytes=4096,
-            workspace_root=root,
+            workspace_root=root, description='closure probe',
         )
         findings = result['diff_chunks'][0]['mechanical_scan']['files'][0]['findings']
         assert any(f['check'] == 'closure_probe' for f in findings), result
         assert len(result['diff_chunks']) == 1, result
+        # Lane briefs are written at assembly, also without the lane packages.
+        for rel in result['diff_chunks'][0]['lane_briefs'].values():
+            assert (root / 'bundle' / rel).is_file(), rel
         print('bundle assembled')
     """)
     env = dict(os.environ, HOME=str(tmp_path), USERPROFILE=str(tmp_path))

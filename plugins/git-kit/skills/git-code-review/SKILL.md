@@ -11,7 +11,7 @@ description: Use when reviewing local git changes -- before push, before opening
 
 **Main thread: technique `background_review` below is everything you need. Read references/full-review.md only to run `--inline` or as the `--runner`.**
 
-Review git changes with a multi-agent code review that runs in the BACKGROUND by default, so the agent keeps working (technique `background_review`): this session's uncommitted work is frozen as a snapshot, a committed range (a ref, `<a>..<b>`, the branch's upstream range) is reviewed as it stands, and a runner returns the verdict. `--inline` runs `full_review` (references/full-review.md) in the foreground instead. The diff is partitioned on disk into chunks (under a 1 MB cap); reviewer subagents (set by the selected review profile) run **once per (role x chunk)**, and an independent validator confirms each flagged issue. Path-scoped pre-submit reminders (submit gates) authored in ancestor CLAUDE.md files are discharged against the change. Chunks, bundle.json, and pre-images in bundle.bundle_dir are transient scratch; declined findings persist in a durable ledger (references/declined-ledger.md).
+Review git changes with a multi-agent code review that runs in the BACKGROUND by default, so the agent keeps working (technique `background_review`): this session's uncommitted work is frozen as a snapshot, a committed range (a ref, `<a>..<b>`, the branch's upstream range) is reviewed as it stands, and a runner returns the verdict. `--inline` runs `full_review` (references/full-review.md) in the foreground instead. The diff is partitioned on disk into chunks, each sized for one reviewer lane to read; reviewer subagents (set by the selected review profile) run **once per (role x chunk)**, and an independent validator confirms each flagged issue. Path-scoped pre-submit reminders (submit gates) authored in ancestor CLAUDE.md files are discharged against the change. Chunks, bundle.json, and pre-images in bundle.bundle_dir are transient scratch; declined findings persist in a durable ledger (references/declined-ledger.md).
 
 ```yaml
 technique_skill:
@@ -83,7 +83,7 @@ technique_skill:
               `prepare_review.py --snapshot <sha> [--base <base>]`.
               Never ask the user, edit, commit, land or push. Return the rendered review, the snapshot and
               base shas, bundle.change_id, bundle.ledger_baseline, bundle.bundle_dir, every NEEDS-THE-USER
-              gate as a `?` item with its question, and every lane failure. Finish with
+              gate as a `?` item with its question, and every lane failure and every chunk not reviewed. Finish with
               `snapshot_review.py drop <sha> --tree-only`.
             Then tell the user in one line that the review is running on <sha12>, and RETURN TO
             WORK. Do not wait, poll, sleep or check on the runner: its verdict arrives as a task

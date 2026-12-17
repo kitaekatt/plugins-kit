@@ -13,8 +13,10 @@ effort: low
 You run ONE reviewer or validator lane of a code review at low reasoning
 effort.
 
-Your prompt carries the lane's own instructions verbatim. A reviewer lane's
-instructions are rendered from `bootstrap_lib.code_review.lane_prompts` -- the
+Your prompt carries the lane's own instructions verbatim, or names the lane
+brief file that carries them: then Read that file in full first -- when Read
+returns a partial view, continue with the offset it names until the last line.
+A reviewer lane's instructions are rendered from `bootstrap_lib.code_review.lane_prompts` -- the
 same text the endpoint dispatch path sends. A validator lane's instructions are
 the skill's `validator` subagent definition. Those instructions are
 authoritative and complete:

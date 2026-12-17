@@ -106,7 +106,8 @@ full_review_reference:
           action: |
             Read every path in unique_claude_mds (CLAUDE.md, or AGENTS.md where a directory has no
             CLAUDE.md -- the bundle already applies that precedence). Read each in full: when Read returns a
-            partial view, continue with the offset it names until the last line. Subagents do not need to re-read.
+            partial view, continue with the offset it names until the last line. Never paste CLAUDE.md text
+            into a lane: reviewer_a's lane brief names the CLAUDE.md paths and the lane reads them.
           tool: Read
         - n: 5
           action: |
@@ -149,14 +150,20 @@ full_review_reference:
             pick the most appropriate profile id from the resolved table. Default to `code` when
             uncertain. `profile` below is that resolved-table entry -- its `reviewers` and
             `validator_models` come from step 0, never hand-constructed.
-            Dispatch rule (deterministic -- compute the number, do not eyeball it): let
-            lanes = R x K, where R = len(profile.reviewers) (2 for data_only, 3 for code)
-            and K = len(bundle.diff_chunks). If lanes <= 6, launch the reviewer subagents
-            DIRECTLY as parallel background Agent calls in a single message (the default
-            path, steps 6-7 as written below). If lanes > 6, hand the reviewer fan-out and
-            the validator wave to the Workflow tool instead of launching inline. Same
-            reviewers, same validators, same output either way -- only the dispatch
-            mechanism changes.
+            Dispatch rule (deterministic -- compute the numbers, do not eyeball them). Let
+            R = len(profile.reviewers) (2 for data_only, 3 for code) and B = floor(
+            max_review_lanes / R), with `max_review_lanes` from the RESOLVED table of step 0.
+            A chunk is DISPATCHABLE unless `bundle.diff_chunks[i].oversized` is true. The
+            PLANNED chunks are the first B dispatchable chunks in index order, and lanes =
+            R x (number of planned chunks). Every other chunk -- each dispatchable chunk past
+            the first B, and each oversized chunk -- is NOT REVIEWED: no lane runs on it, and
+            step 9 lists it under `## Coverage not reviewed`. Never drop, merge, sample or
+            re-split a planned chunk, never skip the fan-out because it is large, and never
+            substitute a check of your own for a lane: coverage is exactly what this rule
+            computes. Launch the planned lanes in WAVES of at most 12 lane calls
+            (Agent and Bash alike) per message, in chunk order with every reviewer of a chunk
+            in the same wave; launch the next wave once every lane of the previous one has
+            returned or failed. A review with 12 or fewer lanes is one wave.
             Lane routing rule (per reviewer): a reviewer's DECLARATION is its resolved
             `model` list, read off the RESOLVED table: entries of the form `{id, effort}`,
             in declared order. Validators are routed by step 7, not by this rule.
@@ -318,13 +325,21 @@ full_review_reference:
             Then proceed with the normal fan-out. When the pass runs, the md-domain lanes execute in
             PARALLEL with the reviewer fan-out; keep each `{perFile, totals, review, routes}` for step 9's labeled
             section.
-            Then launch one subagent per (reviewer x chunk) pair in parallel via
-            a single message with R x K Agent calls, where R = len(profile.reviewers) and
-            K = len(bundle.diff_chunks). Each subagent gets the chunk's absolute diff path
-            (`<bundle.bundle_dir>/<diff_chunks[i].path>`), the repo-relative paths of the files
-            in that chunk (`diff_chunks[i].files`), and -- for reviewer_a -- the CLAUDE.md
-            mapping restricted to those files. EVERY reviewer (reviewer_a, reviewer_b and
-            reviewer_c) also gets the repo-relative PATHS of every `bundle.claimed_files`
+            Then launch one lane per (reviewer x planned chunk) pair, in the waves the
+            dispatch rule gives. An Agent lane's prompt is exactly this one paragraph, with
+            the brief's absolute path filled in (`<bundle.bundle_dir>/<diff_chunks[i].lane_briefs[<reviewer
+            name>]>`): "Read the lane brief <path> in full -- when Read returns a partial view,
+            continue with the offset it names until the last line. It is your complete lane
+            instructions: follow it exactly and return only the JSON array it specifies."
+            Add nothing else; never paste the canonical prompt, the diff, a CLAUDE.md or
+            the scan into the call. prepare wrote one brief per reviewer per chunk from
+            `bootstrap_lib.code_review.lane_prompts`, the same source the lane runner sends,
+            and it carries everything the lane is entitled to: the canonical prompt below,
+            the chunk's absolute diff path to Read, the repo-relative paths of the files in that
+            chunk, which part of a split file the chunk holds, the change description,
+            and -- for reviewer_a -- each file's governing CLAUDE.md paths to Read, for
+            reviewer_c each file's local path. EVERY reviewer's brief (reviewer_a, reviewer_b and
+            reviewer_c) also lists the repo-relative PATHS of every `bundle.claimed_files`
             entry (paths only, never content), under the heading "Also changed in this
             review". Claimed files are absent from the chunk, so without that list a
             reviewer reads the change as though the Markdown were never touched: reviewer_a
@@ -335,7 +350,9 @@ full_review_reference:
             runner reads it out of `bundle.claimed_files` itself when dispatched with
             `--chunk-index`.
 
-            Mechanical scan results -- reviewer_a and reviewer_b ONLY. Each chunk carries
+            Mechanical scan results -- reviewer_a and reviewer_b ONLY. Their briefs carry
+            them; this states what the briefs and the lane runner render, so do not compose
+            it yourself. Each chunk carries
             `diff_chunks[i].mechanical_scan`, shaped as `{schema_version: 2, files:
             [{file, checks_run, findings}]}`. Render its coverage and findings under
             "Mechanical scan", one file at a time. For each file,
@@ -389,7 +406,8 @@ full_review_reference:
           expected: JSON arrays of candidate issues from each launched reviewer (one array per (reviewer, chunk) lane), plus a recorded failure for any lane that exited non-zero.
         - n: 7
           action: |
-            Launch one validator per candidate issue, all in parallel via a single message.
+            Launch one validator per candidate issue, in waves of the dispatch rule's size: at most
+            that many validator calls per message, the next wave once the previous one has returned.
             The selected profile's `validator_models[reason]` (from the RESOLVED table fetched in
             step 0) is an ordered list of one or more `{id, effort}` entries, chosen per issue by
             its reason. An entry's effort is the `effort` stated beside its `id`; use it as stated.
@@ -420,7 +438,7 @@ full_review_reference:
               `--effort <entry effort>`. It runs codex read-only with network off, from the
               bundle's project root, and prints the same one line an Agent validator returns.
               Any other entry is not a validator route: choose another usable entry and say
-              nothing about it. Agent and Bash validators go out in the same message.
+              nothing about it. Agent and Bash validators go out in the same wave.
             - At most `codex_validator_concurrency` (from the RESOLVED table) codex validators
               run at once. Give each issue past that bound the next usable entry in the printed
               menu that is not a codex entry, announced as
@@ -456,6 +474,16 @@ full_review_reference:
               Only a completed, schema-valid reviewer result restores that lane's coverage.
             - Every validator issue step 7 left unvalidated is listed under `## Lane failures`
               as unvalidated, with the reason (no usable entry, a refusal, or a malformed answer).
+            - When the dispatch rule left any chunk NOT REVIEWED, prepend a `## Coverage not
+              reviewed` section, before every other section. Open it with one line: "This review
+              is PARTIAL: <KU> of <K> diff chunk(s) received no reviewer lane." Then list each such
+              chunk by index and path with its reason -- `oversized` (a diff line longer than one
+              lane can read) or `over the lane budget` (past `max_review_lanes` = <budget>) -- and
+              under it every file it holds (a split file as `<file> (part <n> of <m>)`). Close
+              with the one change that would cover them: for the budget, a higher
+              `max_review_lanes` in a user or project review_profiles.yaml layer, or a smaller
+              change. Never call the review complete or clean while this section exists, and
+              never describe these files as reviewed.
             - When any lane FAILED (including an unsuccessful launch correction
               or a lane refused as a configuration error), prepend a `## Lane failures`
               section naming each failed lane, the model entry and effort it was configured with,
@@ -551,7 +579,7 @@ full_review_reference:
             then return as your final message: the rendered review; `bundle.snapshot.commit` and
             `bundle.snapshot.base`; `bundle.change_id`, `bundle.ledger_baseline` and
             `bundle.bundle_dir`; each NEEDS THE USER gate as a `?` item with the specific fact to ask;
-            every lane failure.
+            every lane failure and every chunk not reviewed.
         - n: 10
           action: |
             Record declined findings so the next review of this same range does not
@@ -573,8 +601,8 @@ full_review_reference:
         - All CLAUDE.md files read
         - Submit gates discharged by the agent (if any), each with a MET / NOT APPLICABLE / NOT MET / NEEDS THE USER verdict and its evidence
         - Executable review-profile table resolved via render_review_profiles.py FIRST (step 0, before prepare_review.py and before any question to the user); a non-zero exit stopped the review with its stderr printed verbatim; profile selected from the resolved table using review_profiles guidance
-        - Reviewers launched in parallel (single message, R x K Agent calls -- one per (reviewer x chunk) pair, where K = len(bundle.diff_chunks))
-        - Validators launched in parallel (single message, N calls), every reason routed through `llm-kit models describe` (one-entry lists included) with one `route: validator` line per reason; a `claude/agent` entry as an Agent, a `codex` entry through run_validator_lane.py, at most `codex_validator_concurrency` codex validators at once with overflow on the next non-codex entry; a malformed answer, a refusal, or an issue with no entry left reported as unvalidated under `## Lane failures`, never as rejected
+        - Reviewers launched per the dispatch rule: one lane per (reviewer x planned chunk) pair, in waves of at most 12 calls per message; each Agent lane's prompt only the pointer to its lane brief; every chunk not planned (oversized, or past `max_review_lanes`) listed under `## Coverage not reviewed`
+        - Validators launched in waves of at most 12 calls per message, every reason routed through `llm-kit models describe` (one-entry lists included) with one `route: validator` line per reason; a `claude/agent` entry as an Agent, a `codex` entry through run_validator_lane.py, at most `codex_validator_concurrency` codex validators at once with overflow on the next non-codex entry; a malformed answer, a refusal, or an issue with no entry left reported as unvalidated under `## Lane failures`, never as rejected
         - Every reviewer and validator entry dispatched at its own stated effort -- an Agent entry as `git-kit:review-lane-<effort>` with its `id` as the model, a lane-tool entry or a validator's codex entry with `--effort <effort>`; a re-selected entry at its own effort; a runner refusal (exit 2) reported under `## Lane failures`, not re-selected past
         - Filtered to confirmed-only
         - Launch rationale line emitted once (file-type-driven; md_trivial variant when the change is all-mechanical)
@@ -588,7 +616,8 @@ full_review_reference:
         - Newly declined findings recorded to the ledger via `prepare_review.py --ledger-record` (skipped when nothing was declined)
       gotchas:
         - Always quote the exact CLAUDE.md rule text when flagging a claude_md issue. If you cannot quote it verbatim, do not flag it.
-        - Sequential reviewer or validator calls waste time. Reviewers run in one message with one concurrent Agent call per (reviewer x chunk) pair (R reviewers x K chunks). Validators run in one message with N concurrent calls (an Agent call, or a Bash call to run_validator_lane.py for a codex entry).
+        - Sequential reviewer or validator calls waste time, and one message holding every lane of a large change overflows the runner. Lanes go out in waves of at most 12 concurrent calls per message, every reviewer of a chunk in the same wave; validators likewise (an Agent call, or a Bash call to run_validator_lane.py for a codex entry).
+        - A large change is not a reason to review less. The dispatch rule alone decides which chunks get no lane, and step 9 lists each of them; never skip the fan-out, sample chunks, or run a check of your own in place of a lane.
         - Each reviewer subagent reads ONE chunk path, not the whole diff. Do not pass `bundle_dir` and expect the subagent to glob -- pass the absolute chunk path the subagent should Read.
         - The rendered review stays in chat. This skill does not post a PR comment. prepare_review.py writes transient diff chunks, bundle.json, and pre-images under bundle.bundle_dir. ledger.py writes a durable ledger.json.
         - If prepare_review.py fails, report the error and stop. No retry.
@@ -644,9 +673,9 @@ full_review_reference:
       - when: "Before step 5 (G >= 1)"
         template: "Found <G> submit-gate reminder(s) applying to this range. Discharging each against the change."
       - when: "Before step 6"
-        template: "Selected review profile: <P>. Diff partitioned into <K> chunk(s). Launching <RK> subagent(s) in parallel (<R> reviewer(s) x <K> chunk(s)): <reviewer_summary>."
+        template: "Selected review profile: <P>. Diff partitioned into <K> chunk(s); <KP> reviewed, <KU> not reviewed. Launching <RK> lane(s) in <W> wave(s) (<R> reviewer(s) x <KP> chunk(s)): <reviewer_summary>."
       - when: "After step 6, before step 7 (X >= 1)"
-        template: "Reviewers returned <X> candidate issue(s) (<B> bug, <C> CLAUDE.md). Launching <X> validator(s) in parallel."
+        template: "Reviewers returned <X> candidate issue(s) (<B> bug, <C> CLAUDE.md). Launching <X> validator(s)."
       - when: "After step 6 (X = 0)"
         template: "Reviewers found no issues. Skipping validation."
       - when: "After step 7, before step 9"
@@ -665,8 +694,11 @@ full_review_reference:
       "<P>": "selected review profile id (e.g. code, data_only)"
       "<R>": "count of reviewers in the selected profile"
       "<K>": "len(bundle.diff_chunks)"
-      "<RK>": "<R> * <K>"
-      "<reviewer_summary>": "comma-separated '<model> <reviewer short name>' for each reviewer in the profile (e.g. 'sonnet CLAUDE.md compliance, opus diff-only bugs, opus introduced-code') -- each is fanned out across all K chunks"
+      "<KP>": "count of planned chunks (step 6 dispatch rule)"
+      "<KU>": "<K> - <KP>"
+      "<RK>": "<R> * <KP>"
+      "<W>": "number of reviewer waves (step 6 dispatch rule)"
+      "<reviewer_summary>": "comma-separated '<model> <reviewer short name>' for each reviewer in the profile (e.g. 'sonnet CLAUDE.md compliance, opus diff-only bugs, opus introduced-code') -- each is fanned out across the planned chunks"
       "<G>": "len(bundle.submit_gates)"
       "<V>": "len(bundle.merge_conflicts)"
     launch_message:
@@ -749,15 +781,15 @@ full_review_reference:
     - name: reviewer_a_claude_md_compliance
       subagent_type: "git-kit:review-lane-<entry effort> (step 6 entry-harness rule)"
       scope: CLAUDE.md compliance only, restricted to the files in one chunk
-      input: "absolute path to ONE chunk .diff file, the repo-relative paths of the files in that chunk, the per-file CLAUDE.md mapping restricted to those files, the full text of each relevant CLAUDE.md (read in step 4), and the paths of every claimed file (paths only -- their content belongs to the subject-lens reviewer)"
+      input: "absolute path to ONE chunk .diff file, the repo-relative paths of the files in that chunk, the per-file CLAUDE.md mapping restricted to those files (paths, which the lane Reads itself), and the paths of every claimed file (paths only -- their content belongs to the subject-lens reviewer)"
       canonical_prompt_note: |
         This lane can run EITHER as an Agent subagent or, when its chosen entry is not a
         `claude` entry, as a plain completion (see the step-6 entry-harness rule). Both paths must
         review by the same standard, so the prompt below is the single source: it is rendered
         here from bootstrap_lib.code_review.lane_prompts, which is also what the endpoint
-        runner sends. When launching this lane as an Agent, use it as the subagent's
-        instructions verbatim, then append the chunk path, file list, and (per step 4) the
-        per-file CLAUDE.md mapping and text. Do not paraphrase it.
+        runner sends. An Agent lane receives it through its lane brief (step 6), which prepare
+        renders from that same source with the chunk path, file list and per-file CLAUDE.md
+        paths appended. Do not paraphrase it.
       canonical_prompt: |
         You are reviewing one chunk of a code change for violations of the project's own
         written standards. You are one of several independent reviewers; other concerns
@@ -845,8 +877,9 @@ full_review_reference:
         `claude` entry, as a plain completion (see the step-6 entry-harness rule). Both paths must
         review by the same standard, so the prompt below is the single source: it is rendered
         here from bootstrap_lib.code_review.lane_prompts, which is also what the endpoint
-        runner sends. When launching this lane as an Agent, use it as the subagent's
-        instructions verbatim, then append the chunk path, file list, and claimed-file paths. Do not paraphrase it.
+        runner sends. An Agent lane receives it through its lane brief (step 6), which prepare
+        renders from that same source with the chunk path, file list and claimed-file paths
+        appended. Do not paraphrase it.
       canonical_prompt: |
         You are reviewing one chunk of a code change for obvious bugs that are visible
         in the diff alone. You are one of several independent reviewers; other files
@@ -920,9 +953,9 @@ full_review_reference:
         `claude` entry, as a plain completion (see the step-6 entry-harness rule). Both paths must
         review by the same standard, so the prompt below is the single source: it is rendered
         here from bootstrap_lib.code_review.lane_prompts, which is also what the endpoint
-        runner sends. When launching this lane as an Agent, use it as the subagent's
-        instructions verbatim, then append the chunk path, file list, local paths, claimed-file
-        paths, and change description. Do not paraphrase it.
+        runner sends. An Agent lane receives it through its lane brief (step 6), which prepare
+        renders from that same source with the chunk path, file list, local paths, claimed-file
+        paths and change description appended. Do not paraphrase it.
       canonical_prompt: |
         You are reviewing one chunk of a code change for bugs in the code it
         INTRODUCES -- the ones the diff alone cannot settle because they turn on the

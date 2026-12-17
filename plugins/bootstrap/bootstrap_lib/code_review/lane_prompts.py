@@ -41,7 +41,6 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from bootstrap_lib.code_review.mechanical import LEGACY_CHECK_IDS, check_phrase
-from bootstrap_lib.model_declaration import CORE_IDS
 
 
 # --------------------------------------------------------------------------
@@ -61,12 +60,24 @@ from bootstrap_lib.model_declaration import CORE_IDS
 # "no such endpoint", not silently launch some default Agent. It IS the core
 # set of the shared model-declaration format, owned by
 # bootstrap_lib.model_declaration, so the two cannot disagree.
-AGENT_MODEL_ALIASES = CORE_IDS
+#
+# It is resolved on first use (module __getattr__) rather than at import:
+# model_declaration needs the katsoft-contracts package, which the kits declare
+# for the review LANE only, and prepare imports this module to write lane
+# briefs while assembling a bundle without that package.
+def __getattr__(name: str) -> Any:
+    if name == "AGENT_MODEL_ALIASES":
+        from bootstrap_lib.model_declaration import CORE_IDS
+
+        return CORE_IDS
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def is_agent_alias(model: str) -> bool:
     """Return whether ``model`` names the native Agent-tool path."""
-    return model.strip() in AGENT_MODEL_ALIASES
+    from bootstrap_lib.model_declaration import CORE_IDS
+
+    return model.strip() in CORE_IDS
 
 
 # Lanes that may run on a configured endpoint: the three REVIEWERS, each of
@@ -577,6 +588,7 @@ def format_mechanical_findings(
     *,
     files: Sequence[str] = (),
     mechanical_check_phrases: Mapping[str, str] | None = None,
+    group_files: bool = False,
 ) -> str:
     """Render deterministic findings with per-file, derived coverage.
 
@@ -584,6 +596,12 @@ def format_mechanical_findings(
     ids remain bare for forward compatibility. Without a map, use the local
     registry so callers that predate bundle phrase transport keep their
     existing labels.
+
+    ``group_files`` renders files whose records read the same apart from the
+    file name -- the same coverage, no findings, the same unavailable
+    coverage -- as one entry listing every such file. A chunk of a large
+    change holds hundreds of files with identical clean records, and an Agent
+    lane brief reads them in a fraction of the space.
     """
     records = sorted(
         _mechanical_file_records(findings, files),
@@ -594,6 +612,8 @@ def format_mechanical_findings(
         raise ValueError("incompatible mechanical scan contracts")
     current_contract = contracts == {2}
     lines = ["Mechanical scan:" if current_contract else "Mechanical scan (added lines only):"]
+    entries: list[tuple[list[str], list[str]]] = []
+    grouped: dict[tuple[str, ...], list[str]] = {}
     for record in records:
         file = str(record.get("file", "?"))
         checks_run = [str(check) for check in record.get("checks_run", [])]
@@ -604,7 +624,7 @@ def format_mechanical_findings(
                 str(finding.get("check", "")),
             ),
         )
-        lines.append(f"- File: {file}")
+        body: list[str] = []
         if checks_run:
             coverage_parts = []
             for check in checks_run:
@@ -621,21 +641,36 @@ def format_mechanical_findings(
                     f"{check} ({phrase})" if phrase and phrase != check else check
                 )
             coverage = ", ".join(coverage_parts)
-            lines.append(f"  Checks run: {coverage}")
+            body.append(f"  Checks run: {coverage}")
         else:
-            lines.append("  Checks run: none (no mechanical coverage for this file)")
+            body.append("  Checks run: none (no mechanical coverage for this file)")
         if rows:
-            lines.append("  Findings:")
-            lines.extend(
+            body.append("  Findings:")
+            body.extend(
                 "  - "
                 f"{file}:{row.get('line', '?')} [{row.get('check', '?')}] "
                 f"{row.get('detail', '')}"
                 for row in rows
             )
         else:
-            lines.append("  Findings: none for the checks listed above")
+            body.append("  Findings: none for the checks listed above")
         for diagnostic in record.get("diagnostics", []):
-            lines.append(f"  Unavailable coverage: {diagnostic}")
+            body.append(f"  Unavailable coverage: {diagnostic}")
+        key = tuple(body)
+        if group_files and not rows and key in grouped:
+            grouped[key].append(file)
+            continue
+        names = [file]
+        if group_files and not rows:
+            grouped[key] = names
+        entries.append((names, body))
+    for names, body in entries:
+        if len(names) == 1:
+            lines.append(f"- File: {names[0]}")
+        else:
+            lines.append(f"- Files ({len(names)}), each with the record below:")
+            lines.extend(f"    - {name}" for name in names)
+        lines.extend(body)
     preamble = MECHANICAL_PREAMBLE if current_contract else LEGACY_MECHANICAL_PREAMBLE
     return preamble + "\n\n" + "\n".join(lines)
 
@@ -673,6 +708,29 @@ def build_user_message(
     is a scratch artifact of the review run rather than repository content, so
     inlining it keeps one shape for every lane.
     """
+    parts = _user_parts(
+        lane,
+        files=files,
+        description=description,
+        claimed_files=claimed_files,
+        mechanical_findings=mechanical_findings,
+        mechanical_check_phrases=mechanical_check_phrases,
+    )
+    parts.append("Diff:\n" + diff_text)
+    return "\n\n".join(parts)
+
+
+def _user_parts(
+    lane: str,
+    *,
+    files: Sequence[str],
+    description: str,
+    claimed_files: Sequence[str],
+    mechanical_findings: Mapping[str, Any] | Sequence[Mapping[str, Any]] | None,
+    mechanical_check_phrases: Mapping[str, str] | None,
+    group_files: bool = False,
+) -> list[str]:
+    """The user-message sections every dispatch path shares, diff excluded."""
     prompt = LANE_PROMPTS.get(lane)
     if prompt is None:
         raise KeyError(f"no canonical prompt for lane {lane!r}")
@@ -692,12 +750,103 @@ def build_user_message(
             mechanical_findings,
             files=files,
             mechanical_check_phrases=mechanical_check_phrases,
+            group_files=group_files,
         ))
-    parts.append("Diff:\n" + diff_text)
-    return "\n\n".join(parts)
+    return parts
+
+
+# The lanes an Agent brief is written for, and what each one is handed beyond
+# the shared sections: reviewer_a the CLAUDE.md files that govern each file,
+# reviewer_c each file's local path. reviewer_b gets the diff alone.
+AGENT_BRIEF_LANES = (
+    "reviewer_a_claude_md_compliance",
+    "reviewer_b_diff_only_bugs",
+    "reviewer_c_introduced_code",
+)
+
+
+def build_agent_brief(
+    lane: str,
+    *,
+    chunk_path: str,
+    files: Sequence[str] = (),
+    description: str = "",
+    claimed_files: Sequence[str] = (),
+    mechanical_findings: Mapping[str, Any] | Sequence[Mapping[str, Any]] | None = None,
+    mechanical_check_phrases: Mapping[str, str] | None = None,
+    claude_mds: Mapping[str, Sequence[str]] | None = None,
+    local_paths: Mapping[str, str | None] | None = None,
+    parts: Sequence[Mapping[str, Any]] = (),
+) -> str:
+    """The complete instructions for one Agent reviewer lane, as one document.
+
+    An Agent lane is launched with a one-line prompt naming this brief, so the
+    review runner does not copy the canonical prompt, the mechanical scan and
+    the CLAUDE.md text into every lane it launches; that copying is what made a
+    large review's fan-out too big for one runner. The brief holds the lane's
+    canonical system prompt and the same user-message sections the endpoint
+    path sends (build_user_message), with one difference: the diff is named by
+    path for the lane to Read, because an Agent lane reads files and a chunk is
+    sized to be read in a few pages.
+
+    ``claude_mds`` maps each file to its governing CLAUDE.md paths, nearest
+    first (reviewer_a only). ``local_paths`` maps each file to its local path
+    (reviewer_c only). ``parts`` lists the files this chunk carries only part
+    of, as ``{"file", "part", "of"}``.
+    """
+    prompt = LANE_PROMPTS.get(lane)
+    if prompt is None:
+        raise KeyError(f"no canonical prompt for lane {lane!r}")
+    sections = _user_parts(
+        lane,
+        files=files,
+        description=description,
+        claimed_files=claimed_files,
+        mechanical_findings=mechanical_findings,
+        mechanical_check_phrases=mechanical_check_phrases,
+        group_files=True,
+    )
+    if parts:
+        sections.append(
+            "Split files. This chunk carries only part of each file below; the "
+            "other parts are in other chunks with their own reviewers. Review "
+            "the hunks shown here, and do not report that the rest of the file "
+            "is missing:\n"
+            + "\n".join(f"- {p['file']} (part {p['part']} of {p['of']})" for p in parts)
+        )
+    if lane == "reviewer_a_claude_md_compliance" and claude_mds is not None:
+        # Grouped by governing chain: the files of one directory share it, so
+        # a per-file line would repeat the same paths hundreds of times.
+        chains: dict[tuple[str, ...], list[str]] = {}
+        for f in files:
+            chains.setdefault(tuple(claude_mds.get(f) or ()), []).append(f)
+        lines = []
+        for chain, members in chains.items():
+            lines.append(
+                "- Governed by " + ", ".join(chain) + ":" if chain
+                else "- Governed by no CLAUDE.md:"
+            )
+            lines.extend(f"    - {f}" for f in members)
+        sections.append(
+            "Per-file CLAUDE.md mapping (nearest first). Read each listed "
+            "CLAUDE.md in full; these are the only CLAUDE.md files that govern "
+            "these files:\n" + "\n".join(lines)
+        )
+    if lane == "reviewer_c_introduced_code" and local_paths is not None:
+        sections.append(
+            "Local paths of the files in this chunk:\n"
+            + "\n".join(f"- {f}: {local_paths.get(f) or '(no local path)'}" for f in files)
+        )
+    sections.append(
+        f"Diff: the chunk diff is the file {chunk_path}. Read it in full: when "
+        "Read returns a partial view, continue with the offset it names until "
+        "the last line. It is the whole diff you review."
+    )
+    return prompt.system + "\n\n---\n\n" + "\n\n".join(sections) + "\n"
 
 
 __all__ = [
+    "AGENT_BRIEF_LANES",
     "AGENT_MODEL_ALIASES",
     "ENDPOINT_ELIGIBLE_LANES",
     "GUARDRAILS",
@@ -713,6 +862,7 @@ __all__ = [
     "REVIEWER_A_SYSTEM",
     "REVIEWER_B_SYSTEM",
     "REVIEWER_C_SYSTEM",
+    "build_agent_brief",
     "build_user_message",
     "format_mechanical_findings",
     "is_agent_alias",

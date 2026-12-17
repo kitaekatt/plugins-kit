@@ -29,6 +29,7 @@ from bootstrap_lib.code_review.chunking import (
     partition_sections_into_chunks,
     write_chunks,
 )
+from bootstrap_lib.code_review import lane_prompts
 from bootstrap_lib.code_review.claude_mds import (
     collect_claude_mds,
     collect_submit_gates,
@@ -224,21 +225,25 @@ def split_sections(
     """
     preamble_lines: list[str] = []
     sections: list[dict] = []
-    current: Optional[dict] = None
+    # Body lines are collected in a list and joined once: appending to a str
+    # held in a dict copies it every time, which made one multi-megabyte file
+    # cost tens of seconds.
+    bodies: list[list[str]] = []
+    current: Optional[list[str]] = None
     for line in diff_text.splitlines(keepends=True):
         fields = parse_header(line.rstrip("\n"))
         if fields is not None:
-            if current is not None:
-                sections.append(current)
-            current = dict(fields)
-            current["header"] = line
-            current["body"] = ""
+            section = dict(fields)
+            section["header"] = line
+            sections.append(section)
+            current = []
+            bodies.append(current)
         elif current is None:
             preamble_lines.append(line)
         else:
-            current["body"] += line
-    if current is not None:
-        sections.append(current)
+            current.append(line)
+    for section, body in zip(sections, bodies):
+        section["body"] = "".join(body)
     return "".join(preamble_lines), sections
 
 
@@ -256,6 +261,7 @@ def assemble_bundle(
     path_effects: Optional[tuple[PathEffect, ...]] = None,
     snapshot_reader: Optional[SnapshotReader] = None,
     mechanical_contract: int = 1,
+    description: Optional[str] = None,
 ) -> dict:
     """Chunk the diff to disk and build the VCS-neutral bundle core.
 
@@ -300,6 +306,10 @@ def assemble_bundle(
         mechanical_contract: Consumer capability. Default 1 retains added-line
                     structured parsing and excludes Python syntax. Version 2
                     permits whole-post-image first-diagnostic syntax results.
+        description: OPTIONAL change description. When given (a string, empty
+                    included), every diff chunk also gets one Agent lane brief
+                    per reviewer lane (see write_lane_briefs), indexed under the
+                    chunk's "lane_briefs"; None writes no briefs.
 
     Returns the shared bundle fields:
         {"bundle_dir", "diff_chunks", "changed_files",
@@ -350,7 +360,9 @@ def assemble_bundle(
 
     Each changed_files entry is the input dict minus internal snapshot fields
     and "identifier", plus
-    "chunk_index" (int or None when absent from the diff), "claude_mds"
+    "chunk_index" (int or None when absent from the diff; the FIRST chunk of a
+    file split across several, which then also carries "chunk_indices", every
+    chunk holding a part of it, in order), "claude_mds"
     (nearest-ancestor-first absolute paths) and "mechanical_findings". Each
     claimed_files entry is the input dict verbatim (identifier retained),
     carrying whatever the front-half attached (local, status/action,
@@ -548,16 +560,19 @@ def assemble_bundle(
     )
     diff_chunks = write_chunks(chunks, bundle_dir)
 
-    # identifier -> chunk index, for tagging changed_files entries.
-    id_to_chunk: dict[str, int] = {}
+    # identifier -> chunk indices, for tagging changed_files entries. A file
+    # split into parts appears in several chunks, in order.
+    id_to_chunks: dict[str, list[int]] = {}
     for entry in diff_chunks:
         for ident in entry["files"]:
-            id_to_chunk[ident] = entry["index"]
+            id_to_chunks.setdefault(ident, []).append(entry["index"])
 
     changed_files: list[dict] = []
     claimed_files: list[dict] = []
     machine_emitted_files: list[dict] = []
     unchunked_files: list[dict] = []
+    claude_mds_by_ident: dict[str, list[str]] = {}
+    local_by_ident: dict[str, Optional[str]] = {}
     scans_by_ident: dict[str, dict[str, object]] = {}
     unique: list[str] = []
     seen: set[str] = set()
@@ -634,7 +649,12 @@ def assemble_bundle(
         }
         if local:
             out["local"] = canonical_local(local)
-        out["chunk_index"] = id_to_chunk.get(f["identifier"])
+        chunk_indices = id_to_chunks.get(f["identifier"], [])
+        out["chunk_index"] = chunk_indices[0] if chunk_indices else None
+        if len(chunk_indices) > 1:
+            out["chunk_indices"] = chunk_indices
+        claude_mds_by_ident[f["identifier"]] = claude_mds
+        local_by_ident[f["identifier"]] = out.get("local")
         out["claude_mds"] = claude_mds
         # The deterministic scan reaches GENERIC chunk files too -- a .yaml or
         # .csv row, not only a claimed .md. This is the half that was missing:
@@ -683,6 +703,19 @@ def assemble_bundle(
             "files": [scans_by_ident[ident] for ident in entry["files"]],
         }
 
+    if description is not None:
+        write_lane_briefs(
+            diff_chunks,
+            bundle_dir,
+            description=description,
+            claimed_files=[c["identifier"] for c in claimed_files],
+            claude_mds=claude_mds_by_ident,
+            local_paths=local_by_ident,
+            mechanical_check_phrases={
+                check.check_id: check.phrase for check in (*checks, *repository_checks)
+            },
+        )
+
     submit_gates = collect_submit_gates(unique, all_locals, workspace_root)
 
     result = {
@@ -711,6 +744,60 @@ def assemble_bundle(
         # excluded from the diff chunks. Remove only per section H.2.
         result["generated_files"] = machine_emitted_files
     return result
+
+
+def write_lane_briefs(
+    diff_chunks: list[dict],
+    bundle_dir: Path,
+    *,
+    description: str,
+    claimed_files: list[str],
+    claude_mds: dict[str, list[str]],
+    local_paths: dict[str, Optional[str]],
+    mechanical_check_phrases: dict[str, str],
+) -> None:
+    """Write one Agent lane brief per (reviewer lane, chunk) beside the chunks.
+
+    The brief for chunk `chunks/chunk-NNN.diff` and lane L is
+    `chunks/chunk-NNN.<L>.md` (lane_prompts.build_agent_brief), and the chunk's
+    index entry gets `"lane_briefs": {L: <path relative to bundle_dir>}`. The
+    review then launches an Agent lane with a one-line prompt naming its brief,
+    so launching a lane costs the runner a pointer rather than a copy of the
+    canonical prompt, the mechanical scan and the CLAUDE.md text; on a large
+    change that copying is what overflows one runner. reviewer_a and
+    reviewer_b get the chunk's mechanical scan, as on the endpoint path.
+    Written into `chunks/`, so write_chunks' stale-chunk sweep removes them too.
+    """
+    for entry in diff_chunks:
+        chunk_path = str(bundle_dir / entry["path"])
+        scan = entry.get("mechanical_scan") or {}
+        briefs: dict[str, str] = {}
+        for lane in lane_prompts.AGENT_BRIEF_LANES:
+            rel = entry["path"][: -len(".diff")] + f".{lane}.md"
+            text = lane_prompts.build_agent_brief(
+                lane,
+                chunk_path=chunk_path,
+                files=entry["files"],
+                description=description,
+                claimed_files=claimed_files,
+                mechanical_findings=(
+                    scan.get("files", []) if lane in _MECHANICAL_SCAN_LANES else None
+                ),
+                mechanical_check_phrases=mechanical_check_phrases,
+                claude_mds={f: claude_mds.get(f, []) for f in entry["files"]},
+                local_paths={f: local_paths.get(f) for f in entry["files"]},
+                parts=entry.get("parts", ()),
+            )
+            (bundle_dir / rel).write_text(text, encoding="utf-8")
+            briefs[lane] = rel
+        entry["lane_briefs"] = briefs
+
+
+# The lanes handed a chunk's mechanical scan (reviewer_c is not assigned the
+# mechanical checks), matching the endpoint lane runner.
+_MECHANICAL_SCAN_LANES = frozenset(
+    {"reviewer_a_claude_md_compliance", "reviewer_b_diff_only_bugs"}
+)
 
 
 def emit_bundle(bundle: dict, bundle_dir: Path) -> int:

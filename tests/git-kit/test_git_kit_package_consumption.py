@@ -13,6 +13,7 @@ import tomllib
 from pathlib import Path
 
 from bootstrap_lib.venv_check import parse_restricted_requirement, validate_package_target_document
+from packaging.version import Version
 
 _REPO = Path(__file__).resolve().parents[2]
 _PLUGIN = _REPO / "plugins" / "git-kit"
@@ -39,7 +40,8 @@ def test_llm_kit_is_installed_not_linked() -> None:
 
 
 def test_the_manifest_requires_the_bootstrap_that_revokes_the_old_link() -> None:
-    assert _MANIFEST["requires_bootstrap"] == "0.180.0"
+    # bootstrap 0.160.0 revokes the old link; any later floor still does.
+    assert Version(_MANIFEST["requires_bootstrap"]) >= Version("0.160.0")
 
 
 def test_the_package_requirements_are_declared() -> None:

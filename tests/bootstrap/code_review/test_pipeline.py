@@ -353,6 +353,75 @@ class TestAssembleBundle:
         assert core["diff_chunks"] == []
         assert capsys.readouterr().err == ""
 
+    def test_lane_briefs_point_each_lane_at_its_chunk_without_inlining_it(self, tmp_path):
+        """With a description, every chunk gets one brief per reviewer lane:
+        the canonical prompt plus the chunk's PATH (the diff is not copied in),
+        reviewer_a's governing CLAUDE.md paths and reviewer_c's local paths."""
+        ws = tmp_path / "ws"
+        (ws / "src").mkdir(parents=True)
+        (ws / "CLAUDE.md").write_text("root rules\n", encoding="utf-8")
+        local = ws / "src" / "a.py"
+        local.write_text("a\n", encoding="utf-8")
+        bundle_dir = tmp_path / "b"
+        core = assemble_bundle(
+            preamble="",
+            sections=_sections_for("src/a.py"),
+            files=[{"identifier": "src/a.py", "local": str(local)}],
+            bundle_dir=bundle_dir,
+            max_chunk_bytes=1024,
+            workspace_root=ws,
+            description="Tidy the thing",
+        )
+        chunk = core["diff_chunks"][0]
+        chunk_path = str(bundle_dir / chunk["path"])
+        assert set(chunk["lane_briefs"]) == {
+            "reviewer_a_claude_md_compliance",
+            "reviewer_b_diff_only_bugs",
+            "reviewer_c_introduced_code",
+        }
+        briefs = {
+            lane: (bundle_dir / rel).read_text(encoding="utf-8")
+            for lane, rel in chunk["lane_briefs"].items()
+        }
+        for lane, text in briefs.items():
+            assert chunk_path in text
+            assert "+line for src/a.py" not in text
+            assert "Tidy the thing" in text
+            assert "- src/a.py" in text
+        claude_md = os.path.normcase(str(ws / "CLAUDE.md"))
+        assert claude_md in os.path.normcase(briefs["reviewer_a_claude_md_compliance"])
+        assert claude_md not in os.path.normcase(briefs["reviewer_b_diff_only_bugs"])
+        assert os.path.normcase(str(local)) in os.path.normcase(
+            briefs["reviewer_c_introduced_code"]
+        )
+        assert "Mechanical scan" in briefs["reviewer_b_diff_only_bugs"]
+        assert "Mechanical scan" not in briefs["reviewer_c_introduced_code"]
+
+    def test_a_split_file_names_every_chunk_it_spans(self, tmp_path):
+        body = "".join(f"+line {i}\n" for i in range(200))
+        section = {
+            "identifier": "big.py",
+            "text": f"<<big.py>>\n@@ -0,0 +1,200 @@\n{body}",
+        }
+        core = assemble_bundle(
+            preamble="",
+            sections=[section],
+            files=[{"identifier": "big.py", "local": None}],
+            bundle_dir=tmp_path / "b",
+            max_chunk_bytes=512,
+            workspace_root=None,
+            description="",
+        )
+        n = len(core["diff_chunks"])
+        assert n > 1
+        cf = core["changed_files"][0]
+        assert cf["chunk_index"] == 0
+        assert cf["chunk_indices"] == list(range(n))
+        brief = (tmp_path / "b" / core["diff_chunks"][1]["lane_briefs"][
+            "reviewer_b_diff_only_bugs"
+        ]).read_text(encoding="utf-8")
+        assert f"- big.py (part 2 of {n})" in brief
+
     def test_creates_bundle_dir(self, tmp_path):
         bundle_dir = tmp_path / "deep" / "nested" / "bundle"
         assemble_bundle(

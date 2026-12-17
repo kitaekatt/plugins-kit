@@ -5,7 +5,10 @@ assumptions. The p4 and git adapters are tested separately in their
 own plugins.
 """
 
+import re
+
 from bootstrap_lib.code_review.chunking import (
+    LANE_CHUNK_BYTES,
     _section_parent,
     partition_sections_into_chunks,
     write_chunks,
@@ -67,13 +70,20 @@ class TestPartitionSectionsIntoChunks:
         assert chunks[1]["files"] == ["//d/b/file2.cpp"]
         assert all(c["bytes"] < 1000 for c in chunks)
 
-    def test_never_splits_a_section_even_when_oversized(self):
-        """A section larger than max_bytes lands alone in an oversized chunk."""
-        sections = [_section("//d/huge.bin", 2048)]
+    def test_an_oversized_file_is_split_into_parts_under_the_cap(self):
+        """A section larger than max_bytes is split into numbered parts, each
+        under the cap, instead of landing alone in an oversized chunk that no
+        lane can read."""
+        sections = [_section("//d/huge.cpp", 2048)]
         chunks = partition_sections_into_chunks(sections, max_bytes=512)
-        assert len(chunks) == 1
-        assert chunks[0]["bytes"] >= 2048
-        assert chunks[0]["files"] == ["//d/huge.bin"]
+        assert len(chunks) > 1
+        assert all(c["bytes"] <= 512 for c in chunks)
+        assert all(c["files"] == ["//d/huge.cpp"] for c in chunks)
+        assert [c["parts"] for c in chunks] == [
+            [{"file": "//d/huge.cpp", "part": i + 1, "of": len(chunks)}]
+            for i in range(len(chunks))
+        ]
+        assert not any(c.get("oversized") for c in chunks)
 
     def test_prefers_group_boundary_over_balance(self):
         """When the chunk is past target, close at a group transition."""
@@ -190,6 +200,114 @@ class TestPartitionSectionsIntoChunks:
         assert len(chunks) == 2
         assert chunks[0]["files"] == ["zone1:fileA", "zone1:fileB"]
         assert chunks[1]["files"] == ["zone2:fileC"]
+
+
+_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def _hunks_with_counts(text: str) -> list[tuple[int, int, int, int, list[str]]]:
+    """Parse every hunk of a diff text into (old_start, old_count, new_start,
+    new_count, body lines), with counts defaulting to 1 as in unified diff."""
+    out: list[tuple[int, int, int, int, list[str]]] = []
+    for line in text.splitlines():
+        m = _HUNK.match(line)
+        if m:
+            out.append((
+                int(m[1]), int(m[2] or 1), int(m[3]), int(m[4] or 1), [],
+            ))
+        elif out and line[:1] in (" ", "+", "-"):
+            out[-1][4].append(line)
+    return out
+
+
+def _edit_section(identifier: str, hunks: int, lines_per_hunk: int) -> dict:
+    """A multi-hunk edit section shaped like `p4 describe -du` output."""
+    text = f"==== {identifier}#3 (text) ====\n\n"
+    for h in range(hunks):
+        start = 1 + h * (lines_per_hunk + 50)
+        text += f"@@ -{start},{lines_per_hunk} +{start},{lines_per_hunk} @@\n"
+        for i in range(lines_per_hunk // 2):
+            text += f"-old line {h}.{i} of {identifier}\n"
+            text += f"+new line {h}.{i} of {identifier}\n"
+    return {"identifier": identifier, "text": text}
+
+
+def _add_section(identifier: str, lines: int) -> dict:
+    """A new-file section with one synthesized add hunk, as p4-kit builds it."""
+    body = "".join(f"+added line {i:07d} of {identifier}\n" for i in range(lines))
+    text = f"==== {identifier}#1 (text) ====\n\n@@ -0,0 +1,{lines} @@\n{body}"
+    return {"identifier": identifier, "text": text}
+
+
+def _changed_lines(text: str) -> list[str]:
+    return [ln for ln in text.splitlines() if ln[:1] in ("+", "-") and not ln.startswith(("+++", "---"))]
+
+
+class TestLaneReadableChunks:
+    """A chunk is sized to what ONE reviewer lane can read (LANE_CHUNK_BYTES).
+
+    Before this rule a large change produced ~1 MB chunks: past the Read
+    tool's whole-file refusal and past a 200k-token lane window, so the
+    review runner launched no lanes at all.
+    """
+
+    def test_the_cap_fits_three_read_pages_and_stays_under_the_read_refusal(self):
+        # Read returns at most 25,000 tokens a call and refuses a whole file
+        # over 256 KB without offset/limit; diff text is counted at a
+        # pessimistic 3 characters per token, plus a quarter for the line
+        # numbers Read prefixes to every line.
+        assert LANE_CHUNK_BYTES * 1.25 / 3.0 <= 3 * 25_000
+        assert LANE_CHUNK_BYTES < 256 * 1024
+
+    def test_an_oversized_hunk_is_split_into_valid_sub_hunks(self):
+        section = _add_section("//d/new_module.py", 400)
+        chunks = partition_sections_into_chunks([section], max_bytes=4096)
+        assert len(chunks) > 1
+        assert all(c["bytes"] <= 4096 for c in chunks)
+        next_new = 1
+        for c in chunks:
+            assert c["text"].startswith("==== //d/new_module.py#1 (text) ====\n")
+            for old_start, old_count, new_start, new_count, body in _hunks_with_counts(c["text"]):
+                assert (old_start, old_count) == (0, 0)
+                assert new_start == next_new
+                assert new_count == len(body) == sum(1 for b in body if b[0] == "+")
+                next_new += new_count
+        assert next_new == 401
+
+    def test_a_multi_hunk_file_splits_at_hunk_boundaries(self):
+        section = _edit_section("//d/big.cpp", hunks=6, lines_per_hunk=40)
+        chunks = partition_sections_into_chunks([section], max_bytes=4096)
+        assert len(chunks) > 1
+        original = _hunks_with_counts(section["text"])
+        split = [h for c in chunks for h in _hunks_with_counts(c["text"])]
+        # Whole hunks fit the cap, so none is cut: the parts carry exactly
+        # the original hunks, headers included.
+        assert [h[:4] for h in split] == [h[:4] for h in original]
+
+    def test_a_5mb_diff_yields_only_lane_readable_chunks_that_cover_every_line(self):
+        sections = [
+            _edit_section(f"//d/src/dir{i % 7}/file{i}.cpp", hunks=30, lines_per_hunk=60)
+            for i in range(30)
+        ] + [_add_section("//d/src/generated_like_but_hand_written.py", 45_000)]
+        total = sum(len(s["text"].encode("utf-8")) for s in sections)
+        assert total > 5 * 1024 * 1024
+        chunks = partition_sections_into_chunks(sections, max_bytes=LANE_CHUNK_BYTES)
+        assert all(c["bytes"] <= LANE_CHUNK_BYTES for c in chunks)
+        assert not any(c.get("oversized") for c in chunks)
+        assert sorted(_changed_lines("".join(c["text"] for c in chunks))) == sorted(
+            _changed_lines("".join(s["text"] for s in sections))
+        )
+        assert {f for c in chunks for f in c["files"]} == {s["identifier"] for s in sections}
+
+    def test_a_line_longer_than_the_cap_marks_its_chunk_oversized(self):
+        section = {
+            "identifier": "//d/min.js",
+            "text": "==== //d/min.js#1 (text) ====\n\n@@ -0,0 +1,1 @@\n+" + "x" * 2000 + "\n",
+        }
+        chunks = partition_sections_into_chunks([section], max_bytes=1024)
+        assert len(chunks) == 1
+        assert chunks[0]["oversized"] is True
+        assert chunks[0]["bytes"] > 1024
 
 
 class TestWriteChunks:

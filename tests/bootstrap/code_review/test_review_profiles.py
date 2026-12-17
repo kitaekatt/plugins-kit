@@ -59,6 +59,7 @@ DEFAULTS: dict[str, Any] = {
         },
     ],
     "codex_validator_concurrency": 4,
+    "max_review_lanes": 120,
     "runner_model": [_e("sonnet", "medium")],
 }
 
@@ -541,6 +542,40 @@ def test_a_resolved_table_without_codex_validator_concurrency_is_refused(
         _resolved(tmp_path)
 
     assert "codex_validator_concurrency" in str(excinfo.value)
+
+
+# --------------------------------------------------------------------------
+# max_review_lanes: the lane budget of one review
+# --------------------------------------------------------------------------
+
+
+def test_max_review_lanes_is_resolved_rendered_and_overridable(tmp_path: Path) -> None:
+    resolved = rp.apply_model_priority(_resolved(tmp_path))
+    assert resolved["max_review_lanes"] == 120
+    assert yaml.safe_load(rp.render_projection(resolved))["max_review_lanes"] == 120
+
+    assert _resolved(tmp_path, project={"max_review_lanes": 30})["max_review_lanes"] == 30
+
+
+@pytest.mark.parametrize("value", [0, -1, "96", True, 2.5, None])
+def test_max_review_lanes_must_be_a_positive_integer(tmp_path: Path, value: Any) -> None:
+    with pytest.raises(rp.ConfigError) as excinfo:
+        _resolved(tmp_path, user={"max_review_lanes": value})
+
+    assert "max_review_lanes" in str(excinfo.value)
+
+
+def test_a_resolved_table_without_max_review_lanes_is_refused(
+    tmp_path: Path, defaults_path: Path
+) -> None:
+    _write_yaml(
+        defaults_path,
+        {key: value for key, value in DEFAULTS.items() if key != "max_review_lanes"},
+    )
+    with pytest.raises(rp.ConfigError) as excinfo:
+        _resolved(tmp_path)
+
+    assert "max_review_lanes" in str(excinfo.value)
 
 
 # --------------------------------------------------------------------------

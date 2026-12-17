@@ -85,15 +85,32 @@ class TestRenderedFilesMatchTemplate:
 
 
 class TestDispatchRulePresent:
-    """The deterministic dispatch threshold must reach BOTH skills verbatim."""
+    """The deterministic dispatch rule must reach BOTH skills verbatim: a lane
+    budget whose leftover chunks are reported, never silently dropped; waves a
+    runner can hold; and lanes launched by pointer to their lane brief."""
 
     def test_both_skills_carry_the_lane_rule(self):
         for vcs in ("git", "p4"):
-            body = gen.render_skill_corpus(vcs)
-            assert "lanes = R x K" in body
-            assert "If lanes <= 6" in body
-            assert "If lanes > 6" in body
-            assert "Workflow tool" in body
+            body = " ".join(gen.render_skill_corpus(vcs).split())
+            assert "B = floor( max_review_lanes / R)" in body
+            assert "`bundle.diff_chunks[i].oversized`" in body
+            assert f"WAVES of at most {gen.LANE_WAVE} lane calls" in body
+            assert "never substitute a check of your own for a lane" in body
+            assert "If lanes <= 6" not in body
+
+    def test_both_skills_report_every_chunk_not_reviewed(self):
+        for vcs in ("git", "p4"):
+            body = " ".join(gen.render_skill_corpus(vcs).split())
+            assert "prepend a `## Coverage not reviewed` section" in body
+            assert "This review is PARTIAL" in body
+            assert "every lane failure and every chunk not reviewed" in body
+
+    def test_agent_lanes_get_a_pointer_to_their_lane_brief(self):
+        for vcs in ("git", "p4"):
+            body = " ".join(gen.render_skill_corpus(vcs).split())
+            assert "diff_chunks[i].lane_briefs[<reviewer name>]" in body
+            assert "never paste the canonical prompt, the diff, a CLAUDE.md or the scan" in body
+            assert "the full text of each relevant CLAUDE.md" not in body
 
 
 class TestDeclarationRouting:

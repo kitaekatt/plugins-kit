@@ -223,6 +223,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -646,6 +651,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -942,6 +952,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -1178,6 +1193,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -1502,6 +1522,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -1916,6 +1941,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -2410,6 +2440,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -3193,6 +3228,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -3614,6 +3654,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -4094,6 +4139,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -4498,6 +4548,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -4823,6 +4878,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -5140,6 +5200,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -5448,6 +5513,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -5727,6 +5797,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -6016,6 +6091,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -6346,6 +6426,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -6671,6 +6756,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -7022,6 +7112,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -7300,6 +7395,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -7612,6 +7712,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -7921,6 +8026,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [
@@ -8180,6 +8290,11 @@
       "//depot/old.py"
      ],
      "index": 0,
+     "lane_briefs": {
+      "reviewer_a_claude_md_compliance": "chunks/chunk-000.reviewer_a_claude_md_compliance.md",
+      "reviewer_b_diff_only_bugs": "chunks/chunk-000.reviewer_b_diff_only_bugs.md",
+      "reviewer_c_introduced_code": "chunks/chunk-000.reviewer_c_introduced_code.md"
+     },
      "mechanical_findings": [],
      "mechanical_scan": {
       "files": [

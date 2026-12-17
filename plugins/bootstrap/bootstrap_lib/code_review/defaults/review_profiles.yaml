@@ -46,6 +46,12 @@ profiles:
 # The most codex validators step 7 runs at once. `codex exec` documents no
 # concurrency control; set the limit your account sustains in a user or project layer.
 codex_validator_concurrency: 4
+# The most reviewer lanes (reviewers x chunks) one review dispatches. A chunk
+# holds about 180 KB of diff, sized for one lane to read, so 120 lanes review
+# about 7 MB with the three-reviewer code profile. Every lane result passes
+# through the one agent running the review, which bounds the fan-out; chunks
+# past the budget are reported as not reviewed, by chunk and file.
+max_review_lanes: 120
 # The model the background review runner launches under (technique background_review,
 # step 3). The runner only coordinates -- prepare, lane dispatch, render -- because every
 # reviewer and validator lane takes its own model from the profile above, so a modest
