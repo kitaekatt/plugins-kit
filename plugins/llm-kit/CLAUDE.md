@@ -266,8 +266,8 @@ measured. The retry rule: on a length stop
 measured at build time and shipped; each profile records its source (the Codex CLI's
 model catalogue, the Claude Code model table, the OpenRouter `/models` listing) and the
 day it was taken, and nothing at runtime reads `~/.codex`, `~/.claude` or the network, so
-an install with no AI harness sees the same menus. `gpt-6-luna` stops at `max`,
-`gpt-6.1-sol` also takes `ultra`, no Codex or Claude CLI model takes `none`, and an
+an install with no AI harness sees the same menus. The `luna` family stops at `max`,
+the `sol` family also takes `ultra`, no Codex or Claude CLI model takes `none`, and an
 OpenRouter model takes `none` only where its vendor lists it. `check_effort` is the one
 validator: `CodexCliBackend`, `CodexAdapter` and `ClaudeCliBackend` call it, so no
 backend path bypasses a menu; the project model file shares the menu table

@@ -34,8 +34,7 @@ the YAML asserts the harness-wide effort menu low|medium|high|xhigh|max and the
 advertisement deliberately carries NO `values` for codex effort. Not a
 contradiction -- the menu a Codex call is held to is the exact model's
 (`llm_kit.registry.model_profiles.check_effort`, which both CodexAdapter and
-CodexCliBackend call: `gpt-6-luna` stops at `max`, `gpt-6.1-sol` also takes
-`ultra`), with the harness-wide CODEX_EFFORT_MENU (harness_adapters.py, whose
+CodexCliBackend call: the `luna` family stops at `max`, the `sol` family also takes `ultra`), with the harness-wide CODEX_EFFORT_MENU (harness_adapters.py, whose
 comment says the accepted menu is a runtime contract rather than a
 transcription of one version's help text) as the fallback for a model with no
 measured profile. The advertisement carries no menu because the menu is a

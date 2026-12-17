@@ -517,7 +517,7 @@ from llm_kit.adapters.opencode_backend import OpencodeCliBackend
 from llm_kit.completion.types import BackendOptions
 
 backend = ClaudeCliBackend()                       # or OpenAICompatBackend(endpoint="local")
-resp = backend.complete("system prompt", "user prompt", model="claude-opus-4-8")
+resp = backend.complete("system prompt", "user prompt", model="opus")
 print(resp.text, resp.input_tokens, resp.output_tokens)
 ```
 
