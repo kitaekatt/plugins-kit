@@ -102,7 +102,7 @@ def test_thresholds_and_routing_are_unchanged(name: str, needles: list[str]) -> 
 def test_r4_move_last_content_is_prioritized_not_banned() -> None:
     # R-4 content is never removed for size; it moves only after every other
     # movable block, keeps a one-line guardrail inline, and never goes to a
-    # defects log. The old "never removed or moved" ban must be gone.
+    # defects log. R-4 must not contain the never-move wording ("never removed or moved").
     assert "never removed to meet a size target" in R4
     assert "after every other movable block" in R4
     assert "one line" in R4
