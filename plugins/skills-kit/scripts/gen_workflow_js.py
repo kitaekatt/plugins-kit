@@ -427,11 +427,11 @@ if (input.fixMode === 'propose') {
   return { perFile: proposed, summary: { applied: 0, skipped: 0, failed: 0, proposed: proposedCount }, fixMode: 'propose', routes: laneRoutes() }
 }
 
-// A shortfall @ITEM_NOUN@ is a size plan that cannot reach its target without
-// removing content the standards protect. It is NOT executable: it is reported
+// A shortfall @ITEM_NOUN@ is a size plan that cannot reach its target by
+// relocation. It is NOT executable: it is reported
 // in notExecuted and never dispatched, so no lane applies a partial plan as if it
 // were complete. A file whose only @ITEMS@ were shortfalls dispatches no lane.
-const SHORTFALL_REASON = 'shortfall: the size plan cannot reach its target without removing protected content; reported, never dispatched (audit-lane.md, Size remediation target)'
+const SHORTFALL_REASON = 'shortfall: the size plan cannot reach its target by relocation; reported, never dispatched (audit-lane.md, Size remediation target)'
 const notExecuted = []
 const runnable = []
 for (const f of actionable) {
@@ -1110,14 +1110,16 @@ SIZE_RELOCATION_RULE_TEXT = (
     "-- falsified content, a duplicate (cite the surviving copy as path:line), default "
     "or obvious-to-any-agent content -- and size pressure never widens them: the "
     "be-aggressive guidance for default content does not apply to a size finding. "
-    "Never shorten or reword content to meet a size target. Content the standards keep "
-    "inline -- gotchas and traps, build commands, common error patterns "
-    "(claude-md-standards.md R-4 critical exclusions) -- is never removed for size, and "
-    "in a CLAUDE.md it is never moved for size either. A durable hazard never moves into "
-    "a defects, issues or deferred-defects log. When the plan cannot reach the target "
-    "within these rules, the finding stays FAIL / FIX, sets shortfall true, and its "
-    "remediation states the shortfall: the size the plan reaches, the target, and the "
-    "protected content that blocks the rest. Never present a partial plan as complete."
+    "Never shorten or reword content to meet a size target. Content the standards rank "
+    "move-last -- gotchas and traps, build commands, common error patterns "
+    "(claude-md-standards.md R-4) -- is never removed for size. Move it only after every "
+    "other movable block has moved and the target is still out of reach, and leave a "
+    "pointer that states the hazard or command in one line and links the full text. A "
+    "durable hazard never moves into a defects, issues or deferred-defects log. When the "
+    "plan cannot reach the target by relocation, the finding stays FAIL / FIX, sets "
+    "shortfall true, and its remediation states the shortfall: the size the plan "
+    "reaches, the target, and the content that blocks the rest. Never present a "
+    "partial plan as complete."
 )
 EVIDENCE_RULE_TEXT = (
     "EVIDENCE: read every command's full output. Never pipe the validator or any "
@@ -1185,7 +1187,7 @@ function sizeTargetClause(maxLines, maxTokens, lines, tokens) {
 DETECT_PLAN_FIELDS_SCHEMA = """\
           destinations: { type: 'array', items: { type: 'string' }, description: 'project-relative paths the remediation writes besides the target (move destinations, new files, siblings it edits); omit when it edits only the target' },
           size_target: { type: 'object', additionalProperties: false, properties: { lines: { type: 'integer' }, tokens: { type: 'integer' }, chars: { type: 'integer' } }, description: 'size findings only: the numeric target the relocation plan reaches for (0.8 of each breached limit)' },
-          shortfall: { type: 'boolean', description: 'size findings only: true when the relocation plan cannot reach size_target without removing protected content; such an item is reported and never dispatched' },
+          shortfall: { type: 'boolean', description: 'size findings only: true when the relocation plan cannot reach size_target by relocation; such an item is reported and never dispatched' },
 """
 
 # Only one totals-reducer chunk is shipped: DETECT_REVIEW_TOTALS_CHUNK below,

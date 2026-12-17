@@ -357,11 +357,11 @@ if (input.fixMode === 'propose') {
   return { perFile: proposed, summary: { applied: 0, skipped: 0, failed: 0, proposed: proposedCount }, fixMode: 'propose', routes: laneRoutes() }
 }
 
-// A shortfall remediation is a size plan that cannot reach its target without
-// removing content the standards protect. It is NOT executable: it is reported
+// A shortfall remediation is a size plan that cannot reach its target by
+// relocation. It is NOT executable: it is reported
 // in notExecuted and never dispatched, so no lane applies a partial plan as if it
 // were complete. A file whose only remediations were shortfalls dispatches no lane.
-const SHORTFALL_REASON = 'shortfall: the size plan cannot reach its target without removing protected content; reported, never dispatched (audit-lane.md, Size remediation target)'
+const SHORTFALL_REASON = 'shortfall: the size plan cannot reach its target by relocation; reported, never dispatched (audit-lane.md, Size remediation target)'
 const notExecuted = []
 const runnable = []
 for (const f of actionable) {

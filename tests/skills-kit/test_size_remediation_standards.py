@@ -16,6 +16,7 @@ Run: uv run --extra dev pytest tests/skills-kit/test_size_remediation_standards.
 
 from __future__ import annotations
 
+import importlib.util
 import re
 from pathlib import Path
 
@@ -30,6 +31,16 @@ SKILL = (STANDARDS / "skill-standards.md").read_text(encoding="utf-8")
 # "compress ... in place", "compressed or restructured", "condense" -- any
 # wording that licenses shrinking verified content to meet a size target.
 LOSSY = re.compile(r"compress|condens", re.IGNORECASE)
+
+
+GEN_PATH = REPO_ROOT / "plugins" / "skills-kit" / "scripts" / "gen_workflow_js.py"
+
+
+def _gen():
+    spec = importlib.util.spec_from_file_location("gen_workflow_js_size_rule", GEN_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def _section(text: str, start: str, end: str) -> str:
@@ -88,6 +99,30 @@ def test_thresholds_and_routing_are_unchanged(name: str, needles: list[str]) -> 
         assert needle in SIZE_TEXTS[name], (name, needle)
 
 
-def test_r4_inline_content_is_never_removed_or_moved_for_size() -> None:
-    assert "never removed or moved to meet a size target" in R4
+def test_r4_move_last_content_is_prioritized_not_banned() -> None:
+    # R-4 content is never removed for size; it moves only after every other
+    # movable block, keeps a one-line guardrail inline, and never goes to a
+    # defects log. R-4 must not contain the never-move wording ("never removed or moved").
+    assert "never removed to meet a size target" in R4
+    assert "after every other movable block" in R4
+    assert "one line" in R4
     assert "defects" in R4  # a durable hazard never goes to a defects sidecar
+    assert "never removed or moved" not in R4
+
+
+def test_r3_remedy_defers_to_the_r4_priority() -> None:
+    assert "never moves for size" not in R3
+    assert "after every other movable block" in R3
+    assert "reaches 0.8X by relocation" in R3
+
+
+def test_size_relocation_rule_text_states_the_move_last_priority() -> None:
+    # Assert the producer (the generator constant), not a re-typed copy.
+    text = _gen().SIZE_RELOCATION_RULE_TEXT
+    assert "after every other movable block" in text
+    assert "never removed for size" in text
+    assert "one line" in text
+    assert "defects" in text
+    assert "never moved for size" not in text
+    assert "protected content" not in text
+    assert "by relocation" in text
