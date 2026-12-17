@@ -349,13 +349,18 @@ def run_lane(
     _require(not violations, f"normalized lane schema still breaks strict mode at {', '.join(violations)}")
 
     factory = backend_factory or k["create_backend"]
+    # The lane runs in `cwd`, so the Codex catalogue is read there, once: the
+    # ranking resolves the entry's model and builds the selection, and the lane
+    # dispatches on that selection rather than resolving the entry again.
     reselector = k["Reselector"]([entry["id"]], project_root=str(cwd), caller="process",
-                                 backend_factory=factory)
+                                 backend_factory=factory, cwd=cwd)
     try:
         state = reselector.select()
     except k["NoUsableRoutingTarget"] as floor:
         raise BridgeRunError(f"entry {entry['id']!r} is not serving this run: {floor}") from floor
-    selection = factory(state.id, project_root=str(cwd))
+    selection = getattr(state, "selection", None)
+    if selection is None:
+        selection = factory(state.id, project_root=str(cwd), cwd=cwd)
     backend = selection.backend
     _require(getattr(backend, "name", None) == "codex-cli",
              f"entry {entry['id']!r} resolves to {getattr(backend, 'name', 'unknown')!r}, not a "

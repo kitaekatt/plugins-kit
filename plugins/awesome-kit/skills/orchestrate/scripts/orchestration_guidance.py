@@ -721,17 +721,23 @@ def discover_model_definitions(project_root: Path) -> Tuple[Dict[str, Dict[str, 
             continue
         harness = _record_value(entry, "harness")
         model = _record_value(entry, "model")
+        family = _record_value(entry, "model_family")
         if not isinstance(harness, str) or not harness:
             notes.append(f"model entry `{entry_id}` skipped: no harness")
             continue
-        if not isinstance(model, str) or not model:
+        has_model = isinstance(model, str) and bool(model)
+        has_family = isinstance(family, str) and bool(family)
+        if not has_model and not has_family:
             notes.append(f"model entry `{entry_id}` skipped: no model")
             continue
+        # A family entry (`model_family: sol`) names no model id: dispatch
+        # resolves it against the Codex catalogue, and rendering never reads it.
         normalized[entry_id] = {
             "id": entry_id,
             "kind": harness_kind,
             "harness": harness,
-            "model": model,
+            "model": model if has_model else None,
+            "model_family": family if has_family else None,
             "entry": entry,
         }
         effort = _record_value(entry, "effort")
@@ -905,8 +911,8 @@ def _quota_reads_enabled() -> bool:
 # the classification reads billing, front-door, routing and endpoint metadata
 # that this renderer never displays.
 _ENTRY_FIELDS = (
-    "id", "base_url", "model", "kind", "harness", "effort", "tier", "family", "conserve_usage",
-    "routing", "frontdoor", "billing_mode", "billing_owner", "endpoint",
+    "id", "base_url", "model", "model_family", "kind", "harness", "effort", "tier", "family",
+    "conserve_usage", "routing", "frontdoor", "billing_mode", "billing_owner", "endpoint",
 )
 _ENTRY_DEFAULTS = {"frontdoor": False}
 
@@ -969,7 +975,7 @@ def _declaration_entries(
         result.setdefault(
             core_id,
             SimpleNamespace(
-                id=core_id, base_url=None, model=core_id, kind="harness",
+                id=core_id, base_url=None, model=core_id, model_family=None, kind="harness",
                 harness=CLAUDE_HARNESS, effort=None, tier=None, family=None,
                 conserve_usage=None, routing=None, frontdoor=False,
                 billing_mode=None, billing_owner=None, endpoint=None,
@@ -1889,16 +1895,23 @@ def _adapter_entry(
         pass
 
     model = _record_value(definition, "model")
-    if not isinstance(model, str) or not model:
+    family = _record_value(definition, "model_family")
+    named_model = isinstance(model, str) and bool(model)
+    named_family = isinstance(family, str) and bool(family)
+    if not named_model and not named_family:
         raise TypeError(f"model entry `{entry_id}` has no model")
     effort = _record_value(definition, "effort")
     kwargs: Dict[str, Any] = {
         "id": entry_id,
         "base_url": None,
-        "model": model,
         "kind": harness_kind,
         "harness": harness,
     }
+    if named_model:
+        kwargs["model"] = model
+    else:
+        kwargs["model"] = None
+        kwargs["model_family"] = family
     if effort is not None:
         kwargs["effort"] = effort
     return entry_type(**kwargs)
@@ -1922,6 +1935,53 @@ def _command_fallback(
     return command
 
 
+def _render_codex_command(
+    backend: Dict[str, Any],
+    notes: Optional[List[str]],
+    build_codex: Callable[..., Any],
+    definition: Any,
+    harness: str,
+) -> Optional[str]:
+    """Render the Codex command offline with llm-kit's one sanctioned builder.
+
+    ``llm_kit.adapters.codex_command.build_codex_exec_argv`` takes the model as
+    a plain string, so a rendering never resolves a family against the Codex
+    catalogue: an entry that names a family renders without ``-m`` (the model
+    is chosen when a unit is dispatched, by dispatch.py), and an entry that
+    names an exact id renders that id. The scratchpad ``--add-dir`` stays: under
+    ``-s workspace-write`` the session scratchpad sits outside the writable
+    root, so a unit told to write there exits 0 having written nothing -- a
+    silent failure references/codex-dispatch.md documents.
+    """
+    try:
+        placeholder_root = _placeholder_path("root")
+        placeholder_result = _placeholder_path("result")
+        placeholder_scratch = _placeholder_path("scratchpad")
+        kwargs: Dict[str, Any] = {
+            "root": placeholder_root,
+            "output_file": placeholder_result,
+            "add_dirs": [placeholder_scratch],
+            # A stable launcher token, not a host path.
+            "argv_prefix": (harness,),
+        }
+        model = _record_value(definition, "model")
+        if isinstance(model, str) and model:
+            kwargs["model"] = model
+        effort = _record_value(definition, "effort")
+        if isinstance(effort, str) and effort:
+            kwargs["effort"] = effort
+        argv = [str(part) for part in build_codex(**kwargs)]
+        allowed_paths = {placeholder_root, placeholder_result, placeholder_scratch}
+        unexpected_paths = [
+            part for part in argv if os.path.isabs(part) and part not in allowed_paths
+        ]
+        if unexpected_paths:
+            raise ValueError("builder returned an unexpected absolute path in rendered argv")
+        return shlex.join(argv)
+    except Exception as exc:  # noqa: BLE001 -- an unusable builder degrades
+        return _command_fallback(backend, notes, f"{type(exc).__name__}: {exc}")
+
+
 def adapter_command_text_provider(
     backend: Dict[str, Any],
     *,
@@ -1929,6 +1989,9 @@ def adapter_command_text_provider(
     notes: Optional[List[str]] = None,
 ) -> Optional[str]:
     """Render a harness command by calling its shared-library adapter.
+
+    Codex is rendered offline through llm-kit's codex command builder, never
+    through the adapter that resolves a model against the Codex catalogue.
 
     The provider supplies sentinel paths and a bare launcher name so the
     resulting command is illustrative without carrying paths from the host
@@ -1956,11 +2019,19 @@ def adapter_command_text_provider(
 
     try:
         importlib.import_module("llm_kit")
-        resolve_adapter = _llm_kit_member(
-            "llm_kit.adapters.harness_adapters", "resolve_harness_adapter"
-        )
-        entry_type = _llm_kit_member("llm_kit.registry.model_endpoints", "EndpointEntry")
-        harness_kind = _llm_kit_member("llm_kit.registry.model_endpoints", "HARNESS_KIND")
+        if harness == "codex":
+            # Rendering reads no catalogue: the command is built offline from
+            # the entry's declared selector (an exact model id, or nothing for
+            # a family entry, which dispatch resolves when a unit is launched).
+            build_codex = _llm_kit_member(
+                "llm_kit.adapters.codex_command", "build_codex_exec_argv"
+            )
+        else:
+            resolve_adapter = _llm_kit_member(
+                "llm_kit.adapters.harness_adapters", "resolve_harness_adapter"
+            )
+            entry_type = _llm_kit_member("llm_kit.registry.model_endpoints", "EndpointEntry")
+            harness_kind = _llm_kit_member("llm_kit.registry.model_endpoints", "HARNESS_KIND")
     except Exception as exc:  # noqa: BLE001 -- an absent or broken library degrades
         return _command_fallback(
             backend, notes, f"llm_kit unavailable: {type(exc).__name__}"
@@ -1969,6 +2040,11 @@ def adapter_command_text_provider(
     if selected_id is None:
         return _command_fallback(
             backend, notes, f"no resolved {harness} harness entry"
+        )
+
+    if harness == "codex":
+        return _render_codex_command(
+            backend, notes, build_codex, selected_definition, harness
         )
 
     try:
@@ -1990,18 +2066,7 @@ def adapter_command_text_provider(
         kwargs: Dict[str, Any] = {"prompt": ""}
         placeholder_root = _placeholder_path("root")
         placeholder_result = _placeholder_path("result")
-        placeholder_scratch = _placeholder_path("scratchpad")
         allowed_paths = {placeholder_root, placeholder_result}
-        if harness == "codex":
-            kwargs["output_file"] = placeholder_result
-            # The scratchpad --add-dir is not decoration. Under
-            # `-s workspace-write` the session scratchpad sits outside the
-            # writable root, so a unit told to write there exits 0 having
-            # written nothing -- a silent failure references/codex-dispatch.md
-            # documents. Rendering the command WITHOUT it would hand the reader
-            # a command the surrounding prose promises is complete.
-            kwargs["add_dirs"] = [placeholder_scratch]
-            allowed_paths.add(placeholder_scratch)
         argv = [str(part) for part in build_argv(entry, placeholder_root, **kwargs)]
         unexpected_paths = [
             part for part in argv if os.path.isabs(part) and part not in allowed_paths
@@ -2030,6 +2095,8 @@ def _render_model_entries(
     out.append("**Models.**")
     for entry in models:
         line = f"- `{entry['id']}`"
+        if entry.get("model_family"):
+            line += f"; model family `{entry['model_family']}` (resolved at dispatch)"
         if entry.get("effort"):
             line += f"; default effort `{entry['effort']}`"
         out.append(line)

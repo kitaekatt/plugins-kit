@@ -84,7 +84,7 @@ def test_an_llm_kit_without_the_module_is_refused_as_too_old(tmp_path):
             result = {"imported": True}
     """, tree, BOOTSTRAP)
     assert result["name"] == TARGET
-    assert "predates" in result["message"] and "katsoft-llm-kit>=1.3,<2" in result["message"]
+    assert "predates" in result["message"] and "katsoft-llm-kit>=2.0,<3" in result["message"]
     assert result["left_in_sys_modules"] is False
 
 
@@ -103,7 +103,7 @@ def test_an_absent_llm_kit_is_refused_as_missing(tmp_path):
             result = {"imported": True}
     """, BOOTSTRAP)
     assert result["name"] == "llm_kit"
-    assert "not installed" in result["message"] and "katsoft-llm-kit>=1.3,<2" in result["message"]
+    assert "not installed" in result["message"] and "katsoft-llm-kit>=2.0,<3" in result["message"]
     assert "predates" not in result["message"]
 
 

@@ -73,9 +73,9 @@ belong to the [katsoft-libs source tree](https://github.com/kitaekatt/katsoft-li
 Change library behavior there. This plugin holds no library source and publishes no shared lib. A consumer
 venv installs the package with the extras it reaches (`katsoft-llm-kit[<extras>]>=A.B,<N` in
 its `pyproject.toml`). The plugin's own venv does the same: its `pyproject.toml` is a
-non-package project that requires the released `katsoft-llm-kit[<every extra>]>=1.46.0,<2` and
+non-package project that requires the released `katsoft-llm-kit[<every extra>]>=2.0,<3` and
 `katsoft-contracts>=1.0,<2`, so the extras flow from that distribution and `bootstrap.json`
-names none. The floor is 1.44 for the graph labels `llm-kit graph render` makes by default (the `graph-render` skill; first shipped in 1.44.0); the floor was 1.43 for `llm-kit graph render` itself (first shipped in 1.43.0); the floor was 1.41 for the front door's model preference lists (a comma-separated `model` steered by request size, a list entry's cost class taken from the names it lists, and `frontdoor_group_members` expanding a front-door entry that carries one; see "Model preference lists" under the front door); the floor was 1.37 for the security fixes first shipped in 1.37.0 (a project model file's key-sending connection is refused until `llm-kit consent connection on` approves it, the front door's Host, Content-Type and optional token checks, tool-less Claude completions, and the refusal of tracked Codex extras; see "Connection approvals and the front door guard"); the floor was 1.24 for the Windows fixes (SIGBREAK stop, private mailbox ACL, fast Codex lock probe, graph path and store fixes) first shipped in 1.24.0; the floor was 1.23 because the `/direct` `continue` verb (`llm-kit relay client continue`, the relay's `continue_session`, relay protocol amendment 3) and the `common.json` vendored in `channel/schemas` with `continue_session` in its verb enums first shipped in 1.23.0; the floor was 1.22 for the front door's sized names (`frontdoor_group`, `routing.size_only`), first loaded in 1.22.0; the floor was 1.21 for the channel schemas vendored in `channel/schemas` (the `on_behalf_of` request field and `forwarded_by` on a delivered message, relay protocol amendment 2) track the 1.21.0 library; the floor was 1.20 for the Windows access-control copy in `hooks/winacl.py` and `llm-kit relay codex`, first shipped in 1.20.0; before that, 1.17 because the transport adapter is named `openai-compat` (class `OpenAICompatBackend`, listed in `contract/public-surface.json`; `openrouter` and `OpenRouterBackend` remain as deprecated aliases through 1.19.0) from 1.17.0; before that, 1.16 because the relay and hub first refuse to start unless this machine's `relay.yaml` opts in (`enabled: true`) in 1.16.0; a hub `answer_question` (answering any question from claude.ai) is first accepted by the relay in 1.15.0; the `/direct` skill's default session listing (`sessions --state live|all` of the `llm-kit relay` client) first shipped in 1.14.0; the `relay` extra and the `llm-kit relay` command group (which the `/direct` skill and the channel server call from the plugin venv) first shipped in 1.11.0; a consent scope overrides the global defaults from 1.10.0; the per-model output-cap surface
+names none. The floor is 2.0 because a shipped Codex entry names a model family (`model_family`, `model` None) that the library resolves against the Codex catalogue when the entry is selected for dispatch (a consumer that reads `entry.model` for a Codex entry resolves it with `llm_kit.dispatch.model_resolution.resolve_entry`, or reads `BackendSelection.model`); the floor was 1.44 for the graph labels `llm-kit graph render` makes by default (the `graph-render` skill; first shipped in 1.44.0); the floor was 1.43 for `llm-kit graph render` itself (first shipped in 1.43.0); the floor was 1.41 for the front door's model preference lists (a comma-separated `model` steered by request size, a list entry's cost class taken from the names it lists, and `frontdoor_group_members` expanding a front-door entry that carries one; see "Model preference lists" under the front door); the floor was 1.37 for the security fixes first shipped in 1.37.0 (a project model file's key-sending connection is refused until `llm-kit consent connection on` approves it, the front door's Host, Content-Type and optional token checks, tool-less Claude completions, and the refusal of tracked Codex extras; see "Connection approvals and the front door guard"); the floor was 1.24 for the Windows fixes (SIGBREAK stop, private mailbox ACL, fast Codex lock probe, graph path and store fixes) first shipped in 1.24.0; the floor was 1.23 because the `/direct` `continue` verb (`llm-kit relay client continue`, the relay's `continue_session`, relay protocol amendment 3) and the `common.json` vendored in `channel/schemas` with `continue_session` in its verb enums first shipped in 1.23.0; the floor was 1.22 for the front door's sized names (`frontdoor_group`, `routing.size_only`), first loaded in 1.22.0; the floor was 1.21 for the channel schemas vendored in `channel/schemas` (the `on_behalf_of` request field and `forwarded_by` on a delivered message, relay protocol amendment 2) track the 1.21.0 library; the floor was 1.20 for the Windows access-control copy in `hooks/winacl.py` and `llm-kit relay codex`, first shipped in 1.20.0; before that, 1.17 because the transport adapter is named `openai-compat` (class `OpenAICompatBackend`, listed in `contract/public-surface.json`; `openrouter` and `OpenRouterBackend` remain as deprecated aliases through 1.19.0) from 1.17.0; before that, 1.16 because the relay and hub first refuse to start unless this machine's `relay.yaml` opts in (`enabled: true`) in 1.16.0; a hub `answer_question` (answering any question from claude.ai) is first accepted by the relay in 1.15.0; the `/direct` skill's default session listing (`sessions --state live|all` of the `llm-kit relay` client) first shipped in 1.14.0; the `relay` extra and the `llm-kit relay` command group (which the `/direct` skill and the channel server call from the plugin venv) first shipped in 1.11.0; a consent scope overrides the global defaults from 1.10.0; the per-model output-cap surface
 first shipped in 1.7.0 and the job supervisor in 1.6.0. Codex in package mode, the project model file, `models catalog`, protocol 2 of
 `completion complete`, local selection overrides and the neutral user paths shipped in 1.3.0;
 `custom_bootstrap.py` reads `llm-kit account status --json`, which first shipped in 1.2.0;
@@ -127,7 +127,7 @@ choosing a side:
   `registry.models.package_mode_model_config`; with the fleet, package mode
   uses the layered registry like legacy mode. Codex reachability uses
   `llm_kit.adapters.codex_command.detect_codex` in both.
-- `_runtime` is a support module outside the 17 components: any component may
+- `_runtime` is a support module outside the 18 components: any component may
   import it, it imports only `_deployment`, and only `_runtime` imports
   `_deployment`. `tests/llm-kit/test_import_graph.py` enforces this. Import it
   inside a function where a module is compared with a legacy twin, so the
@@ -252,9 +252,11 @@ and rejects `high`, `top-level` and `chat_template_kwargs` give
 `lower_effort(endpoint, effort)` returns the next value below `effort` (remapping
 `high` to `xhigh` on ninfer first) and `None` at the bottom, for a value outside
 the menu, or for an empty menu. Harness entries resolve through
-`harness_effort_order(harness)`: codex and claude give the harness-wide menu
-`("low", "medium", "high", "xhigh", "max")`, and `opencode-cli` gives `()` because
-its effort values are provider-defined. That harness-wide menu is a fallback, not the
+`harness_effort_order(harness)`: claude gives the harness-wide menu
+`("low", "medium", "high", "xhigh", "max")`, and codex and `opencode-cli` give `()`
+because a Codex model's menu is the one its catalogue lists (read at dispatch and carried
+by `llm_kit.registry.model_family.ResolvedModel.efforts`) and opencode's effort values are
+provider-defined. That harness-wide menu is a fallback, not the
 menu of a model: it serves `lower_effort` and validates a model the library has not
 measured. The retry rule: on a length stop
 (`EmptyCompletionError`, reasoning ate the budget) retry once per level at
@@ -262,19 +264,22 @@ measured. The retry rule: on a length stop
 
 **An effort menu belongs to one exact model over one route.**
 `llm_kit.registry.model_profiles` is the library's table of measured menus, keyed on
-(route, exact model id) for the routes `codex`, `claude` and `openrouter`. The data is
-measured at build time and shipped; each profile records its source (the Codex CLI's
-model catalogue, the Claude Code model table, the OpenRouter `/models` listing) and the
-day it was taken, and nothing at runtime reads `~/.codex`, `~/.claude` or the network, so
-an install with no AI harness sees the same menus. The `luna` family stops at `max`,
-the `sol` family also takes `ultra`, no Codex or Claude CLI model takes `none`, and an
+(route, exact model id) for the routes `claude` and `openrouter`. The data is
+measured at build time and shipped; each profile records its source (the Claude Code
+model table, the OpenRouter `/models` listing) and the day it was taken, and nothing
+at runtime reads `~/.claude` or the network for it, so an install with no AI harness sees
+the same menus. A Codex model has no shipped profile: its menu is the one the active Codex
+CLI's model catalogue lists for it, read once when the entry is selected for dispatch
+(`llm_kit.adapters.codex_catalog`, resolved by `llm_kit.dispatch.model_resolution`), so a
+new Codex model or effort token needs no release. No Claude CLI model takes `none`, and an
 OpenRouter model takes `none` only where its vendor lists it. `check_effort` is the one
 validator: `CodexCliBackend`, `CodexAdapter` and `ClaudeCliBackend` call it, so no
 backend path bypasses a menu; the project model file shares the menu table
 (`exact_effort_menu`, `library_effort_menu_with_source`) but does not call the validator. A model with no profile has no
 exact menu and the library invents none: it falls back to the harness-wide order, and a
-project row for it declares no `efforts` and selects a null effort. A new model enters by
-adding a measured profile (with its source and date), never by widening a harness table.
+project row for it declares no `efforts` and selects a null effort. A new Claude or
+OpenRouter model enters by adding a measured profile (with its source and date), never by
+widening a harness table.
 A profile does not make an endpoint deliver an effort: the endpoint still needs a
 resolved `effort_style`.
 
@@ -1415,4 +1420,4 @@ adaptive-gate and job-backpressure tables above are part of this register.
 | JSON repair `max_edits` / `max_walks` | Seam: parameters of `repair_json_structure` (and `repair_and_evaluate_output`); defaults `MAX_REPAIR_EDITS=24`, `MAX_REPAIR_WALKS=1500`. `finalize_contract` and the CLI do not forward them: a caller that needs other bounds calls the library function. |
 | `_MAX_CLOSER_RUN=8`, `_MAX_REF_DEPTH=16`, `_MISQUOTED_KEY_LOOKBACK=2` | Razor verdict: no seam. Scenarios considered: a run of more than 8 stray closers, a schema `$ref` chain deeper than 16, a misquoted key more than 2 tokens behind the failure. Each is outside the one-slip repair the module promises (a run that long is a different document, and the repair applies only when exactly one fit exists), and a deeper `$ref` chain is a schema fault the caller fixes. Raising them widens the guess space and the ambiguity risk without helping a slip. |
 | Claude text-only flags (`_CLAUDE_TEXT_ONLY_ARGS`) and codex text-only config and catalog sets (`_CODEX_TEXT_ONLY_CONFIG`, `_CODEX_TEXT_ONLY_CATALOG_SET`, `_CODEX_TEXT_ONLY_CATALOG_DROP`) | Razor verdict: no seam. They ARE the guarantee the mode advertises (no filesystem write, shell or subagent); a user-editable set would let the advertisement and the argv disagree. Scenarios considered: a user wanting one tool kept (then they do not want text-only mode; use a mode that allows it), a new codex tool source (a plugin change, re-measured per "A guarantees requirement admits AND arms"). |
-| Effort `_MENUS`, `CODEX_EFFORT_ORDER`, `CLAUDE_EFFORT_ORDER`, and the measured `model_profiles.PROFILES` | Razor verdict: no seam. The tables mirror what each wire style accepts (ninfer rejects `high` with a 400). A user-set menu could only disagree with the server; a server with a different menu declares a different `effort_style` in the registry, which is the existing seam. The harness orders mirror the values each CLI accepts (`codex exec -c model_reasoning_effort`, `claude --effort`) and are the fallback for a model without a profile. The exact-model profiles are measurements with a recorded source and date; a project may narrow a menu in its model file (`efforts`) and never widen it, and a CLI or vendor that changes a menu is a library change (a new measured profile). |
+| Effort `_MENUS`, `CODEX_EFFORT_ORDER`, `CLAUDE_EFFORT_ORDER`, and the measured `model_profiles.PROFILES` | Razor verdict: no seam. The tables mirror what each wire style accepts (ninfer rejects `high` with a 400). A user-set menu could only disagree with the server; a server with a different menu declares a different `effort_style` in the registry, which is the existing seam. The claude harness order mirrors the values `claude --effort` accepts and is the fallback for a model without a profile; a Codex model's menu is read from the Codex catalogue, so `CODEX_EFFORT_ORDER` stays a name only and no validator reads it. The exact-model profiles are measurements with a recorded source and date; a project may narrow a menu in its model file (`efforts`) and never widen it, and a CLI or vendor that changes a menu is a library change (a new measured profile). |

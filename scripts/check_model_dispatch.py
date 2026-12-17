@@ -204,6 +204,33 @@ def _entry_id(raw_model: Any) -> Any:
     return raw_model.get("id") if isinstance(raw_model, dict) else raw_model
 
 
+def _resolve_family_entry(entry_id: str, record: Any, effort: str | None) -> str:
+    """The concrete model id of a family entry, read from the Codex catalogue.
+
+    This script is the live check, so it may read the catalogue; it resolves
+    exactly as dispatch.py does (`llm_kit.dispatch.model_resolution`). `record`
+    is the resolver's normalized record (which carries its registry entry as
+    `entry`) or a bare registry mapping (the shipped endpoint config); the
+    latter is turned into the entry it describes. The imports are lazy so the
+    offline tests that inject entries need no llm_kit.
+    """
+    from llm_kit.dispatch.model_resolution import resolve_entry  # noqa: PLC0415
+    from llm_kit.registry.model_endpoints import EndpointEntry  # noqa: PLC0415
+
+    entry = _record_value(record, "entry")
+    if entry is None:
+        entry = EndpointEntry(
+            id=entry_id,
+            base_url=None,
+            model=None,
+            kind="harness",
+            harness=_record_value(record, "harness"),
+            effort=_record_value(record, "effort"),
+            model_family=_record_value(record, "model_family"),
+        )
+    return str(resolve_entry(entry, effort=effort, cwd=REPO_ROOT).model)
+
+
 def _routing_probe(
     raw_model: Any,
     where: str,
@@ -254,6 +281,7 @@ def _routing_probe(
 
     harness = _record_value(entry, "harness")
     model = _record_value(entry, "model")
+    family = _record_value(entry, "model_family")
     if not isinstance(harness, str) or not harness:
         reason = f"harness entry `{raw_model}` has no harness"
         return Probe("unresolved-model", raw_model, where, reason, is_routing=True)
@@ -263,12 +291,21 @@ def _routing_probe(
             "known harnesses: codex, opencode"
         )
         return Probe("unresolved-model", raw_model, where, reason, is_routing=True)
+    effort = row_effort or _record_value(entry, "effort")
+    effort_text = effort if isinstance(effort, str) and effort else None
+    if (not isinstance(model, str) or not model) and isinstance(family, str) and family:
+        # A family entry (`model_family: sol`) names no model id. The probe
+        # dispatches the id dispatch.py would: the newest listed member of the
+        # family in the active Codex catalogue, checked with the effort.
+        try:
+            model = _resolve_family_entry(raw_model, entry, effort_text)
+        except Exception as exc:  # noqa: BLE001 -- the reason is the finding
+            reason = f"harness entry `{raw_model}` names family `{family}` that does not resolve: {exc}"
+            return Probe("unresolved-model", raw_model, where, reason, is_routing=True)
     if not isinstance(model, str) or not model:
         reason = f"harness entry `{raw_model}` has no model id"
         return Probe("unresolved-model", raw_model, where, reason, is_routing=True)
 
-    effort = row_effort or _record_value(entry, "effort")
-    effort_text = effort if isinstance(effort, str) and effort else None
     details = [f"entry={raw_model}"]
     if effort_text:
         details.append(f"effort={effort_text}")

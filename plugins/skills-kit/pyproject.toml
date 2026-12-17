@@ -1,6 +1,6 @@
 [project]
 name = "skills-kit"
-version = "0.106.0"
+version = "0.107.0"
 requires-python = ">=3.12"
 # llm_kit is NOT linked: it is the katsoft-llm-kit package, installed into this
 # venv. The md-domain lane route (skills_kit_lib.lane_models.lane_route) ranks with
@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 # registry discovery reads model config with.
 dependencies = [
     "pyyaml",
-    "katsoft-llm-kit[config]>=1.51.0,<2",
+    "katsoft-llm-kit[config]>=2.0,<3",
     "katsoft-contracts>=1.0,<2",
 ]
 

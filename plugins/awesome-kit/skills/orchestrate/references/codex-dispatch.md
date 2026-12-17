@@ -364,8 +364,16 @@ cache entry. Run it with the plugin venv's Python; for example, on macOS/Linux:
 Windows uses `.venv/Scripts/python.exe`. A dispatch names its model with
 `--model <entry-id>`: the routing row's chosen id (for example `sol`), whose
 llm-kit registry entry must have harness `codex`. The script resolves
-it to the entry's model value and, when `--effort` is omitted, the entry's own
-effort. There is no default model. Without llm-kit the script refuses
+it to a concrete model id when it dispatches: a shipped entry names a model
+family (`sol`), and the model is the newest member of that family the active
+Codex CLI's model catalogue lists, read in the dispatch's `--cwd`; an entry
+that names an exact id runs that id. When `--effort` is omitted the effort is
+the entry's own, else `high`; it is checked against the chosen model's
+catalogue menu, and nothing is lowered. A model that cannot be resolved (no
+Codex login, a stale or unverified catalogue, no listed member of the family)
+or an effort the model does not accept refuses the dispatch (exit 3) with the
+reason. The rendered command carries no `-m` for a family entry, because the
+rendering reads no catalogue. There is no default model. Without llm-kit the script refuses
 (exit 3) and names the plugin to install or update. Its first printed line is the entry
 directory handle, prefixed
 `CACHE HIT ` when served from cache; the finished run then prints the

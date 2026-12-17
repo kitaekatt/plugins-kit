@@ -262,3 +262,40 @@ def test_the_shipped_policy_resolves_every_routing_entry():
         if probe.is_routing and probe.kind == "unresolved-model"
     ]
     assert unresolved == []
+
+
+def test_a_family_entry_is_probed_by_the_model_its_catalogue_resolves(tmp_path, monkeypatch):
+    """A shipped entry names a family (`model` None); the probe dispatches the resolved id."""
+    seen = []
+
+    def resolve(entry_id, record, effort):
+        seen.append((entry_id, record, effort))
+        return "gpt-9.2-sol"
+
+    monkeypatch.setattr(_CHECKER, "_resolve_family_entry", resolve)
+    record = {"harness": "codex", "model": None, "model_family": "sol", "entry": object()}
+    policy = {"routing": [{"shape": [], "models": [{"id": "sol", "effort": "xhigh"}]}], "backends": []}
+    probes = _CHECKER.collect_probes(
+        policy,
+        tmp_path / "orchestration.yaml",
+        model_entries={"sol": record},
+    )
+    (probe,) = [p for p in probes if p.is_routing]
+    assert (probe.kind, probe.value, probe.effort) == ("codex-model", "gpt-9.2-sol", "xhigh")
+    assert seen == [("sol", record, "xhigh")], "the row's effort is the one the model must accept"
+
+
+def test_a_family_that_does_not_resolve_is_an_unresolved_name_with_the_reason(tmp_path, monkeypatch):
+    def resolve(entry_id, record, effort):
+        raise RuntimeError("catalog-stale: the cache is 3 days old")
+
+    monkeypatch.setattr(_CHECKER, "_resolve_family_entry", resolve)
+    policy = {"routing": [{"shape": [], "models": ["sol"]}], "backends": []}
+    probes = _CHECKER.collect_probes(
+        policy,
+        tmp_path / "orchestration.yaml",
+        model_entries={"sol": {"harness": "codex", "model": None, "model_family": "sol"}},
+    )
+    (probe,) = [p for p in probes if p.is_routing]
+    assert probe.kind == "unresolved-model"
+    assert "catalog-stale" in probe.extra
