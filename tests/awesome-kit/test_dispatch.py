@@ -887,8 +887,8 @@ def test_real_preflight_reports_a_worktree_git_dir_that_is_not_a_writable_root(t
 
 
 @pytest.mark.skipif(not _REAL_CODEX, reason="needs the Codex CLI and its Seatbelt or Landlock sandbox")
-@pytest.mark.parametrize("sandbox, expect_blocked", [("workspace-write", False), ("read-only", True)])
-def test_real_preflight_probes_the_root_and_each_add_dir_in_the_launch_mode(tmp_path, sandbox, expect_blocked):
+def test_real_preflight_probes_the_root_and_each_add_dir_in_the_launch_mode(tmp_path):
+    sandbox, expect_blocked = "workspace-write", False
     root = (tmp_path / "root")
     extra = (tmp_path / "extra")
     root.mkdir()
@@ -909,7 +909,6 @@ def test_real_preflight_probes_the_root_and_each_add_dir_in_the_launch_mode(tmp_
 # The expected set is spelled out here, independent of dispatch.py's constant.
 
 _CMD_UNSAFE = "&|^<>%!\r\n"
-# dispatch.subprocess IS this module, so a monkeypatched run replaces it too.
 _REAL_RUN = subprocess.run
 
 
@@ -923,7 +922,7 @@ def _captured_probe_argv(monkeypatch, tmp_path, prefix=("codex",), targets=None)
         out = json.dumps({str(path): None for path in paths})
         return dispatch.subprocess.CompletedProcess(argv, 0, stdout=out + "\n", stderr="")
 
-    monkeypatch.setattr(dispatch.subprocess, "run", fake_run)
+    monkeypatch.setattr(dispatch, "_run_bounded", fake_run)
     dispatch._probe(list(prefix), "workspace-write", [], tmp_path, [(path, "-C root") for path in paths], {})
     assert len(seen) == 1
     return seen[0]
@@ -964,7 +963,7 @@ def test_a_probe_argument_with_a_newline_or_metacharacter_fails_loudly_before_la
     def fail_run(*args, **kwargs):
         raise AssertionError("codex must not be launched")
 
-    monkeypatch.setattr(dispatch.subprocess, "run", fail_run)
+    monkeypatch.setattr(dispatch, "_run_bounded", fail_run)
     with pytest.raises(dispatch.PreflightError) as caught:
         dispatch._probe(["codex"], "workspace-write", [], tmp_path, [(tmp_path, "-C root")], {})
     assert "single line" in str(caught.value) and repr(bad[:20])[1:-1][:5] in str(caught.value)
@@ -974,9 +973,89 @@ def test_a_target_path_with_a_cmd_metacharacter_is_refused_only_behind_a_cmd_lau
     odd = tmp_path / "R&D"
     odd.mkdir()
     cmd_prefix = ["cmd", "/c", r"C:\scoop\codex.CMD"]
-    monkeypatch.setattr(dispatch.subprocess, "run", lambda *a, **k: pytest.fail("launched"))
+    monkeypatch.setattr(dispatch, "_run_bounded", lambda *a, **k: pytest.fail("launched"))
     with pytest.raises(dispatch.PreflightError, match="R&D"):
         dispatch._probe(cmd_prefix, "workspace-write", [], tmp_path, [(odd, "-C root")], {})
     # A direct launcher (macOS, Linux) re-parses nothing, so the same path probes fine.
     argv = _captured_probe_argv(monkeypatch, tmp_path, prefix=("codex",), targets=[odd])
     assert str(odd) in argv
+
+
+# --- Preflight: read-only skips the probe; every probe subprocess is bounded --
+
+
+def test_a_read_only_dispatch_runs_no_writability_probe(tmp_path, monkeypatch):
+    # A read-only unit writes nothing, so a writability probe of its roots is
+    # meaningless: it can only refuse the unit or, as observed, hang.
+    launches = _launch_recorder(monkeypatch)
+    monkeypatch.setattr(dispatch, "_preflight", _REAL_PREFLIGHT)
+    monkeypatch.setattr(dispatch, "_probe", lambda *a, **k: pytest.fail("read-only dispatch probed a root"))
+    monkeypatch.setattr(dispatch, "_git_dirs", lambda *a, **k: pytest.fail("read-only dispatch ran git"))
+    code = dispatch.main(_run_args(tmp_path, _brief(tmp_path), tmp_path / "cache", "--sandbox", "read-only"))
+    assert code == 0
+    assert len(launches) == 1
+
+
+def test_a_workspace_write_dispatch_still_probes_its_roots(tmp_path, monkeypatch):
+    probes = []
+    monkeypatch.setattr(dispatch, "_probe", lambda *a, **k: probes.append(a[3]) or [])
+    argv = _exec_argv(tmp_path, "workspace-write")
+    assert _REAL_PREFLIGHT(argv, {}, no_commit=True) == []
+    assert probes == [tmp_path]
+
+
+_HANG_SCRIPT = """\
+import subprocess, sys, time
+# Stands in for cmd.exe -> codex -> python: a child that outlives its parent's kill
+# and keeps a heartbeat file growing for as long as it lives.
+subprocess.Popen([sys.executable, "-c", (
+    "import sys, time\\n"
+    "for _ in range(600):\\n"
+    "    open(sys.argv[1], 'a').write('x')\\n"
+    "    time.sleep(0.1)\\n"
+), sys.argv[1]])
+time.sleep(30)
+"""
+
+
+def _heartbeat_stops(path: Path) -> bool:
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        before = path.stat().st_size
+        time.sleep(0.6)
+        if path.stat().st_size == before:
+            return True
+    return False
+
+
+def test_a_probe_that_exceeds_the_timeout_raises_and_leaves_no_child_alive(tmp_path, monkeypatch):
+    heartbeat = tmp_path / "heartbeat"
+    heartbeat.write_text("")
+    script = tmp_path / "hang.py"
+    script.write_text(_HANG_SCRIPT, encoding="utf-8")
+    monkeypatch.setattr(dispatch, "_PREFLIGHT_TIMEOUT_S", 2.0)
+    # argv = prefix + ["sandbox", ...]; the fake launcher ignores everything after its path
+    # except the heartbeat file, so the heartbeat path is the last prefix element.
+    prefix = [sys.executable, str(script), str(heartbeat)]
+    started = time.monotonic()
+    with pytest.raises(dispatch.PreflightError) as caught:
+        dispatch._probe(prefix, "workspace-write", [], tmp_path, [(tmp_path, "-C root")], {})
+    assert time.monotonic() - started < 20
+    message = str(caught.value)
+    assert "timed out after 2" in message
+    assert "hang.py" in message
+    assert heartbeat.stat().st_size > 0, "the grandchild never started, so the test proves nothing"
+    assert _heartbeat_stops(heartbeat), "a grandchild of the timed-out probe is still running"
+
+
+def test_git_dirs_runs_git_under_the_preflight_timeout(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake(argv, *, cwd, env, timeout):
+        seen["argv"], seen["timeout"] = list(argv), timeout
+        return subprocess.CompletedProcess(argv, 128, stdout="", stderr="fatal: not a git repository")
+
+    monkeypatch.setattr(dispatch, "_run_bounded", fake)
+    assert dispatch._git_dirs(tmp_path, {}) == []
+    assert seen["argv"][0] == "git"
+    assert seen["timeout"] == dispatch._PREFLIGHT_TIMEOUT_S

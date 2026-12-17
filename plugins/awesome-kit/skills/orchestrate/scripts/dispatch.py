@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -359,6 +360,18 @@ _PROBE_ARGUMENT = "import base64;exec(base64.b64decode('%s'))" % (
 _CMD_UNSAFE_CHARACTERS = ("&", "|", "^", "<", ">", "%", "!", "\r", "\n")
 
 
+# Bound, in seconds, on each preflight subprocess (`git rev-parse`, one `codex
+# sandbox` probe). Without it a hung child hangs dispatch silently forever.
+# Measured 2026-12-17 on Windows 11 (codex through codex.CMD, `_preflight` on a
+# scratch directory, workspace-write): 0.17 to 0.26 s per run over three runs.
+# 60 s is about 250 times that: room for a cold sandbox start or a busy
+# machine, and a hang still becomes a refusal within a minute.
+_PREFLIGHT_TIMEOUT_S = 60.0
+# How long the killed process tree gets to release its pipes before dispatch
+# gives up on reading them and says so.
+_KILL_REAP_S = 10.0
+
+
 class PreflightError(RuntimeError):
     """The preflight probe itself could not run or be read."""
 
@@ -404,15 +417,69 @@ def _parse_exec_argv(run_argv: Sequence[str]) -> tuple[list[str], str, Path, lis
     return prefix, sandbox, root, add_dirs, configs
 
 
+def _kill_tree(proc: subprocess.Popen) -> None:
+    """Kill `proc` and every process it started.
+
+    `Popen.kill` ends only the direct child: on Windows that is cmd.exe, which
+    orphans the node, codex and python processes below it. Windows ends the tree
+    with `taskkill /T /F`; POSIX kills the process group `_run_bounded` started.
+    """
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, check=False)
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    proc.kill()
+
+
+def _run_bounded(
+    argv: Sequence[str], *, cwd: Path | str, env: dict[str, str], timeout: float
+) -> subprocess.CompletedProcess:
+    """`subprocess.run` for a preflight command, killed with its whole tree after `timeout` seconds.
+
+    Raises PreflightError naming the command and the timeout on expiry.
+    """
+    group: dict[str, Any] = (
+        {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+    )
+    proc = subprocess.Popen(
+        list(argv),
+        cwd=str(cwd),
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        **group,
+    )
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_tree(proc)
+        shown = shlex.join(argv[: argv.index("--") + 1] if "--" in argv else argv)
+        try:
+            proc.communicate(timeout=_KILL_REAP_S)
+        except subprocess.TimeoutExpired:
+            raise PreflightError(
+                f"preflight command timed out after {timeout:g} s and its process tree did not release "
+                f"its output within {_KILL_REAP_S:g} s of the kill: {shown} ... No codex unit was launched."
+            ) from None
+        raise PreflightError(
+            f"preflight command timed out after {timeout:g} s and its process tree was killed: "
+            f"{shown} ... No codex unit was launched."
+        ) from None
+    return subprocess.CompletedProcess(list(argv), proc.returncode, stdout, stderr)
+
+
 def _git_dirs(root: Path, env: dict[str, str]) -> list[tuple[Path, str]]:
     """The git dir and common dir a commit in `root` writes, or [] outside a work tree."""
-    proc = subprocess.run(
+    proc = _run_bounded(
         ["git", "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
-        cwd=str(root),
+        cwd=root,
         env=env,
-        capture_output=True,
-        text=True,
-        check=False,
+        timeout=_PREFLIGHT_TIMEOUT_S,
     )
     if proc.returncode != 0:
         if "not a git repository" in proc.stderr:
@@ -466,7 +533,7 @@ def _probe(
     argv += ["-c", f'sandbox_mode="{sandbox}"', "--", sys.executable, "-I", "-c", _PROBE_ARGUMENT]
     argv += [str(path) for path, _ in targets]
     _refuse_cmd_unsafe(argv, behind_cmd=any(_is_cmd_launcher(part) for part in prefix))
-    proc = subprocess.run(argv, cwd=str(cwd), env=env, capture_output=True, text=True, check=False)
+    proc = _run_bounded(argv, cwd=cwd, env=env, timeout=_PREFLIGHT_TIMEOUT_S)
     lines = proc.stdout.strip().splitlines()
     try:
         results = json.loads(lines[-1]) if lines else None
@@ -491,8 +558,15 @@ def _preflight(
     main checkout's .git, which codex keeps read-only unless it is a writable
     root). `no_commit` omits only the git-dir checks. Returns roots the probe
     could not write; [] means launch.
+
+    A `read-only` launch is not probed at all. The unit writes nothing, so
+    whether its roots are writable cannot matter; the probe would at best
+    refuse every read-only unit and, observed on Windows, hangs (python under
+    the read-only sandbox never reports).
     """
     prefix, sandbox, root, add_dirs, configs = _parse_exec_argv(run_argv)
+    if sandbox == "read-only":
+        return []
     git_targets = [] if no_commit else _git_dirs(root, env)
     blocked = _probe(prefix, sandbox, configs, root, [(root, "-C root"), *git_targets], env)
     for directory in add_dirs:
@@ -504,19 +578,13 @@ def _preflight_message(sandbox: str, blocked: Sequence[Blocked]) -> str:
     lines = [f"codex preflight: under -s {sandbox} the unit cannot write these roots it needs:"]
     lines += [f"  {item.path} ({item.role}): {item.reason}" for item in blocked]
     lines.append("No codex unit was launched.")
-    if sandbox == "read-only":
-        lines.append(
-            "-s read-only makes every root read-only, so the unit cannot write even "
-            "temporary files (SQLite, a commit). Dispatch with --sandbox workspace-write."
-        )
-    else:
-        lines.append(
-            "Fix: make each path itself a writable root in the bootstrap-managed Codex config "
-            "(sandbox_workspace_write.writable_roots; for Afterplay, the .claude/bootstrap.json "
-            "tools entry codex-sandbox-roots, tools/worktrees/codex-sandbox.mjs), then dispatch "
-            "again. A writable parent does not open a worktree's own git dir. The fix is "
-            "never a per-call flag (--add-dir, -c)."
-        )
+    lines.append(
+        "Fix: make each path itself a writable root in the bootstrap-managed Codex config "
+        "(sandbox_workspace_write.writable_roots; for Afterplay, the .claude/bootstrap.json "
+        "tools entry codex-sandbox-roots, tools/worktrees/codex-sandbox.mjs), then dispatch "
+        "again. A writable parent does not open a worktree's own git dir. The fix is "
+        "never a per-call flag (--add-dir, -c)."
+    )
     return "\n".join(lines)
 
 

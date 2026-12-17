@@ -393,8 +393,11 @@ Measured on codex-cli 0.172.0, macOS: the probe and a real `codex exec` unit
 gave the same result for each path. Codex keeps a linked worktree's own git
 dir (`<main>/.git/worktrees/<id>`) read-only, even when the main `.git` is a
 writable root. Only that exact directory as a root opens it.
-`--sandbox read-only` makes every root read-only, so the preflight refuses
-it.
+A `--sandbox read-only` dispatch skips the preflight: the unit writes nothing,
+and on Windows the probe under the read-only sandbox hangs. Each preflight
+subprocess is bounded at 60 seconds (a normal probe takes about 0.2 seconds); on
+expiry dispatch.py kills the whole process tree, exits 4, and names the command
+and the timeout.
 `--no-commit` skips only the git-dir and git-common-dir write checks; the
 `-C` root and every `--add-dir` are still checked. `--list` accepts `--cwd` to
 resolve the same cache dir a dispatch from that directory used (its own cwd
