@@ -120,8 +120,7 @@ llm-kit models catalog [--probe-auth]                # the ordered catalogue as 
 llm-kit completion complete --request-file -         # {"protocol": 2, "selection": "<key>", "prompt": "..."}
 ```
 
-Each effort menu is the measured menu of the exact model (`gpt-6-luna` stops at `max`, `gpt-6.1-sol` also
-takes `ultra`). A protocol 2 call refuses before spawning anything (exit 4, `error.kind` on stderr) when the
+Each effort menu is the measured menu of the exact model (the `luna` family stops at `max`, the `sol` family also takes `ultra`). A protocol 2 call refuses before spawning anything (exit 4, `error.kind` on stderr) when the
 project file, selection, effort, mode, path, contract or consent is wrong. Codex runs in package mode with no
 `bootstrap_lib`. Details: `references/llm-access.md` and `references/completion-seam-contract.md`.
 

@@ -4,18 +4,20 @@
 Why this exists
 ---------------
 The orchestrate skill's rendered policy names model identifiers that agents
-then hand to a CLI. Two incidents established that those identifiers cannot be
-validated by inspection:
+then hand to a CLI. Those identifiers cannot be validated by inspection:
 
-  * the bare codenames (`sol`, `luna`) are NOT dispatchable via `-m`; only the
-    fully qualified `gpt-5.6-*` forms are. A typo shipped.
+  * the routing names are registry aliases (`sol`, `luna`, `astra` for the Codex
+    families; `fable`, `opus`, `sonnet`, `haiku` for Claude). They are not `-m`
+    values: the guidance resolver supplies the concrete model id the harness
+    receives, and a routing name the resolver cannot map is reported unresolved.
   * the Codex effort dial is `-c model_reasoning_effort=<...>`, a CONFIG KEY
     that `codex exec --help` does not list. Its spelling is confirmable only
     with `--strict-config`, which rejects an unknown key at launch.
 
 The offline suite (tests/awesome-kit/test_orchestration_guidance.py,
-TestNoBareCodenames) asserts only that a codename carries a `gpt-5.6-` prefix.
-That catches the exact typo that shipped; it cannot catch the CLASS of defect,
+TestNoBareCodenames) asserts that shipped routing names the registry aliases
+(`sol`, `luna`) and contains no provider-qualified `gpt-5.6-` id. That catches
+a malformed routing entry; it cannot catch the CLASS of defect,
 because a renamed or retired model still has the right SHAPE. Only a live call
 distinguishes "well-formed" from "dispatchable", and a live call cannot live in
 an offline, network-free, cost-free pytest run. Hence: a repo-root script, run

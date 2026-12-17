@@ -285,7 +285,7 @@ How the effort reaches the model depends on the entry's harness:
   llm-kit. The runner refuses the lane with exit 2 when a codex entry's effort menu
   does not include the level, or when a transport entry cannot deliver an effort at all; the
   review reports that refusal as a configuration error. The Codex and Claude CLI backends also
-  hold the level to the exact model's measured menu (`gpt-6-luna` has no `ultra`) before they run.
+  hold the level to the exact model's measured menu (the `luna` family has no `ultra`) before they run.
   The runner's JSON envelope records the effort it sent in its `effort` field. A validator's
   `codex` entry runs through `"${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${GIT_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}/scripts/run_validator_lane.py"` with `--effort <effort>` instead.
 

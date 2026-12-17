@@ -411,7 +411,7 @@ shape:
 # ---------------------------------------------------------------------------
 # Routing
 # ---------------------------------------------------------------------------
-# Model order treats Haiku 5.5 as the cheapest paid seat ($0.10/$0.50 per MTok,
+# Model order treats Haiku as the cheapest paid seat ($0.10/$0.50 per MTok,
 # Anthropic's published prices).
 routing:
 - shape: [cross-check]

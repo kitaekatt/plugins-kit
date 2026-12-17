@@ -38,8 +38,8 @@ once and pinned by tests:
 - **A value menu is advertised only where the request-building code validates
   it, and an effort menu is a property of the exact model.** A single validator,
   `llm_kit.registry.model_profiles.check_effort`, holds an effort to the measured
-  menu of the exact model over its route (`gpt-6-luna` stops at `max`,
-  `gpt-6.1-sol` also takes `ultra`, no Codex or Claude CLI model takes `none`, one
+  menu of the exact model over its route (the `luna` family stops at `max`,
+  the `sol` family also takes `ultra`, no Codex or Claude CLI model takes `none`, one
   OpenRouter model takes `none` and another does not). `CodexCliBackend`,
   `CodexAdapter` and `ClaudeCliBackend` call it, so no backend path bypasses it; the
   project model file shares the menu table (`exact_effort_menu`,
