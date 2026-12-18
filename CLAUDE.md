@@ -45,7 +45,7 @@ plugins-kit/                          # Marketplace root
 
 | File | Purpose |
 |------|---------|
-| `plugins/bootstrap/engine/bootstrap_engine.py` | Thin CLI wrapper (73 lines) that contains any `ImportError` from `bootstrap_lib.engine` and delegates to it -- the real engine (manifest processing, checks, hook JSON) lives in `plugins/bootstrap/bootstrap_lib/engine.py` |
+| `plugins/bootstrap/engine/bootstrap_engine.py` | Thin CLI wrapper that contains any `ImportError` from `bootstrap_lib.engine` and delegates to it -- the real engine (manifest processing, checks, hook JSON) lives in `plugins/bootstrap/bootstrap_lib/engine.py` |
 | `plugins/bootstrap/bootstrap_lib/tool_check.py` | System tool availability checks |
 | `plugins/bootstrap/bootstrap_lib/platform_detect.py` | OS detection |
 | `plugins/bootstrap/bootstrap_lib/log.py` | File-based bootstrap logging |
@@ -111,7 +111,7 @@ A hand-repair fails twice over:
 
 The second cost is the one that gets underestimated, because the machine looks *better* afterwards. It isn't. A healthy machine with an unknown root cause is strictly worse than a wedged machine you can still read.
 
-**Both entry points are the anti-pattern when a machine is wedged or being diagnosed.** This applies equally to the engine (`bootstrap_engine.py`) and to the hook (`plugins/bootstrap/hooks/sessionstart/session-bootstrap.sh`). Hand-invoking either on a wedged machine runs a full live pass outside the conditions bootstrap is designed for, so what you observe generalizes to nobody. The one sanctioned manual run is post-update convergence on a HEALTHY machine -- the bootstrap skill's `manual_convergence` fact (`bootstrap run`, which runs the SessionStart engine pass exempt from both skip gates); it converges, it does not diagnose, and it is never the answer to a wedge. (An earlier insight in this file, `run_bootstrap_hook_directly`, advised the opposite; it is retracted and replaced by `never_run_bootstrap_hook_directly`.)
+**Both entry points are the anti-pattern when a machine is wedged or being diagnosed.** This applies equally to the engine (`bootstrap_engine.py`) and to the hook (`plugins/bootstrap/hooks/sessionstart/session-bootstrap.sh`). Hand-invoking either on a wedged machine runs a full live pass outside the conditions bootstrap is designed for, so what you observe generalizes to nobody. The one sanctioned manual run is post-update convergence on a HEALTHY machine -- the bootstrap skill's `manual_convergence` fact (`bootstrap run`, which runs the SessionStart engine pass exempt from both skip gates); it converges, it does not diagnose, and it is never the answer to a wedge.
 
 **The legitimate way to make bootstrap run again on a wedged machine** is to clear the throttle and let a real session start do the work:
 
@@ -129,7 +129,7 @@ That exercises the same code path under the same conditions a user gets, so the 
 
 A hand-run engine invocation is a diagnostic of last resort, valid only *after* step 1 -- and even then, prefer a read-only probe over a full pass.
 
-**`--console` is not read-only.** It suppresses log-file writes and JSON output; it does **not** suppress provisioning. A `--console` pass still fetches marketplaces, installs plugin versions into the cache, and rewrites `installed_plugins.json`. Do not reach for it as a safe way to look at a wedged machine -- it is a live pass with quieter output. (Misreading `--console` as read-only is what turned a 2026-07-27 wedge investigation into a repair -- nine plugins reported `not cached`, the engine was hand-invoked, and the failing state was destroyed before it could be diagnosed; see the `never_hand_repair_a_wedge` insight.)
+**`--console` is not read-only.** It suppresses log-file writes and JSON output; it does **not** suppress provisioning. A `--console` pass still fetches marketplaces, installs plugin versions into the cache, and rewrites `installed_plugins.json`. Do not reach for it as a safe way to look at a wedged machine -- it is a live pass with quieter output (see the `never_hand_repair_a_wedge` insight).
 
 **Bootstrap cannot patch itself.** A delivery-path bug (update, harvest, registry record selection, install scope) is remediated in `plugins/bootstrap-stuck-fix/`, not by a bootstrap release. Such bugs self-mask as one stable error. Test and rationale: `/bootstrap` fact `update_lifecycle`. Covered defects and the narrowness discipline: that plugin's README.
 
@@ -169,7 +169,7 @@ uv run --extra dev pytest -n 12 -q      # full suite: ~6 min (macOS arm64, measu
 
 **Interpreter: the repo is pinned to Python 3.12** via a repo-root `.python-version`, so bare `uv run` / `uv venv` select 3.12 everywhere -- no `-p 3.12` needed. Nothing needs 3.14 (several plugins exclude it: `requires-python ">=3.12,!=3.14.*"`); it used to leak in only as uv's global default when no pin was present.
 
-The two formerly-documented "pre-existing failure" clusters (the `tests/skills-kit/` collection errors and the bootstrap `engine`/`venv` `CalledProcessError`s) were **fixed**, not version quirks -- both were test-only issues: skills-kit imported the pre-extraction `schemas`/`_shared` modules, and the bootstrap tests spawned WSL `bash` to `source` a Windows env file and didn't isolate `HOME`. **The suite is not unconditionally green, and "green" is host-dependent.** On an arm64 machine (Apple Silicon) five `tests/bootstrap/test_manifest_normalization.py` scoop tests failed for months while passing on every amd64 box, because they fake `current_os` but not `detect_arch()`, which reads the real CPU -- see the `suite_green_is_host_dependent` insight below. Establish a baseline on YOUR machine before calling a failure your regression: first try undoing your own edits for a moment and re-running the failing test; when that cannot answer it, run the suite at the merge-base in a read-only worktree and remove it afterwards (see "Worktrees and scratch copies").
+**The suite is not unconditionally green, and "green" is host-dependent.** On an arm64 machine (Apple Silicon) five `tests/bootstrap/test_manifest_normalization.py` scoop tests failed for months while passing on every amd64 box, because they fake `current_os` but not `detect_arch()`, which reads the real CPU -- see the `suite_green_is_host_dependent` insight below. Establish a baseline on YOUR machine before calling a failure your regression: first try undoing your own edits for a moment and re-running the failing test; when that cannot answer it, run the suite at the merge-base in a read-only worktree and remove it afterwards (see "Worktrees and scratch copies").
 
 If the failing test changes between runs it is a leak, not a flake -- find the
 writer, not the victim; see [docs/reference/testing.md](docs/reference/testing.md).
@@ -185,7 +185,7 @@ claude --plugin-dir ~/Dev/plugins-kit/plugins/my-plugin
 
 **Reload vs restart:** edits to hook/skill script content are live; `/reload-plugins` reloads registration in-session; only a SessionStart re-fire or a real version update needs a restart. Details: [plugin-reload-lifecycle.md](plugins/bootstrap/skills/bootstrap/references/plugin-reload-lifecycle.md).
 
-**Publishing** is `uv run --extra dev python scripts/publish.py` -- the only user-gated action in this repo, and the source of truth for the flow; do not hand-run its steps. Definition of a publish, `marketplace.json` as derived data, the commit-scoped pre-commit check, and dev-only filtering:
+**Publishing** is `uv run --extra dev python scripts/publish.py` -- the source of truth for the flow; do not hand-run its steps. Definition of a publish, `marketplace.json` as derived data, the commit-scoped pre-commit check, and dev-only filtering:
 [docs/reference/publish-reconcile.md](docs/reference/publish-reconcile.md).
 
 **Packages.** [katsoft-libs](https://github.com/kitaekatt/katsoft-libs) owns the
@@ -207,7 +207,7 @@ flag) and it is present in the release. A plugin is correctly unpublished when
 its manifest says `published: false` and the publisher holds its files back.
 Do not report an intentionally unpublished plugin as a publication gap.
 
-Publishing is reversible-but-visible: nothing is destroyed, but it goes out to other machines. The bar is "user has expressed publish intent for this work," not "user has reconfirmed each git command." Treat unambiguous go-signals -- `go`, `ship it`, `publish`, `do it`, `close the loop`, `push` -- as authorizing the whole flow; run `publish.py` and let its preflight be the safety net. Confirm only when intent is genuinely ambiguous (partial work, no version bump in sight, unrelated WIP staged, or the user is mid-thought).
+Publishing is reversible-but-visible: nothing is destroyed, but it goes out to other machines. Publish without asking once the change's code review is clean and its tests pass (user ruling 2026-12-18: "I think we should allow auto-publish"); run `publish.py` and let its preflight be the safety net. Do not publish partial work, or work whose review or tests have not passed.
 
 **Plugin `uv.lock` files are ignored and untracked; never commit one.** `.gitignore` lists `uv.lock`, and a tracked plugin lockfile records the plugin's own version, so every bump leaves it stale and the next `uv sync` dirties the tree, which blocks `publish.py`. A dirty `plugins/<name>/uv.lock` therefore means one was re-tracked: `git rm --cached` it. Do not commit the refreshed copy. When merging a branch that deleted one, resolve the modify/delete conflict as the deletion. The root `uv.lock` (this checkout's maintainer environment) is the one tracked exception.
 
@@ -293,7 +293,7 @@ the remaining known escapes:
 
 **`scripts/dev-tree.py` is the superseded path, and is not the one to reach for.** It repoints installPaths by rewriting the real `~/.claude/plugins/installed_plugins.json`, which is machine-global: every other session, running or subsequent, then sees the dev tree, and a crash before the restore leaves the machine that way silently. `claudx` covers both rows.
 
-**Bypassable at your discretion.** This is a default, not a hard gate. Trivial changes -- a version-only bump, a doc/CLAUDE.md edit, a single-file mechanical fix -- don't need a smoke session; skip it and say so. An unambiguous publish go-signal does not silently waive validation, but you may explicitly bypass when the change can't plausibly break a runtime surface.
+**Bypassable at your discretion.** This is a default, not a hard gate. Trivial changes -- a version-only bump, a doc/CLAUDE.md edit, a single-file mechanical fix -- don't need a smoke session; skip it and say so. Publishing does not silently waive validation, but you may explicitly bypass when the change can't plausibly break a runtime surface.
 
 **A nested `claude -p` child under a scratch HOME/USERPROFILE is not logged in.** The macOS keychain lookup follows HOME, so a child launched that way exits with "Not logged in", and copying only the non-secret `oauthAccount` section of `~/.claude.json` does not fix it. The permission classifier refuses keychain workarounds -- symlinking `~/Library/Keychains` into the scratch HOME, a metadata-only `security find-generic-password` probe -- as credential access, even under owner authorization. What works: an owner-generated `claude setup-token` token passed only as the child's `CLAUDE_CODE_OAUTH_TOKEN` environment variable, never written to disk. A real HOME is not a safe substitute -- llm-kit's usage-verdict cache and the Codex sessions directory both derive from `Path.home()`, so a real HOME reads and writes real quota state and real session history regardless of other config variables. Worked example: docs/planning/quota-resilient-dispatch/drill-report.md (Layer B, 2026-09-24).
 
@@ -363,12 +363,12 @@ checkout (`git show`, `git diff`, `git log`), git plumbing builds commits withou
 by undoing your own edits for a moment or by reading the diff. The harness is set to
 match in `.claude/settings.json` (`EnterWorktree` denied, `worktree.bgIsolation: none`).
 
-### Committing and pushing to `dev` is unrestricted -- only PUBLISHES are gated
+### Committing and pushing to `dev` is unrestricted -- PUBLISHES need a clean review
 
 **Standing policy. Commit and push to `dev` freely, without asking.** `dev` is a working
 branch: nothing on it reaches a consumer by your hand, because `master` is the cache
-source. The only gated action is a PUBLISH (`dev` -> `master` via `publish.py`), which
-needs the user's intent per the go-signal rule above.
+source. A PUBLISH (`dev` -> `master` via `publish.py`) follows the publish rule above: a
+clean code review and passing tests.
 
 **The implied contract: pushing to `dev` consents to someone else publishing your
 work.** The gate is on the ACT of publishing, not on your commits; the next publish by
@@ -382,7 +382,7 @@ anyone carries whatever you pushed, whole-range, without asking you.
 - **Your work shipping is not evidence you shipped it.** Check CONTENT to know whether
   something published; a version can advance with no action from your session at all.
 
-**As the publisher, ship what is pushed.** Given a go-signal, do not stop or ask
+**As the publisher, ship what is pushed.** When you publish, do not stop or ask
 whether other sessions' commits in the range are ready -- pushing to `dev` was their
 declaration that the work is publishable.
 
@@ -468,7 +468,7 @@ git log --oneline $(uv run python scripts/publish.py --print-range-base)..dev
 
 **In this checkout a bare `dev` ref is ambiguous.** `dev` names both the branch and the `dev/` directory, so `git log -3 dev`, `git show dev`, and `git diff dev` fail with `fatal: ambiguous argument 'dev': both revision and filename`. The range form above parses as a revision and works. For a lone branch name, write `refs/heads/dev`, or end the revision list with `--` (`git log -3 dev --`).
 
-Use `publish.py --print-range-base` as the range base, NOT `origin/master..origin/dev`. Given a go-signal, ship the range -- other sessions' commits in it are not a reason to stop (see "The implied contract" above). A self-contained change that must ship alone uses `uv run python scripts/publish.py --only <plugin>`; mechanics: [docs/reference/publish-reconcile.md](docs/reference/publish-reconcile.md), "Partial release".
+Use `publish.py --print-range-base` as the range base, NOT `origin/master..origin/dev`. Ship the range -- other sessions' commits in it are not a reason to stop (see "The implied contract" above). A self-contained change that must ship alone uses `uv run python scripts/publish.py --only <plugin>`; mechanics: [docs/reference/publish-reconcile.md](docs/reference/publish-reconcile.md), "Partial release".
 
 See "Anti-pattern: creating a branch" -- do not branch from master to route around this. `publish.py`'s fast-forward shortcut is refused outright while any dev-only plugin exists.
 
@@ -478,11 +478,11 @@ See "Anti-pattern: creating a branch" -- do not branch from master to route arou
 git diff --staged
 ```
 
-Read every line and confirm the staged set is exactly your files, even after a targeted `git add` -- the index may already hold another session's staged work. If anything is unrelated, `git restore --staged <file>` and use `git add -p` (or `git stash` the WIP first).
+Read every line and confirm the staged set is exactly your files, even after a targeted `git add` -- the index may already hold another session's staged work. If anything is unrelated, leave it staged and commit only your paths: `git commit -F <msg> -- <your paths>` (see "Anti-pattern: unstaging another session's work to scope your own commit").
 
 **Gotcha 3: a botched publish burns the version number.** A burned version is never reused -- patch-bump *past* it (e.g. 0.11.0 broken -> not 0.11.1, jump to 0.12.0) so every consumer's cache invalidates cleanly.
 
-**Gotcha 4: unauthorized publish.** Running `publish.py` without a go-signal is the defect; see "Committing and pushing to `dev` is unrestricted -- only PUBLISHES are gated" for the implied contract.
+**Gotcha 4: publishing unreviewed or failing work.** Running `publish.py` before the change's code review is clean and its tests pass is the defect; see "Committing and pushing to `dev` is unrestricted -- PUBLISHES need a clean review" for the implied contract.
 
 **Recovery: how to retract.** A bad publish on master is fixed forward, never with `push --force` to master. Push a follow-up commit that either (a) reverts the bad commit and patch-bumps the affected plugins past the burned version, or (b) re-implements correctly under a new version. Never rewrite master history -- other machines have already fetched it.
 
@@ -657,7 +657,7 @@ The sibling of [repairing a wedged machine by hand](#anti-pattern-repairing-a-we
 
 Producing it by hand proves nothing about the workflow, and the workflow was the deliverable. A hand-placed file cannot distinguish "the action works" from "the action is broken and I covered for it" -- and it looks like success in exactly the way that stops anyone looking further. The artifact existing was never the goal; the artifact existing *because the plugin made it* was.
 
-The failure is tempting for an honest reason: the real path costs an edit, a version bump, a publish, a restart to pick it up, and only then a run. That round trip is the cost of shipping, not an obstacle to route around. Publishing is gated on the user (see "Committing and pushing to `dev` is unrestricted -- only PUBLISHES are gated"), so when the workflow is not yet published, **say so and wait** rather than substituting a hand-made result to keep moving.
+The failure is tempting for an honest reason: the real path costs an edit, a version bump, a publish, a restart to pick it up, and only then a run. That round trip is the cost of shipping, not an obstacle to route around. Publishing waits for a clean review and passing tests (see "Committing and pushing to `dev` is unrestricted -- PUBLISHES need a clean review"), so when the workflow is not yet published, publish it first, or **say so and wait**, rather than substituting a hand-made result to keep moving.
 
 If a *prerequisite* of the workflow is missing -- a source file it reads, a credential, an editor build -- report the missing prerequisite. Do not satisfy it by producing the final output directly; that discards the signal that the prerequisite was missing at all.
 
@@ -750,9 +750,9 @@ record when an insight applies.
 - `registry_v2_empty`: Claude Code registry v2 keeps installed_plugins.json PERMANENTLY EMPTY ({"version":2,"plugins":{}}) for marketplace installs -- enablement lives in settings enabledPlugins, code in the cache layout. Everything that read the registry needed a cache-scan fallback (bootstrap 0.47.0) and a SessionStart that races the fresh-machine plugin sync is caught by the UserPromptSubmit rescue (0.46.0).
 - `host_python_via_plugin_venv`: SKILL.md examples that invoke host-side Python never use `uv run python`, which resolves the venv from the cwd. The default form launches the script under `"${BOOTSTRAP_PYTHON:?...}"` and lets it re-exec into its plugin venv; for a script without a re-exec guard, name the plugin-venv interpreter under `${CLAUDE_BOOTSTRAP_DATA_ROOT:-$HOME/.claude/plugins/data}`, never the bare `~/.claude/plugins/data` path.
 - `manifest_changes_need_version_bump`: Edits to bootstrap.json (or any per-plugin manifest) need a version bump to reach consumers, same rule as code changes -- the engine reads each plugin's bootstrap.json from its cached installPath.
-- `plugin_dir_doesnt_test_cross_plugin`: BARE --plugin-dir still cannot exercise manifest content -- the engine's per-plugin loop reads each plugin's bootstrap.json from its cached installPath. The REMEDY changed: claudx runs scripts/claude_plugin_test.py, which closes the gap with a synthetic dev-layout registry plus a redirected data root, so it validates manifests without touching machine-global state.
+- `plugin_dir_doesnt_test_cross_plugin`: BARE --plugin-dir still cannot exercise manifest content -- the engine's per-plugin loop reads each plugin's bootstrap.json from its cached installPath. claudx closes the gap: it runs scripts/claude_plugin_test.py, which uses a synthetic dev-layout registry plus a redirected data root, so it validates manifests without touching machine-global state.
 - `code_review_cross_plugin_cohesion`: git-kit:git-code-review + p4-kit:p4-code-review are dec_13-justified doer-skills sharing one subject, but they are deliberately NOT merged into a domain -- the members live in different plugins, and plugin boundaries are hard boundaries for cohesion work. Recorded as an inter-plugin cohesion observation, not acted on.
-- `orchestrate_yaml_capabilities_are_not_a_duplicate`: orchestration.yaml's per-backend `capabilities:` block is NOT a stale copy of llm-scripting-kit's adapter advertisement -- they describe different code paths answering to different validators. Deriving the rendered codex effort menu from the advertisement would ERASE xhigh. Do not re-propose retiring the block.
+- `orchestrate_yaml_capabilities_are_not_a_duplicate`: orchestration.yaml's per-backend `capabilities:` block is NOT a stale copy of llm-kit's adapter advertisement -- they describe different code paths answering to different validators. Deriving the rendered codex effort menu from the advertisement would ERASE xhigh. Do not re-propose retiring the block.
 - `never_hand_repair_a_wedge`: Never unwedge a machine by hand. A wedge is a specification for a repair that ships -- hand-fixing it converges nobody and destroys the only evidence of the defect. Snapshot the state first, then write the repair into bootstrap or bootstrap-stuck-fix.
 - `a_check_must_be_shown_to_fail`: A test written alongside a fix can assert something that was already true. Revert the fix and watch the named test go RED before believing it -- a green run is not evidence the test exercises the fix.
 - `guard_cannot_see_its_own_subject`: A guard comparing a generated artifact to its generator is green whenever the two agree, so it cannot protect any property that regeneration would remove from BOTH sides. Assert such a property directly against the real detector.
@@ -792,11 +792,11 @@ claude_md:
         by per-plugin CLAUDE.md / bootstrap.json); maintainer-only single-plugin
         facts stay here because plugins/<name>/ ships to consumers
   conventions:
-    - rule: Commit and push to dev freely without asking; only a PUBLISH (dev -> master) needs the user. Do not coordinate around other agent sessions' concurrent work.
+    - rule: Commit and push to dev freely without asking; PUBLISH (dev -> master) once the change's code review is clean and its tests pass. Do not coordinate around other agent sessions' concurrent work.
       keywords: [commit freely, push freely, no permission, dev branch, only publishes gated, other agents, concurrent sessions, shared tree, git commit -- paths]
       why: >-
         A commit or push is reversible working-branch state and a publish broadcasts to
-        every machine, so only the publish is gated. Note the implied contract, stated in
+        every machine, so only the publish carries a gate (clean review, passing tests). Note the implied contract, stated in
         that section -- pushing to dev consents to ANOTHER session's next publish carrying
         your work, since a publish ships the whole range. Scope commits by path for
         readability, and use `git commit -F <msg> -- <paths>` when the index holds another

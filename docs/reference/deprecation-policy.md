@@ -1,41 +1,42 @@
-# Deprecation policy for public plugin names
+# Removing or renaming a public plugin name
 
-Binds plugin authors in this repository. Consumers live in other repositories
-and upgrade on their own schedule, so a name that disappears in one release
-breaks them with no warning. This is maintainer material: it stays under
-`docs/`, never inside a shipped skill.
+Binds plugin authors in this repository. The user is the only user of these
+plugins and controls every machine that runs them (USER-PREFERENCES.md,
+insight `sole_plugin_user`), so every caller of a plugin library is in this
+repository or in another of the user's repositories. A name is therefore
+removed in one change together with its callers, never kept alive behind a
+compatibility window. This is maintainer material: it stays under `docs/`,
+never inside a shipped skill.
 
 ## Rule
 
-1. A public name is anything a consumer can import or call across a plugin
+1. A public name is anything a caller can import or call across a plugin
    boundary: a module-level name, a class, a method or constructor argument, a
    module constant, or an environment variable the plugin reads.
-2. Removing, renaming, or changing the signature of a public name keeps a shim
-   under the old name for **two minor versions** after the release that
-   deprecates it. The shim emits `DeprecationWarning` (with `stacklevel=2`) and
-   delegates to the replacement. Remove it no earlier than the second minor
-   release after the deprecating one (deprecated in 0.31.0, removable in 0.33.0).
-3. Changing a call that used to succeed into one that raises follows the same
-   window: the old behavior stays reachable behind a `DeprecationWarning` for
-   two minor versions. A call that now raises is a removal, not a refinement.
-4. A removal that ships without the window is a defect to fix forward by
-   restoring a shim, not a precedent.
+2. Removing, renaming, or changing the signature of a public name updates
+   every caller in the same change. Find them with a search of `plugins/`,
+   `scripts/`, `tests/` and the user's other repositories that import the
+   library. Ship no `DeprecationWarning` shim and no window.
+3. Changing a call that used to succeed into one that raises is a removal and
+   follows rule 2.
+4. A removal that leaves a caller broken is a defect: fix the caller forward.
 
-## Why two
+## Exception: packages released to PyPI
 
-One minor window is skipped by a consumer that upgrades every other release,
-which is the normal pace for a repository that pins plugin versions. Two
-covers that pace and costs the author one extra shim release. Three keeps dead
-code for a long time. Two is the smallest number that survives a skipped
-release.
+`katsoft-llm-kit` (`llm_kit`) and `katsoft-contracts` are released publicly
+from katsoft-libs, so callers outside the user's repositories may exist. Their
+names keep a `DeprecationWarning` shim for two minor versions after the
+deprecating release (deprecated in 0.31.0, removable in 0.33.0), and that
+policy is owned by katsoft-libs. llm-kit's listing below records those names.
 
 ## Evidence
 
-Removals that shipped without a shim: content-pipeline-kit 0.25.0 (now part of llm-kit)
-(`backends.BACKEND_ENV`, 4ad89c1c), 0.28.0 (`cli.budget.guarded_sweep`,
-6fd94fcf; `RunAdapter.reconcile`, 9916e7ad), and p4-kit 0.39.0, where
-`owning_changeset` began to raise (cef63379). Each broke a consumer at import
-or call time with no earlier signal.
+Removals that broke a caller at import or call time with no earlier signal:
+content-pipeline-kit 0.25.0 (now part of llm-kit) (`backends.BACKEND_ENV`,
+4ad89c1c), 0.28.0 (`cli.budget.guarded_sweep`, 6fd94fcf;
+`RunAdapter.reconcile`, 9916e7ad), and p4-kit 0.39.0, where `owning_changeset`
+began to raise (cef63379). In each, a caller was left unchanged; updating the
+callers in the same change, as rule 2 requires, prevents it.
 
 ## Contract listing
 
@@ -59,10 +60,12 @@ the reference implementation:
 
 ## Author workflow
 
-- Deprecating: add the shim, change the entry to `deprecated` with `since` and
-  `remove_after` (the second minor after `since`), and bump the minor version.
-- Removing after the window: delete the shim, change the entry to `removed`,
-  keep it in the listing permanently so a consumer's checker still explains it.
+- Removing or renaming a plugin-library name: update every caller in the same
+  change, change the listing entry to `removed` with `since` and
+  `replacement`, and keep it in the listing permanently so the guard keeps the
+  name removed.
 - Adding a name to `__all__`: add the matching `public` entry.
+- A `deprecated` entry belongs only to a PyPI-released package (the exception
+  above).
 
 Keep the listing in step with the code in the same commit as the change.

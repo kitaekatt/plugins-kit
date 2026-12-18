@@ -1,8 +1,8 @@
 """Guard for skills-kit's public-surface listing (contract/public-surface.json).
 
-docs/reference/deprecation-policy.md: a public or deprecated name resolves, a
-removed name stays removed, a deprecated entry is inside its two-minor window,
-and every name a shim deprecates is listed.
+docs/reference/deprecation-policy.md: a public name resolves and a removed name
+stays removed. skills-kit is not a PyPI package, so it ships no deprecation
+shims; the window checks only bind a deprecated entry if one is ever listed.
 
 Run: uv run pytest tests/skills-kit/test_public_surface_contract.py
 Trigger: any change to contract/public-surface.json, a shim, or the plugin version.
@@ -62,8 +62,8 @@ def test_contract_entries_are_well_formed():
                          ids=lambda e: e["name"])
 def test_listed_name_still_resolves(entry):
     assert _resolve(_parts(entry["name"])["base"]) is not None, (
-        f"{entry['name']} is listed {entry['status']} but no longer resolves. Removing a public name needs a "
-        "DeprecationWarning shim for the policy window first (docs/reference/deprecation-policy.md)."
+        f"{entry['name']} is listed {entry['status']} but no longer resolves. Removing a public name updates every "
+        "caller in the same change and records the entry as removed (docs/reference/deprecation-policy.md)."
     )
 
 

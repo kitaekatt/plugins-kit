@@ -274,11 +274,10 @@ claude_md:
         tests/skills-kit/test_shipped_standards.py.
 
         A check function, constant or parameter that leaves audit.py when its
-        rows move is a public-name removal: skills_kit_lib is a shared library,
-        so it keeps a DeprecationWarning shim for two minor versions and a
-        deprecated entry in ../contract/public-surface.json
-        (docs/reference/deprecation-policy.md). After the window the shim is
-        deleted and the entry changes to removed.
+        rows move is a public-name removal: update every caller in the same
+        change and record the entry as removed in
+        ../contract/public-surface.json (docs/reference/deprecation-policy.md).
+        No shim is kept.
       origin: skills-kit 0.92.0, milestone M5 of the configurable-standards work.
       added: "2026-10-16"
   conventions:

@@ -535,7 +535,7 @@ new positional slot), not the version that first exported the symbol.
 
 **Plugin boundaries are hard boundaries for cohesion work.** Never move content between plugins -- or into another plugin -- to achieve skill cohesion. Plugins are independently versioned, installed, and bootstrapped units; relocating a skill/reference across a plugin boundary to satisfy CCP/CRP/ADP breaks that independence (cross-plugin caches, dependency edges, version coupling) and is never worth the cohesion gain. Cohesion refactors operate *within* a plugin only. When you spot a genuine cohesion opportunity that spans plugins -- two doer-skills in different plugins sharing a subject (e.g. git-kit `git-code-review` + p4-kit `p4-code-review`), a reference duplicated across plugins, a shared substrate two plugins both consume -- **surface it as an insight** (a `claude_md:` insight or a note in the relevant skill), do **not** act on it by relocation or by spawning a unifying plugin. Sharing across plugins is done through a library both depend on (e.g. `bootstrap_lib.code_review`), not by merging the skills.
 
-**Approved consolidation exception: llm-kit.** The llm-kit merge, signed off in `docs/reference/llm-kit-architecture.md`, copied and restructured behavior from the former llm-scripting-kit, content-pipeline-kit and job-kit plugins into llm-kit; those plugins have since been deleted. This exception does not generalize to other plugin-boundary cohesion work. Every renamed or removed public name follows `docs/reference/deprecation-policy.md`.
+**Approved consolidation exception: llm-kit.** The llm-kit merge, signed off in `docs/reference/llm-kit-architecture.md`, copied and restructured behavior from the former llm-scripting-kit, content-pipeline-kit and job-kit plugins into llm-kit; those plugins have since been deleted. This exception does not generalize to other plugin-boundary cohesion work. A renamed or removed public name follows `docs/reference/deprecation-policy.md`.
 
 **Reference file design** (within a skill): each reference serves a single audience and changes for a single reason (same cohesion framework). See `plugins/bootstrap/skills/bootstrap/` for the gold standard -- references split by audience with clean change boundaries.
 
@@ -879,20 +879,9 @@ to the script that imports them (e.g. `plugins/p4-kit/scripts/bootstrap_guard.py
 
 **Rule:** edit the canonical, then copy it byte-for-byte into every vendored
 location. `tests/bootstrap/test_bootstrap_guard.py` asserts every copy matches
-the canonical, and the guard must never `import bootstrap_lib`. Vendored
-copies: `git-kit/scripts`, `p4-kit/scripts`, `skills-kit/scripts`,
-`unreal-kit/lib`, `hue-kit/scripts`,
-`task-kit/skills/task/scripts`,
-`awesome-kit/skills/orchestrate/scripts`,
-`llm-kit/bin`, `workflow-kit/scripts`,
-`pdf-kit/skills/html-pdf/scripts`, `clean-code-kit/scripts`.
-
-**The test globs `plugins/**/bootstrap_guard.py`, so it is the authority on that
-list and this prose is not.** Library copies are maintained in katsoft-libs.
-Sync by running the glob, never by working through
-the names above: two copies (`hue-kit`, `awesome-kit/skills/orchestrate`) were
-added without the list being updated, so an edit propagated by hand to the five
-documented copies left both stale and only the test caught it.
+the canonical, and the guard must never `import bootstrap_lib`. The vendored
+copies are whatever `plugins/**/bootstrap_guard.py` matches -- the test's glob is
+the list; sync by running it. Library copies are maintained in katsoft-libs.
 
 `path_repair.py` follows the same vendoring discipline.
 
@@ -1094,19 +1083,11 @@ not, or what it does not do). A missing capability is only worth naming when it
 names the owner instead -- "run-level retry belongs to the caller" is a
 boundary; "no retry" is a gap.
 
-## Removing a public name needs a deprecation window
+## Removing a public name updates every caller in the same change
 
-A removed or renamed public name keeps a shim that emits `DeprecationWarning`
-for two minor versions, and a behavior change from success to raise follows
-the same window. Policy, rationale, and the contract-listing convention:
+Every caller of a plugin library is in the user's own repositories, so a
+removed, renamed or re-signatured public name updates all of its callers in
+the same change, with no `DeprecationWarning` shim and no window. Names in the
+PyPI-released `katsoft-*` packages are the exception and keep their window.
+Policy and the contract-listing convention:
 [docs/reference/deprecation-policy.md](../docs/reference/deprecation-policy.md).
-llm-kit's listing (`contract/public-surface.json`) and guard are the reference implementation.
-
-A brief or plan that deletes, renames, or changes the signature of a
-module-level name in a plugin library cites
-[docs/reference/deprecation-policy.md](../docs/reference/deprecation-policy.md)
-and requires the shims in the same change. Observed failure: skills-kit M6
-(0.93.0 through 0.96.0) removed 11 public `skills_kit_lib/audit.py` names
-without shims because no wave brief cited the policy. The gap surfaced only at
-code review, after an intervening publish had shipped it; it was
-fixed forward in 0.97.0.
