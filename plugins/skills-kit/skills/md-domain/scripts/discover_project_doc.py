@@ -793,6 +793,35 @@ from skills_kit_lib.include_dirs import (  # noqa: E402
 )
 
 
+PROJECT_DOC_GROUPS = ("agent-read", "unread", "all")
+
+
+def classify_read_reach(
+    records: list[dict], project_root: Path, include_dirs, exclude=None
+) -> None:
+    """Set `readReach` on each project_doc record (read_reach.py).
+
+    The seeds are the project's skill and CLAUDE.md / AGENTS.md subjects, found
+    from the project root so a subdirectory audit still sees every seed.
+    `exclude` (a PathExcluder) drops matching seeds and chain links; the
+    records must already be filtered by it.
+    """
+    # Imported here: read_reach imports this module.
+    import discover_claude_md
+    import discover_skill
+    import read_reach
+
+    seeds = [path for path, *_ in discover_skill.collect_skill_md(
+        project_root, include_references=True, include_dirs=include_dirs)]
+    seeds += [path for path, _ in discover_claude_md.discover(project_root, include_dirs=include_dirs)]
+    docs = [r for r in records if r["kind"] == "project_doc"]
+    groups, _ = read_reach.classify(
+        (Path(r["path"]) for r in docs), seeds, project_root, exclude=exclude
+    )
+    for r in docs:
+        r["readReach"] = groups[r["path"]]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="emit JSON instead of a numbered list")
@@ -817,6 +846,11 @@ def main() -> int:
         help="directory NAME to walk into even though it would otherwise be pruned "
              "as noise (repeatable). Falls back to the MD_DOMAIN_INCLUDE_DIRS "
              "environment variable (os.pathsep-separated) when omitted.",
+    )
+    parser.add_argument(
+        "--project-docs", choices=PROJECT_DOC_GROUPS, default=None,
+        help="read-reach group of project docs to list: agent-read (default for the walk), "
+             "unread, or all. A --path file is listed whatever its group unless this is given.",
     )
     args = parser.parse_args()
 
@@ -853,10 +887,22 @@ def main() -> int:
         config_dir = Path(args.config_dir).expanduser() if args.config_dir else _config_dir()
         extra_citers = list(plugin_cache_citer_files(config_dir, project_root=citer_root))
 
+    import config_exclude
+
+    excluder = config_exclude.load(citer_root, "discover_project_doc")
+    if excluder is None:
+        return 1
+    excluded = [p for p in candidates if excluder.excluded(p)]
+    candidates = [p for p in candidates if not excluder.excluded(p)]
+
     inbound = build_inbound_index(
         citer_root, candidates, extra_citer_files=extra_citers, include_dirs=include_dirs
     )
     records = [describe(p, inbound, citer_root) for p in candidates]
+    classify_read_reach(records, citer_root, include_dirs, exclude=excluder)
+    group = args.project_docs or ("all" if args.path else "agent-read")
+    if group != "all":
+        records = [r for r in records if r["kind"] != "project_doc" or r["readReach"] == group]
 
     skipped = sorted(
         (str(_relative_or_self(p, root)), "link" if is_link_dir(p) else "noise-name")
@@ -870,9 +916,15 @@ def main() -> int:
         # record (no "path"/other file keys) appended per pruned directory.
         payload = [{"index": i + 1, **rec} for i, rec in enumerate(records)]
         payload.extend({"skipped_dir": rel, "reason": reason} for rel, reason in skipped)
+        payload.extend(config_exclude.record(excluder, p) for p in excluded)
         print(json.dumps(payload, indent=2))
         return 0
 
+    if excluded:
+        print(f"excluded {len(excluded)} file(s) by the exclude_paths config:")
+        for p in excluded:
+            print(f"  - {excluder.relative(p)}")
+        print()
     if not records:
         print(f"No project documents found under {root}.")
     else:
@@ -909,4 +961,12 @@ def _relative_or_self(path: Path, root: Path) -> Path:
 
 
 if __name__ == "__main__":
+    # A config file needs pyyaml to read `exclude_paths:`; the vendored guard
+    # (stdlib-only) re-execs under the skills-kit venv, a no-op when already there.
+    _PLUGIN_SCRIPTS = _PLUGIN_ROOT / "scripts"
+    if str(_PLUGIN_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(_PLUGIN_SCRIPTS))
+    import bootstrap_guard
+
+    bootstrap_guard.reexec_under_plugin_venv("skills-kit")
     sys.exit(main())

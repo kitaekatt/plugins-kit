@@ -109,8 +109,13 @@ def validate(data: object) -> dict:
             raise ReviewDataError(f"{where}: every finding needs a 'default' decision")
         if default not in _values(kind):
             raise ReviewDataError(f"{where}: default '{default}' is not one of {_values(kind)} for {kind}")
-        if kind == "Serious" and default == "apply":
-            raise ReviewDataError(f"{where}: a Serious finding is applied only on the user's own choice, so its default cannot be 'apply'")
+        why = row.get("why", "")
+        if not isinstance(why, str):
+            raise ReviewDataError(f"{where}: 'why' must be a string")
+        if "\n" in why or "\r" in why:
+            raise ReviewDataError(f"{where}: a one-line 'why' cannot hold a line break")
+        if kind == "Serious" and not why.strip():
+            raise ReviewDataError(f"{where}: a Serious finding needs a one-line 'why' for its recommended default")
         if short and default != "skip":
             raise ReviewDataError(f"{where}: a plan short of its target is never applied, so its default must be 'skip'")
         if default in ("apply", "propose") and not fix.strip():

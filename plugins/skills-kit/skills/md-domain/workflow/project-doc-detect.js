@@ -447,10 +447,13 @@ function lanePrompt(f) {
 
   const hasSize = typeof f.lines === 'number' || typeof f.approx_tokens === 'number'
   const sizeCut = sizeTargetClause(500, 3000, f.lines, f.approx_tokens)
-  // Size criteria apply only to agent-read docs; an unread doc is audited on
-  // request with no size criterion (project-doc-standards.md, PD-3 and PD-7).
+  // Size criteria apply only to a doc known to be agent-read; an unread doc,
+  // or one whose read reach was not computed, gets no size criterion
+  // (project-doc-standards.md, PD-3 and PD-7).
   const sizeClause = f.readReach === 'unread'
     ? 'This doc is in the unread group: no seed reaches it by a read link. Size criteria (PD-3, PD-7) do not apply. Do not emit a size finding and do not ask for a split.'
+    : f.readReach !== 'agent-read'
+    ? 'No read-reach signal was provided, so this doc is not known to be agent-read. Size criteria (PD-3, PD-7) do not apply. Do not emit a size finding and do not ask for a split.'
     : !hasSize
     ? sizeViolation === 'improve'
       ? `Size was not precomputed. Count effective body lines and approximate tokens in step 1. Over 500 lines OR ~3000 tokens is advisory (PD-7, taxonomy J_size_signal, group Hygiene), severity INFO, disposition IMPROVE. Do not treat size as a gate or require a reduction.`

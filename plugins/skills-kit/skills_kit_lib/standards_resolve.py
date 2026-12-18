@@ -38,7 +38,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import rule_catalog
+from . import path_exclude, rule_catalog
 from .audit import MECHANICAL_EVALUATORS, THRESHOLDS
 from .document_walker import collect_yaml_units
 from .schema_engine import validate
@@ -180,6 +180,8 @@ class ResolvedStandards:
       shipped default -- which for every adapter setting is EMPTY.
     - audit: the audit-behaviour settings (AUDIT_KEYS), always fully populated:
       a key the config does not set carries its AUDIT_DEFAULTS value.
+    - exclude_paths: the `exclude_paths:` globs (path_exclude.py), unioned
+      across config layers in layer order, duplicates dropped.
     - notes: loud-but-non-fatal diagnostics. A missing pyyaml is not one: it
       raises StandardsUnavailableError instead.
     """
@@ -190,6 +192,7 @@ class ResolvedStandards:
     standards_by_primitive: dict[str, list[StandardsFile]] = field(default_factory=dict)
     adapters: dict[str, dict] = field(default_factory=dict)
     audit: dict[str, str] = field(default_factory=lambda: dict(AUDIT_DEFAULTS))
+    exclude_paths: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
     def adapter_admitted_endpoints(self, adapter_id: str) -> frozenset[str]:
@@ -245,6 +248,39 @@ def _load_config_file(path: Path) -> dict:
             f"{path}: config root must be a mapping, got {type(data).__name__}"
         )
     return data
+
+
+def _union_exclude_paths(loaded: list[tuple[Path, dict]]) -> list[str]:
+    """The `exclude_paths:` lists of every layer, unioned in layer order.
+
+    Each layer is validated on its own so an error names its file. Unlike the
+    other keys, a later layer adds to the list; it does not replace it.
+    """
+    patterns: list[str] = []
+    for path, data in loaded:
+        if path_exclude.KEY not in data:
+            continue
+        try:
+            layer = path_exclude.validate_patterns(data[path_exclude.KEY], str(path))
+        except ValueError as exc:
+            raise StandardsConfigError(str(exc)) from exc
+        patterns.extend(p for p in layer if p not in patterns)
+    return patterns
+
+
+def resolve_exclude_paths(project_root: Path | None) -> list[str]:
+    """Only the `exclude_paths:` union, for the stdlib discover scripts.
+
+    Reads the config layers alone (no standards file). With no config file on
+    disk it needs no pyyaml; with one, a missing pyyaml raises
+    StandardsUnavailableError, since an unread exclusion must not pass for none.
+    """
+    config_files, _ = _layers(project_root, shipped_dir=SHIPPED_STANDARDS_DIR)
+    present = [cf for cf in config_files if cf.is_file()]
+    if not present:
+        return []
+    _require_yaml()
+    return _union_exclude_paths([(cf, _load_config_file(cf)) for cf in present])
 
 
 def _is_off(val) -> bool:
@@ -707,8 +743,12 @@ def resolve(project_root: Path | None, *, shipped_dir=_SHIPPED_DEFAULT) -> Resol
     config_files, labelled_dirs = _layers(project_root, shipped_dir=shipped)
 
     merged: dict = {}
+    loaded: list[tuple[Path, dict]] = []
     for cf in config_files:
-        merged = _deep_merge(merged, _load_config_file(cf))
+        data = _load_config_file(cf)
+        loaded.append((cf, data))
+        merged = _deep_merge(merged, data)
+    exclude_paths = _union_exclude_paths(loaded)
 
     # -- standards files (dirs only; config.local.yaml carries no md) ---------
     # Collected BEFORE the rules: block is validated -- an authored criterion
@@ -736,5 +776,6 @@ def resolve(project_root: Path | None, *, shipped_dir=_SHIPPED_DEFAULT) -> Resol
         standards_by_primitive=standards_by_primitive,
         adapters=adapters,
         audit=audit_settings,
+        exclude_paths=exclude_paths,
         notes=notes,
     )

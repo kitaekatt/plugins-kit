@@ -145,6 +145,10 @@ def test_helper_prompt_equals_what_the_workflow_path_sends(tmp_path, lane):
 @pytest.mark.parametrize("lane", sorted(LANES))
 def test_detect_size_policy_reaches_lane_args_and_changes_prompt(tmp_path, lane):
     fail_args = _args(lane)
+    if lane == "project-doc":
+        # Size criteria apply only to a project doc known to be agent-read.
+        for f in fail_args["files"]:
+            f["readReach"] = "agent-read"
     improve_args = {**fail_args, "sizeViolation": "improve"}
     fail_path = _write(tmp_path, fail_args, "fail.json")
     improve_path = _write(tmp_path, improve_args, "improve.json")
@@ -247,6 +251,15 @@ def test_an_unread_project_doc_gets_no_size_finding(tmp_path):
     assert "OVER the hard limit" in prompt_for("agent-read")
 
 
+def test_a_project_doc_of_unknown_reach_gets_no_size_finding(tmp_path):
+    # Size criteria apply only to a doc KNOWN to be agent-read: a record with
+    # no readReach (a review-mode subject-lens call) gets none.
+    unknown = _size_prompt(tmp_path, "project-doc", "unknown.json", kind="project_doc",
+                           lines=900, approx_tokens=9000)
+    assert "Size criteria (PD-3, PD-7) do not apply" in unknown
+    assert "OVER the hard limit" not in unknown
+
+
 @pytest.mark.parametrize("lane", sorted(LANES))
 def test_every_lane_checks_the_link_kind(tmp_path, lane):
     # link_kind_matches_reading (project-doc-standards.md PD-13) runs in the
@@ -308,8 +321,9 @@ def test_a_size_fail_states_the_target_numbers_not_a_ratio(tmp_path):
 
     skill = _size_prompt(tmp_path, "skill", "skill.json")
     doc = _size_prompt(tmp_path, "project-doc", "doc.json", kind="project_doc",
-                       lines=900, approx_tokens=9000)
-    doc_uncounted = _size_prompt(tmp_path, "project-doc", "doc0.json", kind="project_doc")
+                       lines=900, approx_tokens=9000, readReach="agent-read")
+    doc_uncounted = _size_prompt(tmp_path, "project-doc", "doc0.json", kind="project_doc",
+                                 readReach="agent-read")
     for prompt in (skill, doc, doc_uncounted):
         assert lines_cut in prompt and tokens_cut in prompt
 
@@ -353,7 +367,8 @@ def test_every_detect_prompt_carries_the_planning_and_evidence_rules(tmp_path, l
 def test_each_size_check_names_one_canonical_criterion(tmp_path, lane, criterion):
     # The size finding carries the id the lane's standards table names, so a
     # run cannot spread one check over many labels.
-    extra = {"kind": "project_doc", "lines": 900, "approx_tokens": 9000} if lane == "project-doc" else {}
+    extra = ({"kind": "project_doc", "lines": 900, "approx_tokens": 9000, "readReach": "agent-read"}
+             if lane == "project-doc" else {})
     if lane == "claude-md":
         extra = {"role": "child", "dimension": "classic", "parentPath": "/w/CLAUDE.md",
                  "parentPreImagePath": None}

@@ -165,6 +165,7 @@ def main(argv: list[str] | None = None) -> int:
         "thresholds": dict(resolved.thresholds),
         "standards": standards,
         "audit": dict(resolved.audit),
+        "exclude_paths": list(resolved.exclude_paths),
         "lane_models": routes,
         "notes": list(resolved.notes),
     }

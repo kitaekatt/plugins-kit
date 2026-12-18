@@ -186,11 +186,13 @@ The JSON it prints has `lanes`, `skipped` (pruned directories, files no lane
 took, empty lanes, each with its reason), `deduplicated`, `counts`, `fixMode`,
 `notes`, `readReach`, `projectRoot` and `scanRoot`.
 
-Read reach splits the project documents into two groups. The seeds are the
-skill and CLAUDE.md subjects plus the repo paths named in non-markdown files
-under `.claude/`. `agent-read` is every project document a seed reaches through
-read links (project-doc-standards.md PD-13); `unread` is every other project
-document. `--project-docs` selects the group that `audit_project_doc` gets:
+Read reach splits the project documents into two groups. The seeds are only
+CLAUDE.md, AGENTS.md, SKILL.md and a skill's reference documents. `agent-read`
+is every project document a seed reaches through read links in markdown files,
+directly or through a chain of markdown documents (project-doc-standards.md
+PD-13); `unread` is every other project document. A non-markdown file (YAML,
+JSON, a script, a hook, settings) is never a seed and never a link in a chain,
+so a document that only such files name is unread. `--project-docs` selects the group that `audit_project_doc` gets:
 `agent-read` by default, `unread` only when the user asks for it, `all` for
 both. Size criteria do not apply to an unread document (PD-3, PD-7). Each
 project-document record carries `readReach`; the output's `readReach` lists the
@@ -241,8 +243,12 @@ numbered list via the lane's discover script and stop. On `audit_skill`, pass
 `--references` to `discover_skill.py` when the user's request is about
 reference documents rather than the skill roster -- the flag adds each skill's
 `references/*.md` (the lane's second subject shape) to the listing, attributed
-to its owning skill. Integers -> map to paths
-from the last list output. Path -> use directly.
+to its owning skill. On `audit_project_doc`, `discover_project_doc.py` lists
+only the agent-read project documents by default, and every record carries
+`readReach`; pass `--project-docs unread` or `--project-docs all` only when the
+user asks for unread documents. A named path is kept whatever its group, and
+size criteria apply to it only when its `readReach` is `agent-read` (PD-3,
+PD-7). Integers -> map to paths from the last list output. Path -> use directly.
 
 Strip the flags first:
 
@@ -312,7 +318,7 @@ to use); exit 2 is a usage error, such as a `--primitive` no lane consumes.
 No audit runs on a partial config -- surface that stderr line and stop rather
 than falling back to defaults.
 
-On a zero exit, parse its JSON `{ disabled, thresholds, standards, audit, lane_models, notes }`.
+On a zero exit, parse its JSON `{ disabled, thresholds, standards, audit, exclude_paths, lane_models, notes }`.
 Keep run-level `disabledCriteria` = `disabled`, and per target
 `standardsPaths` = `standards.<primitive>`. Both thread into DETECT, and
 `disabledCriteria` is REQUIRED there: pass the list even when it is empty. A
@@ -530,7 +536,7 @@ report the verdicts in chat.
     "rows": [{"id": "1", "lane": "...", "file": "<path>", "line": 12, "kind": "Serious|Content fix|Size relocation|Improvement",
               "crit": "<criterion id>", "msg": "<the finding>", "fix": "<the exact proposed change>",
               "dest": ["<new or changed file>"], "target": {"lines": 160, "tokens": 2400}, "short": false,
-              "default": "<decision>"}]}
+              "default": "<decision>", "why": "<one-line reason for the default>"}]}
    ```
 
    Kinds: SERIOUS -> `Serious`; FIX -> `Size relocation` for a size
@@ -538,13 +544,15 @@ report the verdicts in chat.
    SILENT findings are not rows. `short` is true only for a size relocation
    that cannot reach its target (a shortfall). `fix` holds the exact
    before/after text or relocation plan, never a summary of it: the page shows
-   it without expanding anything.
+   it without expanding anything. `why` is one line saying why the `default`
+   is the right decision; the page shows it on the row. It is required on a
+   Serious row and optional on the others.
 
 2. **Give every row a `default`**, the decision you recommend:
 
    | Kind | Allowed decisions | Default |
    |---|---|---|
-   | Serious | apply / handled / discuss | `discuss` -- never `apply`: SERIOUS is applied only on the user's own per-row choice |
+   | Serious | apply / handled / discuss | the decision you recommend, with its `why`: form an opinion; the user disagrees by changing the row |
    | Content fix | apply / skip / discuss | `apply` |
    | Size relocation | apply / propose / skip / discuss | `apply`; `skip` when `short` |
    | Improvement | apply / skip / discuss | the taxonomy's `default_remediation` read against the file content |
@@ -555,7 +563,8 @@ report the verdicts in chat.
 
 3. **Build the page** with
    `scripts/review_page.py build --data <review.json> --out <that directory>`.
-   It refuses data where a row has no valid default (exit 1, the row named):
+   It refuses data where a row has no valid default, or a Serious row has no
+   one-line `why` (exit 1, the row named):
    fix the data and run it again, never hand-edit the page.
 
 4. **Show it.** When the session has a tool that creates an artifact from a
@@ -563,7 +572,7 @@ report the verdicts in chat.
    give the absolute path of `index.html`.
 
 5. **Chat summary**, after the link, in this order, no hedging: SERIOUS count
-   with a one-line summary each (never buried); FIX count PENDING (counted
+   with a one-line summary each and its recommended decision (never buried); FIX count PENDING (counted
    apart: `<S> not executable (shortfall)`; in review mode or `fixMode` =
    `propose`, `<N> proposed`); IMPROVE count. Omit a zero count. End with the
    question: "Do the defaults, or paste your decisions from the page?"
@@ -600,10 +609,10 @@ The review page is the question. Ask nothing else per finding.
   choice, and choosing `propose` for every relocation runs Step 5 with
   `fixMode` = `propose` for them.
 - **If `non_interactive` is TRUE:** still build the page, then take every
-  row's default without asking (not when `fixMode` is `propose`), surface
-  SERIOUS, and list in the final summary every decision taken, so the user can
-  see and reverse it. A Serious row's default is `discuss`, so no SERIOUS fix
-  is ever applied this way. FIX findings need no decision (they apply by
+  row's default without asking (not when `fixMode` is `propose`), except a
+  Serious row: with no user answer it is surfaced with its recommended
+  decision and left open, never applied. List in the final summary every
+  decision taken, so the user can see and reverse it. FIX findings need no decision (they apply by
   definition); SILENT findings are never surfaced. FAIL findings are still
   gated by the verdict; non-interactive changes only how the *decisions* are
   obtained, never the audit contract.
@@ -614,7 +623,8 @@ to confirm the suggestion before any type change.
 ### Step 5 -- REMEDIATE (after-Q&A)
 
 Assemble per-file remediation lists from the decided findings (FIX = apply;
-IMPROVE/SPECIAL = per decision; SERIOUS never auto-applied; drop skips). Choose
+IMPROVE/SPECIAL = per decision; SERIOUS = per the user's answer, never in
+non-interactive mode; drop skips). Choose
 mode by how many FILES carry remediation work.
 
 **Propose-only (`fixMode` = `propose`).** The audit makes NO edit, in either mode
@@ -747,7 +757,7 @@ modified-file scope below -- no file changed, so a re-run reproduces the same
 verdict. Otherwise:
 
 Render: FIX applied per file, IMPROVE decisions (including inferred ones),
-SERIOUS still-open (never auto-applied), any failures. Report the MEASURED
+SERIOUS decisions taken and those still open, any failures. Report the MEASURED
 numbers from the Step 5a check (pre and post sizes, each target met or missed;
 a `target_missed` file is incomplete even below the threshold, and every
 `restated-at` attestation listed for review), the script's

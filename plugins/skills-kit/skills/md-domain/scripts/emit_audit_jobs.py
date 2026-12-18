@@ -279,7 +279,9 @@ def discover_project_docs(subject_dir: Path) -> list[dict]:
     old_argv = sys.argv
     buf = io.StringIO()
     try:
-        sys.argv = ["discover_project_doc.py", "--root", str(subject_dir), "--json"]
+        # The caller names the directory, so every project doc in it is a subject.
+        sys.argv = ["discover_project_doc.py", "--root", str(subject_dir), "--json",
+                    "--project-docs", "all"]
         with contextlib.redirect_stdout(buf):
             module.main()
     finally:

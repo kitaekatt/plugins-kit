@@ -1,7 +1,9 @@
 """Tests for md-domain's scripts/review_page.py: the standard audit review page.
 
 Behaviors pinned: every finding must carry a valid default decision (the page
-exists so the user can say "do the defaults"); the built page embeds the data
+exists so the user can say "do the defaults"); a Serious finding's default is
+the auditor's recommendation, any of its decisions, and it must carry a
+one-line 'why' for it; the built page embeds the data
 safely and shows the proposed change without expanding anything; resolve
 returns every default, and applies the page's copied decisions over them.
 
@@ -44,7 +46,8 @@ def _data():
              "dest": ["docs/x.md"], "target": {"lines": 160}, "short": True, "default": "skip"},
             {"id": "3", "lane": "Skill", "file": "s/SKILL.md", "line": 9, "kind": "Serious",
              "crit": "secret_in_doc", "msg": "A token </script> is written in the doc.", "fix": "",
-             "dest": [], "target": None, "short": False, "default": "discuss"},
+             "dest": [], "target": None, "short": False, "default": "discuss",
+             "why": "Rotating the token needs its owner, so talk it through first."},
         ],
     }
 
@@ -60,8 +63,9 @@ def test_every_finding_needs_a_default():
     "row, change, message",
     [
         (0, {"default": "propose"}, "not one of"),
-        (2, {"default": "apply"}, "cannot be 'apply'"),
-        (2, {"default": "apply", "fix": "Rotate the token."}, "cannot be 'apply'"),
+        (2, {"default": "apply"}, "needs the proposed change"),
+        (2, {"why": ""}, "one-line 'why'"),
+        (2, {"why": "Line one.\nLine two."}, "one-line 'why'"),
         (0, {"default": "apply", "fix": ""}, "needs the proposed change"),
         (1, {"default": "apply"}, "never applied"),
         (0, {"short": True}, "only a size relocation"),
@@ -72,6 +76,21 @@ def test_invalid_defaults_are_refused(row, change, message):
     data["rows"][row].update(change)
     with pytest.raises(rp.ReviewDataError, match=message):
         rp.validate(data)
+
+
+def test_serious_needs_a_why():
+    data = _data()
+    del data["rows"][2]["why"]
+    with pytest.raises(rp.ReviewDataError, match="one-line 'why'"):
+        rp.validate(data)
+
+
+def test_serious_default_may_be_apply_and_do_the_defaults_takes_it():
+    data = _data()
+    data["rows"][2].update(default="apply", fix="Replace the token with ${TOKEN}.",
+                           why="The token is live; removing it is the only safe state.")
+    assert rp.validate(data) is data
+    assert rp.resolve(data, None)["3"] == "apply"
 
 
 def test_duplicate_ids_are_refused():
@@ -90,6 +109,7 @@ def test_build_embeds_data_and_shows_the_change_unexpanded(tmp_path):
     assert block, "the data block must survive a '</script>' inside a finding"
     embedded = json.loads(block.group(1))
     assert embedded["rows"][2]["msg"] == "A token </script> is written in the doc."
+    assert embedded["rows"][2]["why"] == "Rotating the token needs its owner, so talk it through first."
     assert embedded["options"] == rp.OPTIONS
     assert "<details" not in text, "the proposed change must show without expanding"
     assert "do the defaults" in text
