@@ -98,12 +98,14 @@ technique_skill:
       Treat the rendered block as authoritative over anything you believe about model
       lineups or dispatch mechanics: a model or harness absent from the rendered policy must
       not be dispatched to. Each routing row lists the models it declares that are real on
-      this machine -- usable, out of quota until a stated reset, held by a usage reserve, or
-      unreachable.
+      this machine -- usable, out of quota until a stated reset, below a usage reserve and
+      preferred last, or unreachable.
       When llm-kit's consent scope `orchestrate` disallows a cost class, its `Switched off:`
       line names those entries; do not dispatch to them. An entry with a usage reserve shows
       both numbers (`80% left (40% reserved)`) and ranks on the share left after the reserve;
-      one the reserve empties shows `reserved: 40% held, 35% left` and is not usable. Model
+      an entry at or below its reserve stays usable and says, for example,
+      `20% left, below 40% reserve: preferred last`. Only an actually empty pool is out of
+      quota. Model
       usage overrides live in
       `~/.config/llm-kit/model-overrides.yaml`; see references/configuration.md. The
       backends listed are the only ones that exist here. A declared model that resolves to

@@ -118,9 +118,11 @@ for an in-session caller:
   without comment. A registry id is drivable only when its harness has an active
   `backends[]` record that yields an adapter-rendered command, a record `command`, or
   dispatch prose; CLI presence proves the tool exists, not that the policy can drive it.
-- An entry whose subscription pool is spent (llm-kit `conserve_usage`) stays listed
-  as out of quota until its reset time and is not usable until then. An entry whose harness
-  CLI is not detected stays listed as unreachable.
+- An entry whose actual subscription pool is empty (llm-kit `conserve_usage`) stays listed
+  as out of quota until its reset time and is not usable until then. A positive balance at
+  or below its configured reserve stays usable and ranks after usable entries above their
+  reserves; the render labels it `below <reserve>% reserve: preferred last`. An entry whose
+  harness CLI is not detected stays listed as unreachable.
 - Each usable entry line ends with its registry cost class (`cost: local`, `subscription` or
   `metered`). The renderer applies llm-kit's consent scope `orchestrate`
   (`llm-kit consent show --scope orchestrate`): an entry whose class that policy does not
@@ -134,8 +136,8 @@ for an in-session caller:
   CLI's authentication state. Without llm-kit, or when its describe() fails, the
   render says the scope was not applied and shows no cost class. An unreadable consent
   file fails closed: the render shows no routing rows and names the file to fix.
-- Usable reset entries rank first in declaration order. Unpaced local entries keep their
-  positions; paced entries fill the other positions by highest pace, followed by unpaced
+- Usable reset entries rank first in declaration order. Below-reserve entries rank after
+  every other usable entry in the row. Unpaced local entries keep their positions; paced entries fill the other positions by highest pace, followed by unpaced
   subscription, metered, and unknown-cost entries in declaration order. The first usable
   entry is marked `[default]`, and an entry matching `--self` is marked `[author]`. The
   printed `Rule:` requires dispatch to `[default]` unless a named exception applies.
