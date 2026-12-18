@@ -125,6 +125,33 @@ def test_exempt_paths_match_the_generator_targets():
     assert rendered == set(guard.GENERATED_ARTIFACT_EXEMPT_PATHS)
 
 
+def test_a_marker_quoted_below_the_head_is_not_a_banner():
+    """The banner rule scans only the file's head, as the code review does.
+
+    discover_project_doc.py IS a generation-marker detector: its comments
+    describe the banner shapes it matches, a comment line 130-odd lines down
+    included. That description is not a banner, and the guard refused it.
+    """
+    path = "plugins/skills-kit/skills/md-domain/scripts/discover_project_doc.py"
+    content = (ROOT / path).read_bytes()
+    assert guard.inspect_file(path, len(content), content, set(), []) == []
+
+
+def test_a_banner_inside_the_head_is_still_refused():
+    body = b"".join(b"x = %d\n" % n for n in range(guard_head_lines() - 1))
+    shouted = b"# DO NOT " + b"EDIT -- rebuild instead\n"
+    content = body + shouted
+    assert rules(guard.inspect_file("late.py", len(content), content, set(), [])) == {
+        "generated artifact"
+    }
+
+
+def guard_head_lines() -> int:
+    from bootstrap_lib.code_review.machine_emitted import DEFAULT_HEAD_LINES
+
+    return DEFAULT_HEAD_LINES
+
+
 def test_instructional_prose_is_not_a_generated_banner():
     content = b"# Do not edit it in place: it lives inside the plugin.\n"
     assert guard.inspect_file("defaults.yaml", len(content), content, set(), []) == []
