@@ -793,7 +793,7 @@ claude_md:
         facts stay here because plugins/<name>/ ships to consumers
   conventions:
     - rule: Commit and push to dev freely without asking; PUBLISH (dev -> master) once the change's code review is clean and its tests pass. Do not coordinate around other agent sessions' concurrent work.
-      keywords: [commit freely, push freely, no permission, dev branch, only publishes gated, other agents, concurrent sessions, shared tree, git commit -- paths]
+      keywords: [commit freely, push freely, no permission, dev branch, publishes need a clean review, other agents, concurrent sessions, shared tree, git commit -- paths]
       why: >-
         A commit or push is reversible working-branch state and a publish broadcasts to
         every machine, so only the publish carries a gate (clean review, passing tests). Note the implied contract, stated in
