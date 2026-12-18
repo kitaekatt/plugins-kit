@@ -600,10 +600,10 @@ The review page is the question. Ask nothing else per finding.
   choice, and choosing `propose` for every relocation runs Step 5 with
   `fixMode` = `propose` for them.
 - **If `non_interactive` is TRUE:** still build the page, then take every
-  row's default without asking (a Serious row's default is `discuss`, so no
-  SERIOUS fix is ever applied this way) (not when `fixMode` is `propose`), surface
+  row's default without asking (not when `fixMode` is `propose`), surface
   SERIOUS, and list in the final summary every decision taken, so the user can
-  see and reverse it. FIX findings need no decision (they apply by
+  see and reverse it. A Serious row's default is `discuss`, so no SERIOUS fix
+  is ever applied this way. FIX findings need no decision (they apply by
   definition); SILENT findings are never surfaced. FAIL findings are still
   gated by the verdict; non-interactive changes only how the *decisions* are
   obtained, never the audit contract.
