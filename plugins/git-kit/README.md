@@ -168,7 +168,10 @@ For the terminal commands, discovery rules, and recovery phases, read
 [Cutover](skills/worktrees/references/migration.md).
 
 Git-kit registers no SessionStart maintenance hook.
-Lifecycle operations request maintenance. There are no timers or idle-age cleanup.
+Lifecycle operations request maintenance. There are no timers. Maintenance ends a
+claim after `pool.idle_claim_hours` (default 2) without change or process use.
+A PostToolUse hook binds a claim taken inside a subagent to that subagent, and a
+SubagentStop hook ends the claim when the subagent stops.
 Project SessionStart checks and delivery rules remain project-owned.
 
 ## Background review

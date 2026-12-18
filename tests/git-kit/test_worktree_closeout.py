@@ -1,6 +1,7 @@
 """Run pytest tests/git-kit/test_worktree_closeout.py for Git Kit-only closeout."""
 
 from pathlib import Path
+import os
 import re
 import time
 
@@ -405,3 +406,50 @@ def test_reap_aged_lists_then_retires_only_unheld_trees_past_min_age(closeouts, 
     assert applied[busy]["state"] == applied[held]["state"] == "skipped"
     assert young.is_dir() and busy.is_dir() and held.is_dir()
     assert obj.get(claimed["id"])["state"] not in {"removed"}
+
+
+def backdate_tree(path: Path, hours: int) -> None:
+    """Make the checkout and its Git admin directory look unchanged for ``hours``."""
+    old = time.time() - hours * 3600 - 60
+    gitdir = Path(git(path, "rev-parse", "--absolute-git-dir"))
+    for target in [path, *path.rglob("*"), gitdir, *gitdir.rglob("*")]:
+        os.utime(target, (old, old), follow_symlinks=False)
+
+
+@pytest.mark.parametrize("dirty", [False, True])
+def test_idle_closeout_claim_of_a_live_session_is_finished(closeouts, dirty):
+    """A live session's idle closeout claim gets finish; the safety checks still decide removal."""
+    obj = closeouts
+    checkout = obj.take("idle", "session", process=holder())
+    path = Path(checkout["path"])
+    head = local_commit(path, "unpublished")
+    if dirty:
+        (path / "draft.txt").write_text("keep me", encoding="utf-8")
+    backdate_tree(path, obj.settings.config.pool.idle_claim_hours)
+    obj.maintain()
+    record = obj.get(checkout["id"])
+    assert record["closeout"]["requested"] == "finish"
+    if dirty:
+        assert (path / "draft.txt").read_text(encoding="utf-8") == "keep me"
+        assert "uncommitted files (including untracked)" in record["closeout"]["blockers"]
+    else:
+        assert not path.exists()
+        assert record["state"] == "removed"
+        assert git(obj.repo, "rev-parse", record["closeout"]["recovery"]) == head
+
+
+def test_expired_closeout_record_without_checkout_or_registration_is_removed(closeouts):
+    """A closeout record whose checkout was removed outside git-kit reconciles to removed; its work is pinned."""
+    obj = closeouts
+    checkout = obj.take("gone", "session", process=holder())
+    path = Path(checkout["path"])
+    head = local_commit(path, "unpublished")
+    record = obj.get(checkout["id"])
+    record.update(state="parked", holder=None, last_holder=record["holder"])
+    record["closeout"]["expires_at"] = 0
+    obj.save(record)
+    git(obj.repo, "worktree", "remove", "--force", str(path))
+    obj.maintain()
+    record = obj.get(checkout["id"])
+    assert record["state"] == "removed"
+    assert git(obj.repo, "rev-parse", record["closeout"]["recovery"]) == head

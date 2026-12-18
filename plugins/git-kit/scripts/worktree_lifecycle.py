@@ -516,6 +516,28 @@ class Lifecycle:
                            "log": getattr(exc, "log", str(self.state / "logs" / f"{record['id']}.log"))}
         self.save(record)
 
+    def end_claim(self, record: dict[str, Any], reason: str) -> None:
+        """End a claim nobody needs; the caller holds claim.lock and saves.
+
+        A closeout claim gets finish, the same as the finish command; the next closeout
+        pass removes it only when safety allows. A plain claim parks with its files;
+        last_claim lets the session's own later release succeed as a no-op.
+        """
+        policy = record.get("closeout")
+        if policy:
+            if not policy.get("requested"):
+                policy.pop("delivery_head", None)
+                policy.pop("portable", None)
+                policy["requested"] = "finish"
+            policy.pop("next_check", None)
+            record["waiting"] = f"{reason}; closeout requested"
+            return
+        record["last_holder"] = record["holder"]
+        record["last_claim"] = record["holder"]["claim"]
+        record["holder"] = None
+        record["state"] = "parked"
+        record["waiting"] = f"{reason}; inspect preserved work before adoption"
+
     def park_removal(self, record: dict[str, Any], exc: BaseException) -> None:
         detail = exc.stderr if isinstance(exc, subprocess.CalledProcessError) else str(exc)
         reason = f"removal failed: {exc}; {detail}"
@@ -1163,17 +1185,13 @@ class Lifecycle:
                     record["state"] = "parked"
                     record["waiting"] = "Holder ended; inspect preserved work before adoption"
                     self.fail(record, ValueError("Interrupted claim or dead holder; files preserved"))
-                elif not worker and not record.get("closeout") and safety.claim_idle(path, self.settings.config.pool.idle_claim_hours
-                                                      if self.settings.config else 0):
+                elif (not worker and not (record.get("closeout") or {}).get("requested")
+                      and safety.claim_idle(path, self.settings.config.pool.idle_claim_hours
+                                            if self.settings.config else 0)):
                     # A live session that never released: nothing uses the worktree.
-                    # Parking keeps the files; removal still needs full safety. last_claim
-                    # lets the session's own later release succeed as a no-op.
-                    record["last_holder"] = record["holder"]
-                    record["last_claim"] = record["holder"]["claim"]
-                    record["holder"] = None
-                    record["state"] = "parked"
-                    record["waiting"] = "Claim idle while its session lives; inspect preserved work before adoption"
-                    self.fail(record, ValueError("Idle claim: no process uses the worktree and nothing changed in it; files preserved"))
+                    self.end_claim(record, "Claim idle while its session lives")
+                    if record["state"] == "parked":
+                        self.fail(record, ValueError("Idle claim: no process uses the worktree and nothing changed in it; files preserved"))
                 elif worker:
                     self.fail(record, ValueError(f"Interrupted {op['name']}; holder claim and files preserved"))
             elif worker:

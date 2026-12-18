@@ -76,6 +76,7 @@ technique_skill:
             On resume after compaction, identify reports the worktree and claim IDs for comparison with the saved IDs.
             After a full push, run release --claim <claim-id> or release --agent <agent-id>; it can run from inside that path.
             Use release only for claims that do not have closeout settings.
+            A claim taken inside a subagent ends when that subagent stops; an idle claim ends after pool.idle_claim_hours.
             Report push and release outcomes separately; retain the claim after partial delivery.
             Repository after_take and before_release scripts retain ownership on failure.
         - n: 4
