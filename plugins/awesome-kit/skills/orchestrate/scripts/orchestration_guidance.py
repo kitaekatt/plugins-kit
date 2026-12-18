@@ -2279,7 +2279,10 @@ def render_consult_seats(
             budget = getattr(seat, "budget", None)
             remaining = getattr(budget, "remaining", None)
             if reserve and remaining is not None:
-                line += f" ({remaining * 100:.0f}% left, {reserve:g}% reserved)"
+                if getattr(budget, "held_by_reserve", False):
+                    line += f" ({remaining * 100:.0f}% left, below {reserve:g}% reserve: preferred last)"
+                else:
+                    line += f" ({remaining * 100:.0f}% left, {reserve:g}% reserved)"
             out.append(line)
     else:
         out.append("none reachable -- decide and say so")
@@ -2293,9 +2296,6 @@ def render_consult_seats(
             f"{seat.relation} {seat.endpoint} ({seat.band}, {harness}) "
             f"out of quota until {format_reset_time(resets_at)}"
         )
-        budget = getattr(seat, "budget", None)
-        if getattr(budget, "held_by_reserve", False):
-            line += f" (reserved: {budget.reserve:g}% held, {budget.remaining * 100:.0f}% left)"
         out.append(line)
     for seat in getattr(result, "disabled", ()) or ():
         harness = getattr(seat, "harness", None) or "?"

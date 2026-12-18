@@ -3391,29 +3391,6 @@ def llm_kit_overrides_file(tmp_path, monkeypatch):
 class TestLlmKitModelOverrides:
     ROW = [{"shape": ["novel"], "models": ["sol", "luna", "opus"]}]
 
-    def test_reserve_lowers_pace_and_holds_an_entry_it_empties(
-        self, declared, monkeypatch, llm_kit_overrides_file
-    ):
-        llm_kit_overrides_file(harnesses={"codex": {"reserve": 40}})
-        monkeypatch.delenv("ORCHESTRATE_QUOTA_ROUTING", raising=False)
-        import llm_kit.dispatch.declaration as declaration
-
-        raw = {"opus": (.6, .5), "sol": (.6, .5), "luna": (.3, .5)}
-        monkeypatch.setattr(
-            declaration, "pinned_evaluate", lambda name, spec, _h: _raw_verdict(*raw[name], spec))
-        monkeypatch.setattr(
-            declaration, "_fresh_reading", lambda name, spec, _h: _raw_verdict(*raw[name], spec))
-        rendered = declared(self.ROW, entries=_paced_entries())
-        assert _menu_ids(rendered, 1) == ["opus", "sol", "luna"]
-        assert "[default]" in _entry_line(rendered, 1, "opus")
-        assert "pace 120%" in _entry_line(rendered, 1, "opus")
-        assert "60% left (40% reserved), 50% of window   pace 40%" in _entry_line(rendered, 1, "sol")
-        held = _entry_line(rendered, 1, "luna")
-        assert "reserved: 40% held, 30% left" in held and "[default]" not in held
-        assert declaration.RULE_CHOICE_SESSION in rendered
-        for retired in ("reset available", "Reset:", "reset entry"):
-            assert retired not in rendered
-
     def test_disabled_entry_is_not_default(self, declared, llm_kit_overrides_file):
         llm_kit_overrides_file(models={"sol": {"disabled": True}})
         rendered = declared(
@@ -3472,15 +3449,14 @@ class TestLlmKitModelOverrides:
             seats_api, "pinned_evaluate", lambda name, spec, _h: _raw_verdict(*raw[name], spec))
         result, status, detail = og.discover_consult_seats("self", tmp_path)
         assert status == "available", detail
-        assert [seat.endpoint for seat in result.seats] == ["kept"]
-        assert [seat.endpoint for seat in result.out_of_quota] == ["held"]
+        assert [seat.endpoint for seat in result.seats] == ["kept", "held"]
+        assert not result.out_of_quota
         assert [seat.endpoint for seat in result.disabled] == ["blocked"]
         lines = []
         og.render_consult_seats(result, status, detail, lines)
         assert any("kept" in line and "(60% left, 10% reserved)" in line for line in lines)
         assert any(
-            "held" in line and "out of quota until" in line
-            and "(reserved: 40% held, 30% left)" in line
+            "held" in line and "(30% left, below 40% reserve: preferred last)" in line
             for line in lines
         )
         assert any("blocked" in line and "disabled by config" in line for line in lines)
