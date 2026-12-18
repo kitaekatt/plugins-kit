@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<meta name="claude:search" content="A review page for the results of a markdown documentation audit: CLAUDE.md files, skills and project docs. Each finding shows the file, the problem and the proposed change, with a recommended default decision and a choice to apply, skip or discuss it. Filters narrow the list by kind, lane and text, and a button copies the changed decisions as JSON. It works like a code review checklist or an audit worksheet.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#e9edf1);--mute:light-dark(#55606b,#9aa6b2);--line:light-dark(#dfe3e8,#2a323b);--card:light-dark(#fff,#161c22);--slab:#ffd84a;--slabInk:#101418;--red:light-dark(#b3261e,#ff8a80);--blue:light-dark(#1f4fd1,#8fb0ff);--soft:light-dark(#f4f6f8,#1b2229)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 12px;font-weight:800}
+h2{font-size:22px;margin:0 0 12px}
+p{max-width:70ch;margin:0 0 12px}
+code{font-size:.9em;overflow-wrap:anywhere;background:var(--soft);padding:1px 5px;border-radius:4px}
+.lede{color:var(--mute);font-size:17px}
+.fig{display:grid;grid-template-columns:auto minmax(0,1fr);gap:24px;align-items:center;margin:20px 0 8px}
+.big{background:var(--slab);color:var(--slabInk);padding:18px 22px;border-radius:6px}
+.big b{display:block;font-size:56px;line-height:1;font-weight:800}
+.big span{font-size:15px}
+.bars{display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:9.5em minmax(0,1fr) 3em;gap:10px;align-items:center;font-size:15px}
+.bar i{display:block;height:18px;border-radius:3px;background:var(--ink)}
+.bar.s i{background:var(--red)}.bar.r i{background:var(--blue)}.bar.m i{background:var(--mute)}
+.bar em{font-style:normal;font-weight:700;text-align:right}
+@media(max-width:640px){.fig{grid-template-columns:1fr}.bar{grid-template-columns:7.5em minmax(0,1fr) 2.5em}}
+.defaults{margin-top:20px;border-left:4px solid var(--slab);padding:10px 14px;background:var(--soft);border-radius:0 6px 6px 0}
+.defaults p{margin:0}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:20px}
+.steps div{border-top:3px solid var(--ink);padding-top:8px;font-size:15px}
+.steps strong{display:block}
+.tools{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:12px max(5vw,16px)}
+.tools .wrap{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);border-radius:6px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.pri{background:var(--slab);color:var(--slabInk);border-color:var(--slab);font-weight:700}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,label:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+select,input[type=search]{min-height:44px;font-size:16px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+input[type=search]{flex:1 1 200px}
+#count{color:var(--mute);font-size:15px;margin-left:auto}
+.grp{margin:28px 0 8px;font-size:15px;color:var(--mute);border-bottom:1px solid var(--line);padding-bottom:6px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.grp b{color:var(--ink);font-size:17px;overflow-wrap:anywhere}
+.f{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:10px 0}
+.f.serious{border-color:var(--red)}
+.meta{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:14px;color:var(--mute);margin-bottom:6px}
+.tag{font-weight:700;color:var(--ink)}
+.f.serious .tag{color:var(--red)}
+.f.size .tag{color:var(--blue)}
+.f p{font-size:15px;max-width:none}
+.fxh{font-size:14px;font-weight:700;margin:8px 0 4px}
+.fx{white-space:pre-wrap;background:var(--soft);padding:10px 12px;border-radius:6px;overflow-wrap:anywhere;font-size:15px}
+.dest{font-size:14px;color:var(--mute);margin:6px 0 0}
+.dec{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.dec label{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;cursor:pointer;font-size:15px}
+.dec input{width:18px;height:18px;margin:0}
+.dec label:has(input:checked){background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.dec label small{font-size:12px;opacity:.8}
+.note{flex:1 1 220px;min-height:44px;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);resize:vertical}
+.na{font-size:14px;color:var(--red);font-weight:600}
+.out{margin-top:16px}
+#json{width:100%;min-height:160px;font:13px/1.4 ui-monospace,Consolas,monospace;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--soft)}
+.small{font-size:14px;color:var(--mute)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<h1 id="headline"></h1>
+<p class="lede" id="lede"></p>
+<div class="fig">
+ <div class="big"><b id="nTotal">0</b><span>findings to decide</span></div>
+ <div class="bars" id="bars"></div>
+</div>
+<div class="defaults"><p><b>Every finding has a recommended decision.</b> To take all of them, reply <b>"do the defaults"</b> in the chat. To change some, choose below, then copy your decisions back to Claude.</p></div>
+<div class="steps">
+ <div><strong>Serious: a person decides</strong>Never applied unless you choose it. Each one shows the recommended decision.</div>
+ <div><strong>Content fix</strong>Wrong counts, stale paths and anchors, text repeated from a parent. Recommended: apply.</div>
+ <div><strong>Size relocation</strong>Content moves into new files, leaving a pointer behind, down to 80% of the limit. A plan that can't reach the target is never applied.</div>
+ <div><strong>Improvement</strong>Suggestions that aren't failures. Each one shows the recommended decision.</div>
+</div>
+</div></section>
+
+<div class="tools"><div class="wrap">
+ <button aria-pressed="true" data-k="">All</button>
+ <button data-k="Serious" aria-pressed="false">Serious</button>
+ <button data-k="Content fix" aria-pressed="false">Content fixes</button>
+ <button data-k="Size relocation" aria-pressed="false">Size relocations</button>
+ <button data-k="Improvement" aria-pressed="false">Improvements</button>
+ <select id="lane" aria-label="Lane"><option value="">Every lane</option></select>
+ <input id="q" type="search" placeholder="Filter by file or text" aria-label="Filter">
+ <span id="count"></span>
+</div></div>
+
+<section class="band" style="padding-top:12px"><div class="wrap">
+<div id="list"></div>
+
+<h2 style="margin-top:40px">Your decisions</h2>
+<p class="small">Bulk choices change every size relocation that is still showing in the filter above.</p>
+<div class="dec">
+ <button id="relAll">Apply all size relocations</button>
+ <button id="relSkip">Skip all size relocations</button>
+ <button id="relProp">Propose relocations only</button>
+ <button id="reset">Reset to recommended</button>
+</div>
+<div class="out">
+ <button class="pri" id="copy">Copy decisions for Claude</button>
+ <span class="small" id="copied"></span>
+ <p class="small">Only choices that differ from the recommended ones are listed, along with every note. Paste the result back into the chat.</p>
+ <textarea id="json" readonly aria-label="Decisions JSON"></textarea>
+</div>
+</div></section>
+
+<script id="review-data" type="application/json">__REVIEW_DATA__</script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const D=JSON.parse($('review-data').textContent);
+const KINDS=[['Serious','s'],['Content fix',''],['Size relocation','r'],['Improvement','m']];
+const OPTS=D.options;
+const rows=D.rows, files=D.files||{};
+const rec=r=>r.default;
+let state={dec:{},note:{}},kind='';
+const key='md-audit-review-'+D.audit_id;
+try{const s=JSON.parse(localStorage.getItem(key)||'null');if(s&&s.dec)state=s}catch(e){}
+const save=()=>{try{localStorage.setItem(key,JSON.stringify(state))}catch(e){};out()};
+window.claude?.hot?.snapshot?.(()=>state);
+document.title=D.title;$('headline').textContent=D.headline;$('lede').textContent=D.lede;
+
+function card(r){
+ const o=OPTS[r.kind], d=state.dec[r.id]||rec(r);
+ const cls=r.kind==='Serious'?'serious':r.kind==='Size relocation'?'size':'';
+ const loc=r.line?`line ${esc(r.line)}`:'whole file';
+ const tgt=r.target?Object.entries(r.target).map(([k,v])=>`${v} ${k}`).join(', '):'';
+ const decide=r.short?`<span class="na">Can't reach its size target, so it won't be applied. It stays open.</span>`:
+  o.map(([v,l])=>`<label><input type="radio" name="d${esc(r.id)}" value="${v}" ${d===v?'checked':''}>${l}${v===rec(r)?' <small>(recommended)</small>':''}</label>`).join('');
+ return `<article class="f ${cls}" data-id="${esc(r.id)}">
+ <div class="meta"><span class="tag">${esc(r.kind)}</span><span>${loc}</span><span>${esc(r.crit)}</span>${tgt?`<span>target ${esc(tgt)}</span>`:''}</div>
+ <p>${esc(r.msg)}</p>
+ ${r.fix?`<p class="fxh">${r.kind==='Serious'?'What the audit suggests':'Proposed change'}</p><div class="fx">${esc(r.fix)}</div>${(r.dest||[]).length?`<p class="dest">New or changed files: ${r.dest.map(x=>`<code>${esc(x)}</code>`).join(' ')}</p>`:''}`:''}
+ <div class="dec">${decide}<textarea class="note" id="n${esc(r.id)}" rows="1" placeholder="Note for Claude (optional)" aria-label="Note">${esc(state.note[r.id]||'')}</textarea></div>
+ </article>`;
+}
+const byId=Object.fromEntries(rows.map(r=>[r.id,r]));
+function render(){
+ const by={};rows.forEach(r=>(by[r.file]=by[r.file]||[]).push(r));
+ $('list').innerHTML=Object.keys(by).sort((a,b)=>{const s=f=>by[f].some(r=>r.kind==='Serious')?0:1;return s(a)-s(b)||a.localeCompare(b)}).map(f=>{
+  const m=files[f]||{};
+  return `<div class="fileblock"><div class="grp"><b>${esc(f)}</b><span>${esc(m.lane)}</span><span>${esc(m.verdict)}</span>${m.lines?`<span>${esc(m.lines)} lines, about ${esc(m.tokens)} tokens</span>`:''}</div>${by[f].map(card).join('')}</div>`}).join('');
+ filter();
+}
+function filter(){
+ const q=$('q').value.trim().toLowerCase(), ln=$('lane').value; let n=0;
+ document.querySelectorAll('.fileblock').forEach(b=>{let any=false;
+  b.querySelectorAll('.f').forEach(c=>{const r=byId[c.dataset.id];
+   const ok=(!kind||r.kind===kind)&&(!ln||r.lane===ln)&&(!q||(r.file+' '+r.msg+' '+(r.fix||'')+' '+r.crit).toLowerCase().includes(q));
+   c.hidden=!ok;if(ok){any=true;n++}});
+  b.hidden=!any});
+ $('count').textContent=`${n} of ${rows.length} showing`;
+}
+function out(){
+ const ch={};rows.forEach(r=>{const d=state.dec[r.id];const n=(state.note[r.id]||'').trim();
+  if((d&&d!==rec(r))||n)ch[r.id]={file:r.file,line:r.line,kind:r.kind,criterion:r.crit,decision:d||rec(r),...(n?{note:n}:{})}});
+ const c={};rows.forEach(r=>{const d=r.short?'not executable':(state.dec[r.id]||rec(r));c[d]=(c[d]||0)+1});
+ $('json').value=JSON.stringify({audit:D.audit_id,totals:c,changedFromRecommended:ch},null,1);
+}
+function bulk(v){rows.forEach(r=>{if(r.kind==='Size relocation'&&!r.short&&!document.querySelector(`.f[data-id="${CSS.escape(r.id)}"]`).hidden)state.dec[r.id]=v});save();render()}
+$('list').addEventListener('change',e=>{const c=e.target.closest('.f');if(c&&e.target.type==='radio'){state.dec[c.dataset.id]=e.target.value;save()}});
+$('list').addEventListener('input',e=>{const c=e.target.closest('.f');if(c&&e.target.classList.contains('note')){state.note[c.dataset.id]=e.target.value;save()}});
+document.querySelectorAll('[data-k]').forEach(b=>b.addEventListener('click',()=>{kind=b.dataset.k;document.querySelectorAll('[data-k]').forEach(x=>x.setAttribute('aria-pressed',x===b));filter()}));
+$('q').addEventListener('input',filter);$('lane').addEventListener('change',filter);
+$('relAll').addEventListener('click',()=>bulk('apply'));$('relSkip').addEventListener('click',()=>bulk('skip'));$('relProp').addEventListener('click',()=>bulk('propose'));
+$('reset').addEventListener('click',()=>{state={dec:{},note:{}};save();render()});
+$('copy').addEventListener('click',async()=>{out();try{await navigator.clipboard.writeText($('json').value);$('copied').textContent='Copied.'}catch(e){$('json').select();$('copied').textContent='Select the text below and copy it.'}});
+addEventListener('claude:export',e=>e.detail.setRows('#list',rows.map(r=>({File:r.file,Line:r.line??'',Kind:r.kind,Criterion:r.crit,Finding:r.msg,'Proposed change':r.fix||'',Recommended:r.short?'not executable':rec(r),Decision:r.short?'not executable':(state.dec[r.id]||rec(r)),Note:state.note[r.id]||''}))));
+[...new Set(rows.map(r=>r.lane))].sort().forEach(l=>{const o=document.createElement('option');o.textContent=l;$('lane').append(o)});
+const c={};rows.forEach(r=>c[r.kind]=(c[r.kind]||0)+1);const mx=Math.max(1,...Object.values(c));
+$('nTotal').textContent=rows.length;
+$('bars').innerHTML=KINDS.map(([k,cl])=>`<div class="bar ${cl}"><span>${k}</span><i style="width:${(c[k]||0)/mx*100}%"></i><em>${c[k]||0}</em></div>`).join('');
+render();out();
+}
+</script>
+</body>
+</html>

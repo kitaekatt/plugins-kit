@@ -30,6 +30,9 @@ For each task, load the selected lane procedure and artifact standards.
   to at most 0.8X by relocating content; a plan that cannot reach it states the
   shortfall and is not applied. Progressive disclosure may guide placement but
   cannot waive a size failure.
+- Present audit findings on the review page built by `scripts/review_page.py`
+  (audit lane, Step 3), never as an inline list. Every finding carries a
+  recommended default, so the user can answer "do the defaults".
 - `NOT-AUDITED` is not a pass. In review mode, count declined files separately.
 - `--review` applies to skill, CLAUDE.md, and project-document audits only. For
   references, explain the lane does not support it and stop.

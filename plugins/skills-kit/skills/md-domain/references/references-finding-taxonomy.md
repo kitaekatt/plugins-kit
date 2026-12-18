@@ -212,14 +212,14 @@ This keeps inference (classification, remediation strategy) on the main agent an
 
 ## Foreground Q&A pattern (IMPROVE + SPECIAL)
 
-Batch every IMPROVE and SPECIAL finding into one user-question round (SERIOUS is surfaced separately at the top, summarized, and is not part of this opt-in round; SILENT findings are omitted). Render as a numbered list, each item showing:
+Every IMPROVE and SPECIAL finding goes on the audit's review page (audit-lane.md, "Step 3 -- Render the review page") as an `Improvement` row; SILENT findings are omitted. Each row carries:
 
-- The scanner's report line (file + line + ref).
-- The category letter and rationale.
-- The inferred options (e.g. "delete section / rewrite clause / demote to backtick" for category B).
-- Your recommendation.
+- The scanner's report line (file + line + ref) as `file`, `line` and `msg`.
+- The category letter and rationale in `msg`.
+- The inferred options (e.g. "delete section / rewrite clause / demote to backtick" for category B) and the exact change for the one you recommend, in `fix`.
+- Your recommendation as `default`.
 
-The user answers in one pass. Anti-pattern: per-finding round-trips. Anti-pattern: asking the user to gate the FIX bucket on the IMPROVE decisions -- the two are independent.
+The user answers in one pass: "do the defaults", or decisions pasted from the page. Anti-pattern: per-finding round-trips. Anti-pattern: asking the user to gate the FIX bucket on the IMPROVE decisions -- the two are independent.
 
 ---
 

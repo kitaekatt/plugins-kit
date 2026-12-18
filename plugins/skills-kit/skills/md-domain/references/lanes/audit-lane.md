@@ -510,90 +510,103 @@ The verdict rule:
 - The review reducer passes `NOT-AUDITED` through relabel UNTOUCHED and counts it
   APART from `diffClean`.
 
-### Step 3 -- Render the report
+### Step 3 -- Render the review page
 
-Render the per-file report (output template below), then the REPORT CONTRACT
-summary in three visible sections IN THIS ORDER, no hedging:
+Every audit with findings renders them on ONE review page built from a fixed
+template, so the page always looks the same and every finding carries a
+recommended decision. Do not print the findings in chat; the chat gets only
+the summary below and the page's link. With zero findings there is no page:
+report the verdicts in chat.
 
-1. **SERIOUS** -- "Found `<N>` serious issue(s) that require fixing" plus a
-   one-line summary each. Never auto-fixed, never buried.
-2. **FIX** -- the count PENDING before Step 5 (`<N> pending`), because the report
-   precedes the edits and nothing has been applied yet; Step 6 reports what was
-   applied. A size FIX whose plan cannot reach its target (a shortfall) is not
-   executable: count it apart (`<S> not executable (shortfall)`). **In REVIEW
-   MODE nothing is auto-applied**, and neither is anything when `fixMode` =
-   `propose`, so in either case render it as the count PROPOSED (in review mode,
-   awaiting the step-4 decision), never as applied.
-3. **IMPROVE** -- "Audit found `<N>` improvement opportunit(ies). Do you want to
-   discuss them?" plus one one-line pitch each.
+1. **Write the review data** to
+   `<project>/.local-data/plugins-kit/skills-kit/md-audit-review/<audit_id>/review.json`
+   (project-ephemeral data; `<audit_id>` is the project name plus the date,
+   for example `ozy-2026-12-17`):
 
-SILENT findings do NOT appear. Omit a section whose count is zero.
+   ```json
+   {"audit_id": "...", "title": "...", "headline": "<N> of <M> files fail the markdown audit",
+    "lede": "<what was audited, when; that nothing has been changed>",
+    "files": {"<path>": {"lane": "CLAUDE.md|Skill|Project doc|References", "verdict": "<verdict>", "lines": 0, "tokens": 0}},
+    "rows": [{"id": "1", "lane": "...", "file": "<path>", "line": 12, "kind": "Serious|Content fix|Size relocation|Improvement",
+              "crit": "<criterion id>", "msg": "<the finding>", "fix": "<the exact proposed change>",
+              "dest": ["<new or changed file>"], "target": {"lines": 160, "tokens": 2400}, "short": false,
+              "default": "<decision>"}]}
+   ```
 
-Output template (group headings come from the artifact's standards doc; the
-verdict block and report block are identical across lanes):
+   Kinds: SERIOUS -> `Serious`; FIX -> `Size relocation` for a size
+   relocation, else `Content fix`; IMPROVE and SPECIAL -> `Improvement`.
+   SILENT findings are not rows. `short` is true only for a size relocation
+   that cannot reach its target (a shortfall). `fix` holds the exact
+   before/after text or relocation plan, never a summary of it: the page shows
+   it without expanding anything.
 
-```
-## <subject name> -- <file path>
+2. **Give every row a `default`**, the decision you recommend:
 
-Lines: <N> / Tokens: <N> / Findings: <count by bucket>
+   | Kind | Allowed decisions | Default |
+   |---|---|---|
+   | Serious | apply / handled / discuss | `discuss` -- never `apply`: SERIOUS is applied only on the user's own per-row choice |
+   | Content fix | apply / skip / discuss | `apply` |
+   | Size relocation | apply / propose / skip / discuss | `apply`; `skip` when `short` |
+   | Improvement | apply / skip / discuss | the taxonomy's `default_remediation` read against the file content |
 
-### <criteria group, e.g. Schema | CCP | CRP | ADP | Hygiene>
-[PASS|FAIL|INFO|JUDGMENT] <criterion>: <message>
+   In review mode, or when `fixMode` is `propose`, nothing is auto-applied
+   whatever the default says; the defaults are what the user accepts with
+   "do the defaults".
 
-### Compliance verdict
+3. **Build the page** with
+   `scripts/review_page.py build --data <review.json> --out <that directory>`.
+   It refuses data where a row has no valid default (exit 1, the row named):
+   fix the data and run it again, never hand-edit the page.
 
-<P> PASS / <F> FAIL / <I> INFO / <J> JUDGMENT-REQUIRED
-Verdict: COMPLIANT | NON-COMPLIANT | DIFF-CLEAN | NOT-AUDITED
+4. **Show it.** When the session has a tool that creates an artifact from a
+   file, create one from the built `index.html` and give its link. Otherwise
+   give the absolute path of `index.html`.
 
-## Report (SERIOUS -> FIX -> IMPROVE; SILENT omitted, no hedging)
+5. **Chat summary**, after the link, in this order, no hedging: SERIOUS count
+   with a one-line summary each (never buried); FIX count PENDING (counted
+   apart: `<S> not executable (shortfall)`; in review mode or `fixMode` =
+   `propose`, `<N> proposed`); IMPROVE count. Omit a zero count. End with the
+   question: "Do the defaults, or paste your decisions from the page?"
 
-### SERIOUS -- Found <N> serious issue(s) that require fixing
-- <one-line summary per issue>   (never auto-fixed)
-
-### FIX -- <N> pending; <S> not executable (shortfall)   [review mode or fixMode=propose: "<N> proposed" -- nothing is applied; Step 6 reports applied]
-- <criterion>: <what was corrected>
-
-### IMPROVE -- Audit found <N> improvement opportunit(ies). Do you want to discuss them?
-- <criterion>: <one-line pitch>
-```
+The per-file criteria rows (`[PASS|FAIL|INFO|JUDGMENT] <criterion>`) and the
+compliance verdict (`<P> PASS / <F> FAIL / <I> INFO / <J> JUDGMENT-REQUIRED`,
+`Verdict: COMPLIANT | NON-COMPLIANT | DIFF-CLEAN | NOT-AUDITED`) still decide
+each file's verdict; the verdict goes in the page's `files` map.
 
 ### Step 4 -- Q&A GATE
 
-- **If `review` is TRUE:** NOTHING is auto-applied. FIX is demoted from
-  auto-apply to PROPOSED and goes to the user alongside IMPROVE/SPECIAL. Present
-  proposals with AskUserQuestion offering accept-all / reject-all / custom
-  instruction (use multiSelect when accept-some is the natural shape). Use
-  judgement on grouping: batch fixes across files into ONE question when they are
-  small and the files related; split when the fixes are large or the files
-  unrelated. SERIOUS is surfaced at the top as always and still never auto-fixed.
-  Review-mode declines write NOTHING to the `md-audit-declined:` ledger -- that
-  ledger is IMPROVE-scoped and per-file-permanent, whereas a review decline
-  usually means "not in this change", and once the change lands the finding is in
-  the next pre-image and stops being attributable anyway. Offer an explicit
-  "never flag this again for this file" only if the user asks, and only then
-  write the ledger.
-- **If `review` is FALSE and `non_interactive` is FALSE (the default):** SERIOUS
-  findings are surfaced summarized at the top, never auto-fixed. For each IMPROVE
-  and SPECIAL finding the user opted to discuss, ask for a decision (apply
-  as-proposed / skip / a refined instruction). Surface a tight grouped set; do
-  not dump a giant list. A declined IMPROVE is recorded in the target's
-  `md-audit-declined:` frontmatter so a re-audit does not re-pitch it.
-  **Scale gate.** When the FIX set holds a size relocation, a shortfall or a
-  removal, put ONE more question in this same gate before Step 5, never a second
-  round. Show the files, the FIX items per file, each relocation (block ->
-  destination, a new destination file marked as new), each shortfall (the size
-  it reaches, the target, the content that blocks it) and each removal with its
-  reason. Options: apply all (Recommended) / apply all but size relocations /
-  propose only. Choosing "apply all but size relocations" drops the relocation
-  items and leaves their findings open; "propose only" runs Step 5 with
-  `fixMode` = `propose`. A shortfall is never applied under any option.
-- **If `non_interactive` is TRUE:** apply FIX findings (not when `fixMode` is `propose`; no scale question is asked, and the scale preview goes in the Step 6 summary), surface SERIOUS, and
-  infer each IMPROVE/SPECIAL decision from the taxonomy's `default_remediation`
-  plus the file content -- record every inferred decision in the final summary so
-  the user can see and reverse it. FIX findings need no decision (they apply by
-  definition); SILENT findings are never surfaced. FAIL findings are still gated
-  by the verdict; non-interactive changes only how the *decisions* are obtained,
-  never the audit contract.
+The review page is the question. Ask nothing else per finding.
+
+- **If `non_interactive` is FALSE (the default):** wait for the user's answer
+  to the Step 3 question. "Do the defaults" (or an equivalent yes) takes every
+  row's `default`. Pasted decisions from the page's "Copy decisions for
+  Claude" button change only the rows they list; their notes are
+  instructions for those rows. Either way, get the final decision per row with
+  `scripts/review_page.py resolve --data <review.json> [--decisions -]` and
+  act on that output, not on a reading of the page. A row decided `discuss`
+  is discussed before Step 5 touches it; `handled` and `skip` leave it
+  alone; `propose` puts it in the Step 6 summary as a proposal.
+  **In review mode**, an applied decision covers only this change. Review-mode
+  declines write NOTHING to the `md-audit-declined:` ledger -- that ledger is
+  IMPROVE-scoped and per-file-permanent, whereas a review decline usually means
+  "not in this change", and once the change lands the finding is in the next
+  pre-image and stops being attributable anyway. Offer an explicit "never flag
+  this again for this file" only if the user asks, and only then write the
+  ledger. **Outside review mode**, an Improvement decided `skip` is recorded in
+  the target's `md-audit-declined:` frontmatter so a re-audit does not re-pitch
+  it.
+  The page's size-relocation choices (apply all / skip all / propose only)
+  replace the separate scale question: a shortfall is never applied under any
+  choice, and choosing `propose` for every relocation runs Step 5 with
+  `fixMode` = `propose` for them.
+- **If `non_interactive` is TRUE:** still build the page, then take every
+  row's default without asking (not when `fixMode` is `propose`), surface
+  SERIOUS, and list in the final summary every decision taken, so the user can
+  see and reverse it. A Serious row's default is `discuss`, so no SERIOUS fix
+  is ever applied this way. FIX findings need no decision (they apply by
+  definition); SILENT findings are never surfaced. FAIL findings are still
+  gated by the verdict; non-interactive changes only how the *decisions* are
+  obtained, never the audit contract.
 
 For the skill lane's wrong-skill-type category, this is where `classify.py` runs
 to confirm the suggestion before any type change.
@@ -741,8 +754,8 @@ a `target_missed` file is incomplete even below the threshold, and every
 `summary.missing` (a lane that returned nothing), `notExecuted` (shortfall items,
 still open) and every file marked `evidenceIncomplete` by detection: such a file
 is never reported as a clean acceptance, whatever its verdict says. In
-non-interactive mode this summary also carries the scale preview that Step 4
-would have shown. Remind the user that
+non-interactive mode this summary also lists every default taken and every
+size relocation, with its destinations. Remind the user that
 re-running the audit should now reproduce a clean (or reduced-FAIL) verdict --
 detection and remediation are separate passes, so the re-run IS the verification
 step. Scope the verification re-run to the files remediation actually MODIFIED;
@@ -898,8 +911,9 @@ its location moved. It differs from the three per-file lanes in five ways:
    dependencies, in a changelist submitted for merge; WARNINGs and INFOs are
    permissible but should be minimized).
 
-Its Q&A gate batches every IMPROVE + SPECIAL finding into ONE foreground question
-round -- a numbered list with category, options, and a recommendation. Do NOT
+Its findings go on the same review page as every other lane (Step 3): FIX as
+`Content fix`, IMPROVE and SPECIAL as `Improvement`, each with the inferred
+options in its `fix` text and your recommendation as its `default`. Do NOT
 per-finding round-trip. Remediation fans out per file via
 `workflow/references-remediate.js` (with the required `fixMode`, Step 5), and the scan is re-run afterwards to verify:
 newly-surfaced findings are common (a backticked literal can reveal another
