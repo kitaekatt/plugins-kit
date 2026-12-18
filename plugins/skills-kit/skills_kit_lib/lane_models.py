@@ -34,9 +34,9 @@ layer overrides, and raised together after every layer validated.
 
 ``lane_route`` ranks an agent-only family's entries with llm-kit's
 ``describe(caller="session")`` -- the user's model overrides (``disabled``,
-``reserve``) apply there, so a reserved entry ranks on its share after the
-reserve and drops out when the reserve empties it -- and gives each
-usable entry its dispatch route: ``agent`` (a Claude core id run by Workflow
+``reserve``) apply there. Reserve eligibility and ordering are documented in
+the md-domain audit lane reference. Each usable entry gets its dispatch route:
+``agent`` (a Claude core id run by Workflow
 ``agent()`` or the Agent tool) or ``codex`` (a codex harness entry run through
 the md-lane bridge, ``scripts/run_lane.py``). Every other entry is dropped and
 reported with its reason. ``audit_job`` never goes through it, because its
@@ -302,9 +302,8 @@ def lane_route(
     """Rank ``entries`` with llm-kit ``describe`` and give each usable one its route.
 
     Returns ``{"run": [{id, effort, route}, ...], "dropped": [{id, effort,
-    reason}, ...]}``. ``run`` is in describe's order: unpaced local entries in
-    place, paced entries filling other positions by highest pace (after each
-    entry's reserve), then unpaced nonlocal entries in declaration order.
+    reason}, ...]}``. ``run`` is in describe's order; see the md-domain audit
+    lane reference for reserve eligibility and ordering.
     ``dropped`` is in declaration order and names every declared entry that is
     not in ``run``, with describe's disposition or the missing route. A drop is
     not an error. ``describe`` defaults to
