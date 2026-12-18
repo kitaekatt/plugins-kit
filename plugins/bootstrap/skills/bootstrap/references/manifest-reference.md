@@ -1,6 +1,6 @@
 # Bootstrap Manifest Reference (`bootstrap.json`)
 
-A declarative configuration file covering automatable operations. The engine reads the manifest and calls library primitives directly — no plugin code needed.
+A declarative configuration file covering automatable operations. The engine reads the manifest and calls library primitives directly -- no plugin code needed.
 
 ## Schema
 
@@ -110,13 +110,13 @@ A declarative configuration file covering automatable operations. The engine rea
 }
 ```
 
-Every field is optional — include only what the plugin needs.
+Every field is optional -- include only what the plugin needs.
 
 Three schema gotchas worth calling out:
 
-- **`install` keys are exactly the `detect_os()` values** — `macos`, `windows`, `ubuntu`. The lookup is exact: a `darwin` or `linux` key silently never matches.
+- **`install` keys are exactly the `detect_os()` values** -- `macos`, `windows`, `ubuntu`. The lookup is exact: a `darwin` or `linux` key silently never matches.
 - **`autodetect` is a string**, `"<script_path> <function_name>"` (e.g. `"scripts/autodetect.py detect"`), for both `config` and `project_config`. A dict form is not understood.
-- **`python_stub_check` is not a manifest field** — it lives only under `self_setup` in bootstrap's own `config.json` (see its section below).
+- **`python_stub_check` is not a manifest field** -- it lives only under `self_setup` in bootstrap's own `config.json` (see its section below).
 
 ### Plugin declarations and install scope
 
@@ -149,7 +149,7 @@ that would otherwise re-link its `shared_lib_imports`), and one action entry say
 to update bootstrap. The plugin is processed on the first pass after bootstrap
 converges to a satisfying version.
 
-## `venv` — Per-Plugin Python Environment
+## `venv` -- Per-Plugin Python Environment
 
 A plugin declares a `venv` section to request a bootstrap-managed Python environment. The engine creates and syncs `<plugin_data_dir>/.venv` from the plugin's `pyproject.toml` (via `uv sync --project <plugin_root>`), then verifies each listed import works.
 
@@ -195,9 +195,9 @@ This is the pointer that lets a consumer **outside** a plugin invoke the scripts
 "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${HUE_KIT_ROOT:?hue-kit is not provisioned}/scripts/hue_kit_cli.py" report
 ```
 
-Prefer this over putting a plugin's `bin/` on PATH: PATH would need one entry per plugin per version, and every upgrade would strand the previous one — real cost on Windows, where the engine already repairs PATH bloat that trips `cmd.exe`'s variable-size limit.
+Prefer this over putting a plugin's `bin/` on PATH: PATH would need one entry per plugin per version, and every upgrade would strand the previous one -- real cost on Windows, where the engine already repairs PATH bloat that trips `cmd.exe`'s variable-size limit.
 
-**Session-scoped, never persisted.** Unlike `env_vars` entries, this is written only to the live process and `CLAUDE_ENV_FILE` — never to shell rc files or the Windows registry. The value changes on every plugin upgrade, so a persisted copy would point at a version directory that no longer exists.
+**Session-scoped, never persisted.** Unlike `env_vars` entries, this is written only to the live process and `CLAUDE_ENV_FILE` -- never to shell rc files or the Windows registry. The value changes on every plugin upgrade, so a persisted copy would point at a version directory that no longer exists.
 
 ### What bootstrap writes to the session env
 
@@ -230,16 +230,16 @@ A **layered** manifest (`~/.claude/bootstrap.json` or `<project>/.claude/bootstr
 
 Fields (all optional):
 
-- `extras` — dependency extras (`uv sync --extra <name>` each).
-- `check_imports` — module names that must import inside the venv. A name that imports only as a namespace package whose directory should hold a regular package (loose modules without `__init__.py`, or a dist-info RECORD that lists its `__init__.py`) fails the check (engine-internals.md, "Venv import check and locked-file sync failures").
-- `subdir` — a **project-relative** subdirectory that becomes BOTH the uv-sync project target and the `.venv` parent: `<project>/<subdir>/pyproject.toml` → `<project>/<subdir>/.venv`. Absent = the project root (`<project>/pyproject.toml` → `<project>/.venv`). A `subdir` that is absolute or resolves outside the project is a descriptive `project_venv` failure — no fallback to the root.
+- `extras` -- dependency extras (`uv sync --extra <name>` each).
+- `check_imports` -- module names that must import inside the venv. A name that imports only as a namespace package whose directory should hold a regular package (loose modules without `__init__.py`, or a dist-info RECORD that lists its `__init__.py`) fails the check (engine-internals.md, "Venv import check and locked-file sync failures").
+- `subdir` -- a **project-relative** subdirectory that becomes BOTH the uv-sync project target and the `.venv` parent: `<project>/<subdir>/pyproject.toml` -> `<project>/<subdir>/.venv`. Absent = the project root (`<project>/pyproject.toml` -> `<project>/.venv`). A `subdir` that is absolute or resolves outside the project is a descriptive `project_venv` failure -- no fallback to the root.
 - `shared_lib_imports` -- published first-party libraries to link into the project venv, so the project imports them without a `sitecustomize.py` shim. A list whose entries take either of two forms, and the two may be mixed:
   - a library name string, `"content_pipeline"`; or
   - an object `{"name": "content_pipeline", "marketplace": "plugins-kit"}`. `name` is required; `marketplace` is optional and names the marketplace whose `_shared_libs/` holds the library. No other key is accepted.
 
   An unqualified entry is resolved by scanning `~/.claude/plugins/data/*/_shared_libs/<name>/<name>/`; if two marketplaces publish the name, the entry is reported as `ambiguous` and nothing is linked until it is qualified. **Across layers the lists are unioned**, not replaced: a user-layer list and a project-layer list both apply, with duplicates removed (order preserved). A bare entry and an object with the same `name` and no `marketplace` count as the same entry, and a qualified entry supersedes its unqualified twin of the same name, so declaring the qualified form in any layer resolves an `ambiguous` entry declared in another. The link is written after the owning plugin has published in the same pass, so a first pass converges without a second session. A shared library takes precedence over a same-named package already in the venv, because its `.pth` prepends to `sys.path`. Each entry's outcome (`linked`, `cached`, `skipped`, `failed`, `ambiguous`, `misqualified`), the reporting of a malformed value, and the older-engine caveat: [library-consumption.md](library-consumption.md#mode-3a----project-venv-that-bootstrap-owns). A malformed value is reported as a `project_venv` failure but does not withhold the `BOOTSTRAP_PROJECT_PYTHON` export.
 
-Example — env-config, whose Python package lives under `python/`:
+Example -- env-config, whose Python package lives under `python/`:
 
 ```json
 {
@@ -264,24 +264,24 @@ Example -- a project that links a published shared library into its venv, one en
 }
 ```
 
-## `project_npm` — Project's Own Node Modules
+## `project_npm` -- Project's Own Node Modules
 
-A **layered** manifest declares `project_npm` to have bootstrap provision the *project's* `node_modules` — the Node sibling of `project_venv`. Same layering rules, same `--project-dir` requirement (silently skipped without it), same `subdir` validation (project-relative; absolute or resolving outside the project is a descriptive `project_npm` failure, no fallback to the root). It cannot be declared by a shipped plugin — only a layered manifest (`~/.claude/bootstrap.json` or `<project>/.claude/bootstrap.json`) — because it is deliberately not one of the `_MANIFEST_PHASES` any plugin bootstrap.json dispatches through.
+A **layered** manifest declares `project_npm` to have bootstrap provision the *project's* `node_modules` -- the Node sibling of `project_venv`. Same layering rules, same `--project-dir` requirement (silently skipped without it), same `subdir` validation (project-relative; absolute or resolving outside the project is a descriptive `project_npm` failure, no fallback to the root). It cannot be declared by a shipped plugin -- only a layered manifest (`~/.claude/bootstrap.json` or `<project>/.claude/bootstrap.json`) -- because it is deliberately not one of the `_MANIFEST_PHASES` any plugin bootstrap.json dispatches through.
 
 Fields (all optional):
 
-- `subdir` — a project-relative subdirectory that becomes the npm working directory: `<project>/<subdir>/package.json` → `<project>/<subdir>/node_modules`. Absent = the project root.
-- `ignore_scripts` — pass `--ignore-scripts` to npm. **Defaults to `false`**, i.e. bootstrap does not suppress lifecycle scripts, matching what `npm ci` does at a terminal. This is a deliberate opt-in, not an oversight: `--ignore-scripts` breaks esbuild/sharp/node-gyp/Prisma **silently** — the install still exits 0, leaving a subtly broken tree instead of an honest failure. `false` means bootstrap does not pass the flag; it does not guarantee scripts run. npm 11 added its own `allow-scripts` gate, so npm may still hold a package's install scripts pending `npm approve-scripts` and say so in the captured output. That gate is npm's to answer, not bootstrap's — a session-start hook must not approve arbitrary install scripts on the user's behalf.
+- `subdir` -- a project-relative subdirectory that becomes the npm working directory: `<project>/<subdir>/package.json` -> `<project>/<subdir>/node_modules`. Absent = the project root.
+- `ignore_scripts` -- pass `--ignore-scripts` to npm. **Defaults to `false`**, i.e. bootstrap does not suppress lifecycle scripts, matching what `npm ci` does at a terminal. This is a deliberate opt-in, not an oversight: `--ignore-scripts` breaks esbuild/sharp/node-gyp/Prisma **silently** -- the install still exits 0, leaving a subtly broken tree instead of an honest failure. `false` means bootstrap does not pass the flag; it does not guarantee scripts run. npm 11 added its own `allow-scripts` gate, so npm may still hold a package's install scripts pending `npm approve-scripts` and say so in the captured output. That gate is npm's to answer, not bootstrap's -- a session-start hook must not approve arbitrary install scripts on the user's behalf.
 
-The freshness check runs no subprocess: it compares `node_modules/.package-lock.json` (npm's own hidden lockfile, written last by reify) against the visible lockfile's mtime — three `stat` calls. A project that declares no dependencies at all passes with no `node_modules` present.
+The freshness check runs no subprocess: it compares `node_modules/.package-lock.json` (npm's own hidden lockfile, written last by reify) against the visible lockfile's mtime -- three `stat` calls. A project that declares no dependencies at all passes with no `node_modules` present.
 
-Three conditions **skip** the phase rather than fail it — a project that does not use npm is not a broken project:
+Three conditions **skip** the phase rather than fail it -- a project that does not use npm is not a broken project:
 
 - no `package.json` in the resolved directory;
 - another package manager owns the tree (pnpm/yarn/bun, detected by lockfile or a `packageManager` field in `package.json`, searched from the resolved directory **up to the project root** so a workspace package is recognized even though its lockfile lives at the repo root);
 - npm is not on PATH (bootstrap does not install Node itself).
 
-When remediation runs, it is `npm ci` if a lockfile exists, else `npm install`, with a 600s timeout. If `npm ci` refuses because `package.json` and the lockfile are out of sync, bootstrap does **not** fall back to `npm install` — a session-start hook must never rewrite a tracked lockfile — and instead reports the mismatch and tells the user to run `npm install` themselves.
+When remediation runs, it is `npm ci` if a lockfile exists, else `npm install`, with a 600s timeout. If `npm ci` refuses because `package.json` and the lockfile are out of sync, bootstrap does **not** fall back to `npm install` -- a session-start hook must never rewrite a tracked lockfile -- and instead reports the mismatch and tells the user to run `npm install` themselves.
 
 Example:
 
@@ -332,7 +332,7 @@ Local changes on paths the update does not touch do NOT block: git carries them 
 
 **The gate.** An optional project-owned veto for hazards git cannot see (for example: the update would change native sources whose prebuilt binary is not published yet). It runs after the fast-forward is known to be clean, in the checkout, with `BOOTSTRAP_PULL_FROM` and `BOOTSTRAP_PULL_TO` (full commit SHAs), `BOOTSTRAP_PULL_BRANCH` and `BOOTSTRAP_PULL_UPSTREAM` set. Exit `0` allows the update. Exit `75` declines it, and the last non-empty line of stdout -- reduced to printable ASCII and capped at 200 characters -- becomes the notice's detail, so the project, not bootstrap, owns that classification. Any other exit blocks as `gate-failed`.
 
-## `agent_skills_link` — Codex Skill Discovery Link
+## `agent_skills_link` -- Codex Skill Discovery Link
 
 A **layered** boolean opt-out for an automatic project-root behavior:
 bootstrap links `<project>/.agents/skills` to `<project>/.claude/skills` so
@@ -448,9 +448,9 @@ dispatched), so a declaration is inert until bootstrap 0.169.0 is installed.
 
 ## `shared_libs` / `shared_lib_imports` — Cross-Plugin First-Party Libraries
 
-These two keys let one plugin reuse another plugin's first-party Python library **without declaring a dependency on the owning plugin** (reuse-by-availability). The engine shares the library SOURCE via a `.pth` file; it does NOT install third-party dependencies — each importing plugin declares those itself in its own `pyproject.toml` (a static test, `tests/bootstrap/test_dependency_completeness.py`, catches omissions).
+These two keys let one plugin reuse another plugin's first-party Python library **without declaring a dependency on the owning plugin** (reuse-by-availability). The engine shares the library SOURCE via a `.pth` file; it does NOT install third-party dependencies -- each importing plugin declares those itself in its own `pyproject.toml` (a static test, `tests/bootstrap/test_dependency_completeness.py`, catches omissions).
 
-**Owner side — `shared_libs`** (the plugin that owns the library):
+**Owner side -- `shared_libs`** (the plugin that owns the library):
 
 ```json
 {
@@ -460,14 +460,14 @@ These two keys let one plugin reuse another plugin's first-party Python library 
 }
 ```
 
-- `name` — the importable top-level package name. Identity key for layered merge.
-- `src` — directory (relative to the plugin root) that contains the package; the package itself lives at `<plugin_root>/<src>/<name>/`. Use `"."` when the package sits directly under the plugin root (e.g. `bootstrap_lib`).
+- `name` -- the importable top-level package name. Identity key for layered merge.
+- `src` -- directory (relative to the plugin root) that contains the package; the package itself lives at `<plugin_root>/<src>/<name>/`. Use `"."` when the package sits directly under the plugin root (e.g. `bootstrap_lib`).
 
 For each entry the engine syncs the package source to a **stable, version-independent** location, `~/.claude/plugins/data/plugins-kit/_shared_libs/<name>/<name>/` (a clean re-sync that prunes deleted/renamed modules, content-hash cached); the owner verifies that the published copy imports once per republish in its own venv, and writes a `<name>.pth` (pointing at `_shared_libs/<name>/`) into the **standalone Python's** site-packages. A consumer's cached link is not re-verified each pass; its own `venv.check_imports` guards its environment.
 
 **Invariant: staging must not narrow published access.** A published package must remain traversable/readable by every principal that can traverse/read the marketplace data root; staging must not replace inherited access with a protected owner-only ACL. On Windows, CPython >= 3.12.4 maps `tempfile.mkdtemp`'s explicit `0o700` mode to a protected ACL, and `os.replace` preserves that ACL across the atomic swap into the published location, so a sandboxed principal that only inherits access via the parent's ACEs (e.g. a Codex worker) cannot read the package -- staging instead uses `_make_stage_dir` (`bootstrap_lib/shared_lib.py`), which inherits the parent directory's ACL. Windows regression coverage: `tests/bootstrap/test_shared_lib.py::TestStageDirAcl`.
 
-**Consumer side — `shared_lib_imports`** (a plugin that wants the library on its own venv):
+**Consumer side -- `shared_lib_imports`** (a plugin that wants the library on its own venv):
 
 ```json
 {
@@ -485,16 +485,16 @@ A plain string list of library names (deduplicated-unioned across config layers)
 
 **Source only**: a `.pth` shares first-party SOURCE, not third-party deps. If `example_lib` needs `openai`, the plugin that imports it (under the interpreter that runs the importing script) must declare `openai` in its own `pyproject.toml` + `venv.check_imports`.
 
-## `fonts` — Per-User Font Installation
+## `fonts` -- Per-User Font Installation
 
 A plugin declares a `fonts` array to ensure a font (e.g. a Nerd Font for
 statusline glyphs) is installed. Installation is **unprivileged on every
-platform** — no UAC, no `sudo` — so it runs silently inside the
+platform** -- no UAC, no `sudo` -- so it runs silently inside the
 non-interactive SessionStart hook:
 
 | OS | Install location | Registration |
 |----|------------------|--------------|
-| Windows | `%LOCALAPPDATA%\Microsoft\Windows\Fonts` | HKCU `…\CurrentVersion\Fonts` + `AddFontResourceW` |
+| Windows | `%LOCALAPPDATA%\Microsoft\Windows\Fonts` | HKCU `...\CurrentVersion\Fonts` + `AddFontResourceW` |
 | macOS | `~/Library/Fonts` | none needed |
 | Linux | `~/.local/share/fonts` | `fc-cache -f` |
 
@@ -522,7 +522,7 @@ non-interactive SessionStart hook:
 | `download.sha256` | Yes (to install) | Verified before extraction; a mismatch installs nothing |
 | `download.archive_type` | No | Autodetected from the URL extension when omitted |
 
-**Behavior**: detect → (present) log an ok entry / (absent) download, verify,
+**Behavior**: detect -> (present) log an ok entry / (absent) download, verify,
 extract every face into the per-user font dir, register, re-check. Fonts are
 OS-agnostic, so `download` is normally a flat `{url, sha256}`; a per-OS nesting
 (`{"windows": {...}, "macos": {...}}`) is still honored for the rare case it's
@@ -531,7 +531,7 @@ failed download logs an action line and retries next session rather than
 surfacing a blocking fix-all item. After install, restart the terminal so it
 picks up the new font.
 
-## `env_vars` — Persistent Environment Variables
+## `env_vars` -- Persistent Environment Variables
 
 Declares environment variables that software provisioned by bootstrap needs.
 Valid in every manifest layer; entries merge by `name` (higher layer's value
@@ -549,7 +549,7 @@ variable's value with a one-line entry.
 Both fields are required strings. A leading `~` in `value` expands to the
 user's home at apply time, so committed manifests stay identity-free.
 
-**Processed first.** `env_vars` is the first manifest phase in every pass (only a layered `project_git_pull`, which is not a manifest phase, runs before it) —
+**Processed first.** `env_vars` is the first manifest phase in every pass (only a layered `project_git_pull`, which is not a manifest phase, runs before it) --
 install commands in any later phase (e.g. a tool `install` invoking
 `$DEVROOT/...`) see the variables.
 
@@ -562,7 +562,7 @@ install commands in any later phase (e.g. a tool `install` invoking
 2. **Persistence** (skipped when already in the wanted state, which logs an
    ok entry): on macOS the `export NAME='value'` line (the value shell-quoted,
    so `$`, quotes and spaces round-trip literally) is written/updated
-   **in place** in `~/.zshrc` and `~/.bashrc` (Ubuntu: `~/.bashrc`) — a
+   **in place** in `~/.zshrc` and `~/.bashrc` (Ubuntu: `~/.bashrc`) -- a
    value change replaces the existing line rather than appending a stale
    duplicate. On Windows the variable is written to the User-scope registry
    (`HKCU\Environment`), same direct-winreg idiom as the PATH linkage. The
@@ -570,13 +570,13 @@ install commands in any later phase (e.g. a tool `install` invoking
    fix-all item.
 
 **PATH is not an env_vars concern**: PATH modification belongs exclusively to
-`path_entries` and the tool→PATH linkage. Do not declare PATH (or PATH-like
-prepend/append edits) as an `env_vars` entry — the engine rejects an entry
+`path_entries` and the tool->PATH linkage. Do not declare PATH (or PATH-like
+prepend/append edits) as an `env_vars` entry -- the engine rejects an entry
 named `PATH` (any case) as a hard failure before any export or write.
 
 **`env_vars` is bootstrap.json's alone.** Environment variables are a
 provisioning concern (software can require a variable to run correctly), so
-`env_vars` lives here and nowhere else — the sibling `env.json` personalization
+`env_vars` lives here and nowhere else -- the sibling `env.json` personalization
 manifest (below) has **no** `env_vars` section, and no `env.json` section
 touches PATH. This keeps a variable present on every pass where `bootstrap.json`
 runs, including passes where the env gate skips `env.json` entirely.
@@ -818,16 +818,16 @@ across every call site: references/python-interpreter.md.
 ## `install` — Per-OS Install Methods
 
 The `install` block answers "how do I install this tool on OS X" per OS. Its
-keys are exactly the `detect_os()` values — `macos`, `ubuntu`, `windows` (an
+keys are exactly the `detect_os()` values -- `macos`, `ubuntu`, `windows` (an
 exact-match lookup; a `darwin`/`linux` key silently never fires). Each per-OS
 **value** is one of two shapes:
 
-- an **opaque command string** — a shell command run verbatim, or one of the
+- an **opaque command string** -- a shell command run verbatim, or one of the
   two string sentinels, `manual` and `skip`;
-- a **structured manager object** — one of `scoop` / `brew` / `apt` / `command`.
+- a **structured manager object** -- one of `scoop` / `brew` / `apt` / `command`.
 
 Both shapes are normalized to a canonical object at parse time
-(`_normalize_tool_entry`, in memory — never rewritten to disk), so a manifest
+(`_normalize_tool_entry`, in memory -- never rewritten to disk), so a manifest
 may mix strings and objects freely and every legacy spelling keeps parsing.
 
 ```json
@@ -846,13 +846,13 @@ may mix strings and objects freely and every legacy spelling keeps parsing.
 | Form | OS | Meaning |
 |------|----|---------|
 | `{"scoop": "bucket/pkg"}` | windows | Install via Scoop (userspace, no admin). `bucket/pkg` is the existing Scoop grammar. |
-| `{"scoop": "bucket/pkg", "elevated": true}` | windows | A Scoop package whose manifest is admin-gated (a `pre_install` `is_admin` check, e.g. `extras/tailscale`). Without privileges the install is **deferred** into the fix queue (a `powershell -Command 'scoop install …'` task the fix runner executes elevated), never attempted unelevated. |
+| `{"scoop": "bucket/pkg", "elevated": true}` | windows | A Scoop package whose manifest is admin-gated (a `pre_install` `is_admin` check, e.g. `extras/tailscale`). Without privileges the install is **deferred** into the fix queue (a `powershell -Command 'scoop install ...'` task the fix runner executes elevated), never attempted unelevated. |
 | `{"brew": "formula"}` | macos | `brew install <formula>` (string shorthand = formula name). |
 | `{"brew": {"cask": "name"}}` | macos | `brew install --cask <name>`. |
 | `{"brew": {"formula": "name", "tap": "user/repo"}}` | macos | `brew install <tap/>name`; `formula` XOR `cask`, `tap` optional. |
 | `{"apt": "pkg"}` | ubuntu | `apt-get install -y <pkg>` (string package name only; elevation implied). |
-| `{"command": "…", "elevated": true\|false}` | any | Opaque shell command; `elevated: true` routes it through the fix queue when privileges are missing. The command is carried as data and reaches `bash -c` as one argument, so it may contain double quotes and may spell `~` / `$HOME` (the runner restores the invoking user's `HOME` inside the sudo, so a tilde means *your* home, not root's). |
-| `"…"` (bare string) | any | Exactly equivalent to `{"command": "…", "elevated": false}`. |
+| `{"command": "...", "elevated": true\|false}` | any | Opaque shell command; `elevated: true` routes it through the fix queue when privileges are missing. The command is carried as data and reaches `bash -c` as one argument, so it may contain double quotes and may spell `~` / `$HOME` (the runner restores the invoking user's `HOME` inside the sudo, so a tilde means *your* home, not root's). |
+| `"..."` (bare string) | any | Exactly equivalent to `{"command": "...", "elevated": false}`. |
 | `"manual"` (sentinel) | any | No unattended installer: bootstrap **verifies** the tool resolves on PATH but never tries to install it. Not a fix-all item. |
 | `"skip"` (sentinel) | any | Not applicable on this OS: the entry is skipped entirely (no check, no install, verbose-only log line). Use for tools wanted only on some OSes. Omitting the OS key instead means "must already resolve on this OS" and surfaces a FAILED item when it does not. Canonical object form: `{"skip": true}`. Do not declare both `"skip"` and a same-OS `download` block. |
 
@@ -863,7 +863,7 @@ Bootstrap stops the installer on timeout and checks whether the tool is
 available. The deadline applies to commands Bootstrap runs directly.
 
 **Legacy `download.<os-arch>.scoop` is deprecated but still read.** The
-normalizer promotes the host-resolved `download.…​.scoop` entry to
+normalizer promotes the host-resolved `download.....scoop` entry to
 `install.<os>.scoop` in memory (and strips it from the `download` block), so old
 manifests behave identically. New manifests should declare `install.<os>.scoop`
 directly. Scoop takes precedence over any command spelled at the same
@@ -876,34 +876,34 @@ Scoop.
 For a tool that is not already resolvable, the engine dispatches an ordered
 strategy table (`_INSTALL_STRATEGIES`), taking the **first** that applies:
 
-0. **skip** (`install.<os> == "skip"`) — the entry is not processed on this OS
+0. **skip** (`install.<os> == "skip"`) -- the entry is not processed on this OS
    (no check, no install, no failure; a verbose-only log line).
-1. **resolve** — `installPath` candidates → `check` command → `which` (see Tool
+1. **resolve** -- `installPath` candidates -> `check` command -> `which` (see Tool
    resolution below). A resolved tool records its path, is linked onto PATH, and
    nothing is installed.
-2. **scoop** (`install.<os>.scoop`) — Windows only.
-3. **brew** (`install.macos.brew`) — macOS only.
-4. **apt** (`install.ubuntu.apt`) — Ubuntu only.
-5. **url download** (`download.url` + `download.sha256`) — our own copy under
+2. **scoop** (`install.<os>.scoop`) -- Windows only.
+3. **brew** (`install.macos.brew`) -- macOS only.
+4. **apt** (`install.ubuntu.apt`) -- Ubuntu only.
+5. **url download** (`download.url` + `download.sha256`) -- our own copy under
    `~/.local`. A failed download **falls through** to step 6.
 6. **install command** (`install.<os>.command`, or the `manual` sentinel).
 
-The three managers (scoop/brew/apt) are **mutually exclusive by OS** — each
-strategy reads only its own host's install value — and all run **before** url
+The three managers (scoop/brew/apt) are **mutually exclusive by OS** -- each
+strategy reads only its own host's install value -- and all run **before** url
 download, matching the per-OS ladder "manager > download > command". After any
 install attempt the tool is re-checked regardless of the installer's exit code.
 
 ### Manager availability
 
-- **scoop** is provisioned **lazily** — the first scoop-backed entry installs
+- **scoop** is provisioned **lazily** -- the first scoop-backed entry installs
   Scoop (no admin, no UAC). A scoop failure surfaces a per-item `scoop_failed`.
   Failure detection does **not** trust scoop's exit code alone: `scoop install`
-  can exit 0 after an `ERROR …` line (e.g. an admin-gated `pre_install` that
+  can exit 0 after an `ERROR ...` line (e.g. an admin-gated `pre_install` that
   `error`s and `break`s, leaving a broken `~/scoop/apps/<pkg>` behind with no
-  shim), so error/`install failed` text in the output — or a missing shim after
-  an otherwise-clean install — is reported as a failed install carrying the
+  shim), so error/`install failed` text in the output -- or a missing shim after
+  an otherwise-clean install -- is reported as a failed install carrying the
   captured scoop error. Admin-gated packages must declare
-  `{"scoop": …, "elevated": true}` (see the object forms above) so the install
+  `{"scoop": ..., "elevated": true}` (see the object forms above) so the install
   defers to the fix queue instead of failing unelevated.
 - **brew** is **never auto-installed** (`ensure_brew` is detect-only). When brew
   is missing while a brew-backed entry is pending, the entry surfaces a
@@ -917,14 +917,14 @@ install attempt the tool is re-checked regardless of the installer's exit code.
   `brew_cask` descriptor instead of running an install that cannot possibly
   succeed without a terminal. The query is metadata-only (it reads the cloned
   cask tap and downloads no payload) and **fails open** -- an unrecognised cask
-  installs inline exactly as before. The backstop for anything the query misses
+  installs inline. The backstop for anything the query misses
   is the sudo/TTY failure signature: a cask install that dies with `a terminal
   is required to read the password` is re-routed to the same descriptor and
   brew's raw transcript is suppressed from the failure message.
-- **apt** always needs root — see elevation below. The backend runs `apt-get
+- **apt** always needs root -- see elevation below. The backend runs `apt-get
   update` **once per pass**, immediately before the first *direct* apt install it
   performs, so a stale/empty package index does not fail an installable package.
-  It is a single per-pass guard — not per package, and not on the deferred path
+  It is a single per-pass guard -- not per package, and not on the deferred path
   (there the runner's own `apt` task opens with the update instead).
 
 **Declare a `check` command on cask entries.** A GUI cask (e.g.
@@ -932,7 +932,7 @@ install attempt the tool is re-checked regardless of the installer's exit code.
 can't detect it and the re-check after `brew install --cask` also can't. For a
 cask the engine therefore **trusts brew's success without a passing re-check**
 (cask-only leniency; a *formula* whose re-check fails is still a `brew_failed`).
-The consequence: a cask **without** a `check` re-runs `brew install --cask …`
+The consequence: a cask **without** a `check` re-runs `brew install --cask ...`
 on **every** post-cooldown pass (a slow no-op). Add a `check` (e.g.
 `"test -d /Applications/kitty.app"`) so the resolve step short-circuits once the
 app is present.
@@ -944,10 +944,10 @@ prompt for a sudo password or trigger a UAC dialog. Before running any operation
 that needs privileges it probes: `sudo -n true` (root/passwordless-sudo) on
 Ubuntu/macOS, an admin-token check on Windows.
 
-- **Privileges available** → the operation runs **directly** (unchanged
-  behavior). On Christina's Ubuntu machines env-config's sudoers rules make
-  `sudo -n` pass, so apt entries install silently in the hook.
-- **Privileges missing** → the strategy **defers** instead of attempting. It
+- **Privileges available** -> the operation runs **directly** (unchanged
+  behavior). On a host with passwordless sudo (for example, sudoers rules that
+  make `sudo -n` pass), apt entries install silently in the hook.
+- **Privileges missing** -> the strategy **defers** instead of attempting. It
   records a persistent per-item `needs_elevation` failure carrying a structured
   `elevation` descriptor (`{method: apt|command|brew_cask|brew_installer|path_prune,
   os, id, label}`). Not every descriptor is about privilege: `path_prune` needs none
@@ -957,11 +957,11 @@ Ubuntu/macOS, an admin-token check on Windows.
 A `command` or `path_prune` descriptor may also carry **`opportunistic: true`**:
 piggyback-only housekeeping. The task rides the queue and executes whenever the
 runner is launched for other work, but a queue containing only opportunistic
-tasks surfaces **no nag at all** (no aggregate item, no fix-all offer) — the
+tasks surfaces **no nag at all** (no aggregate item, no fix-all offer) -- the
 queue just waits on disk for the next real deferral. The dead-PATH prune is the
 built-in example; see the fix-queue section of remediation-reference.md.
 
-The descriptor's **`label`** is the one field a human reads — it is what the
+The descriptor's **`label`** is the one field a human reads -- it is what the
 session message lists and what the runner's plan prints, so it must stand alone
 without the surrounding prose. Its source: an entry's optional `description`,
 else the entry's `name` (tools read `Install <name>`).
@@ -972,10 +972,10 @@ current OS into **ONE queue file**, plus a small launcher shim:
 - **Location**: `<data_dir>/elevate/queue.json`, with
   `<data_dir>/elevate/bootstrap-fix.{sh|bat}` beside it.
 - **Regenerated every pass** from the current descriptors; **both are deleted**
-  when nothing is deferred — the offer disappears once the deferred ops succeed.
+  when nothing is deferred -- the offer disappears once the deferred ops succeed.
 - **Contents**: typed tasks, not shell text. Each carries `id`, `kind`
   (`command` | `apt` | `brew_installer` | `path_prune`), `label` and
-  `elevated`, plus its payload (`command`, `packages`, `entries`, …), and the
+  `elevated`, plus its payload (`command`, `packages`, `entries`, ...), and the
   `bash` path the engine resolved at write time (an elevated console's PATH may
   lack Git's bin dir). Tasks are ordered **quickest first** (`cost: quick|slow`),
   so the local config fixes land while the user watches instead of queueing
@@ -991,13 +991,13 @@ current OS into **ONE queue file**, plus a small launcher shim:
   [remediation-reference.md](./remediation-reference.md#the-fix-queue-and-its-runner).
 - **The runnable is `bootstrap_lib/fix_runner.py`**, not a generated script. It
   prints the plan, executes each task, continues past a failure, and reports a
-  summary. The shim just invokes it. Full behavior — task kinds, the plan, exit
-  codes — is in
+  summary. The shim just invokes it. Full behavior -- task kinds, the plan, exit
+  codes -- is in
   [remediation-reference.md](./remediation-reference.md#the-fix-queue-and-its-runner).
 - **Privilege is per task, not per run.** On Unix the runner runs **as you** and
   wraps only `elevated` tasks in `sudo`; on Windows the engine launches the whole
   runner elevated in one UAC hop (UAC preserves the user profile, so `elevated`
-  is effectively advisory there). `brew_installer` is never elevated — the
+  is effectively advisory there). `brew_installer` is never elevated -- the
   Homebrew installer refuses to run as root and elevates itself where it needs to.
   A `brew_cask` task is likewise **not** elevated: `brew` refuses to run as root,
   so it runs as you and elevates only its own install step.
@@ -1013,14 +1013,13 @@ current OS into **ONE queue file**, plus a small launcher shim:
 
 Because the commands are **data**, they reach bash as a single argv element
 (`bash -c <command>`) and are parsed exactly once, never spliced into shell text.
-Two constraints of the code generator this replaced are therefore gone: a queued
-command **may contain double quotes** (the old renderer rejected them outright),
-and `~` / `$HOME` are **not** pre-expanded at write time (nothing runs under
-`sudo bash` with `HOME=/root` any more).
+A queued command may contain double quotes, and `~` / `$HOME` are not
+pre-expanded at write time (no command runs under `sudo bash` with
+`HOME=/root`).
 
 One aggregate `elevation_script` fix-all item names the queued labels and how to
 run them; the per-item `needs_elevation` failures persist alongside it but are
-**suppressed from the message's numbered list** while the aggregate exists — it
+**suppressed from the message's numbered list** while the aggregate exists -- it
 speaks for them. (If no aggregate was written they surface raw, so nothing
 vanishes silently.) All of them clear via the normal re-check on the next session
 once the queue has run. There is **no `fixed` ritual on this path**: a non-clean
@@ -1032,12 +1031,12 @@ elevation: the interactive re-run of the engine carries the `--fix-all` flag
 (`bash <plugin_root>/hooks/sessionstart/session-bootstrap.sh --console
 --fix-all`), and on Windows an engine pass in that mode with a non-empty queue
 **launches the fix runner itself** via `Start-Process -Verb RunAs -Wait` on the
-engine's own interpreter — the UAC prompt is then a direct consequence of the
+engine's own interpreter -- the UAC prompt is then a direct consequence of the
 user's typed command, not a "go double-click this file" errand. Launching the
 runner elevated up front means the shim's own UAC self-relaunch never fires, so
 the wait covers the real elevated process. The wait is bounded by what the queue
 declares (the sum of the tasks' `timeout`s, plus grace for answering UAC and for
-the runner's closing keypress — never less than ~15 minutes). On
+the runner's closing keypress -- never less than ~15 minutes). On
 success the engine spawns a re-check pass (without `--fix-all`, so it can never
 re-prompt) and the elevated items clear in the same fix-all cycle; on
 decline/failure/timeout the item reports the outcome and falls back to the
@@ -1045,7 +1044,7 @@ run-it-yourself shim.
 
 **The runner's window narrates, and waits.** It prints the plan (numbered,
 quickest first, with the downloads flagged), then per task a `[n/N]` header, the
-command, and an explicit `-> done` / `-> FAILED` verdict — a step with no verdict
+command, and an explicit `-> done` / `-> FAILED` verdict -- a step with no verdict
 is indistinguishable from a skipped one to the person watching. It then holds
 until the user presses **Space or Enter**, on success as well as failure: this
 window is the only account the user gets of what ran elevated on their machine,
@@ -1058,25 +1057,25 @@ the run has no TTY for a foreground `sudo` prompt.
 
 `detect_os()` confirms Ubuntu via `/etc/os-release` (any `ID`/`ID_LIKE`
 mentioning `ubuntu`, which keeps Ubuntu-on-WSL and apt-based derivatives
-working). A genuinely different Linux distribution — or a host with no readable
-`/etc/os-release` — raises `UnsupportedPlatformError` with a descriptive message
+working). A genuinely different Linux distribution -- or a host with no readable
+`/etc/os-release` -- raises `UnsupportedPlatformError` with a descriptive message
 rather than silently receiving Ubuntu/apt install commands that would be wrong
-for it. This is a deliberate, user-ratified behavior change.
+for it.
 
 ## Tool resolution: `installPath`, `check`, and PATH linkage
 
 A tool entry is resolved in this order: **`installPath` candidates** (file
-exists) → **`check` command** (exit 0) → **`shutil.which(name)`** (on PATH).
+exists) -> **`check` command** (exit 0) -> **`shutil.which(name)`** (on PATH).
 First hit wins. A tool that resolves on disk but whose directory is not on PATH
-is **auto-linked onto PATH** by the engine (see "Tool → PATH linkage" below) —
+is **auto-linked onto PATH** by the engine (see "Tool -> PATH linkage" below) --
 "installed but not reachable by name" is treated as actionable, not done.
 
-### `installPath` — one dir or a list
+### `installPath` -- one dir or a list
 
 Tells the engine where the binary lives (or will live after install). Solves the
 chicken-and-egg case where a tool is installed to a known directory not yet on
 PATH at check time. Accepts a single string **or a list of candidate dirs**
-(tried in order — useful when an installer may land in more than one place):
+(tried in order -- useful when an installer may land in more than one place):
 
 ```json
 {"name": "node", "installPath": "~/.local/share/node", "install": {"windows": "..."}}
@@ -1088,7 +1087,7 @@ PATH at check time. Accepts a single string **or a list of candidate dirs**
   candidate before falling back to the `check` command, then `shutil.which()`.
 - The same `installPath` is used for the recheck after install.
 
-### `check` — a presence command
+### `check` -- a presence command
 
 Optional shell command whose **exit code 0 means "present."** Use it when a
 tool's presence can't be expressed as name-on-PATH or a fixed install dir (app
@@ -1107,15 +1106,15 @@ distro, with the disk at `/mnt/c`.
 
 A `check`-resolved tool yields no concrete binary path, so it is not recorded in
 `tool_paths.json` and gets no PATH auto-link (the engine has no directory to add)
-— prefer `installPath` when you know the directory, since that path *is*
+-- prefer `installPath` when you know the directory, since that path *is*
 recorded and linked.
 
-### Tool → PATH linkage
+### Tool -> PATH linkage
 
 When a tool resolves via `installPath` (or `which` from a dir off the persistent
 PATH) but its directory isn't on PATH, the engine adds that directory to PATH
 itself -- shell RC files (Windows: the User PATH registry instead) + the live process PATH --
-and logs `tool: on disk but not on PATH — added <dir>`. This is the linkage
+and logs `tool: on disk but not on PATH -- added <dir>`. This is the linkage
 between `tools[]` and `path_entries[]`: a resolved tool pulls its own dir onto
 PATH, so you don't have to declare a separate `path_entries` entry, and a tool
 that's present-but-unreachable becomes reachable without any "restart your shell"
@@ -1140,7 +1139,7 @@ continues to target `.bashrc`; the Git Bash registry fallback also targets
 `.bashrc`. Linux login-only Bash is not covered.
 
 For each entry that remains declared, bootstrap replaces its marked block and
-recognizable adjacent legacy `# Added by bootstrap`/exact-export pair in every
+recognizable adjacent legacy pair (a `# Added by bootstrap` line plus an exact export line) in every
 active target. After every active target verifies coverage, it removes those
 owned forms from inactive macOS Bash-login candidates. File-identity checks
 protect symlink aliases, and unmarked user lines are never removed. Removing a
@@ -1163,7 +1162,7 @@ user).
 
 A Windows-only check that detects Microsoft Store Python stubs (or any other shadowing `python.exe`) sitting in front of the bootstrap-installed standalone Python on PATH. When a stub is detected, bootstrap writes a self-elevating `fix_python_path.bat` script to the user's Desktop and surfaces a friendly fix-all message instructing the user to run it as administrator. The check is a no-op on non-Windows and on Windows machines whose first `python.exe` is already the standalone one.
 
-This field lives only under `self_setup` (in `defaults/config.json` for the bootstrap plugin) — it is not a per-plugin manifest entry.
+This field lives only under `self_setup` (in `defaults/config.json` for the bootstrap plugin) -- it is not a per-plugin manifest entry.
 
 | Key | Default | Description |
 |-----|---------|-------------|
@@ -1171,7 +1170,7 @@ This field lives only under `self_setup` (in `defaults/config.json` for the boot
 | `stub_markers` | `["WindowsApps"]` | Substrings that identify a shadowing stub. If the first `python.exe` on PATH contains any of these (case-insensitive), the check fails and a remediation script is written. |
 | `script_output_dir` | `~/Desktop` | Where to write `fix_python_path.bat`. Created if missing. The script is overwritten on every run so template updates land. |
 
-The fix script self-elevates via UAC (`powershell Start-Process -Verb RunAs`), prepends `good_python_dir` to the **System** PATH (HKLM Environment), and is idempotent — re-running it after the fix is in place is a no-op. Modifying System PATH requires administrator privileges, which is why the engine cannot do this itself.
+The fix script self-elevates via UAC (`powershell Start-Process -Verb RunAs`), prepends `good_python_dir` to the **System** PATH (HKLM Environment), and is idempotent -- re-running it after the fix is in place is a no-op. Modifying System PATH requires administrator privileges, which is why the engine cannot do this itself.
 
 ## `project_config` Section
 
@@ -1191,7 +1190,7 @@ A per-project config file (under `<cwd>/.local-data/<plugin>/config.yaml`) disco
 }
 ```
 
-### `legacy_file` — one-shot path migration
+### `legacy_file` -- one-shot path migration
 
 If the manifest declares `legacy_file`, the engine checks whether `<cwd>/<legacy_file>` exists at session start, and reconciles it against `<cwd>/<file>` before the downstream load/autodetect/required-fields flow runs against the new path:
 
@@ -1203,11 +1202,11 @@ Whenever a move or deletion actually reconciles the two paths, the engine also r
 
 Use `legacy_file` only when an existing path is being relocated (e.g. moving project config out of `.claude/` and into `.local-data/`); it is not a general-purpose alias.
 
-### `required_fields` — two forms
+### `required_fields` -- two forms
 
 Both forms are supported; the dict form is preferred for new plugins.
 
-**Dict form** (preferred) — mirrors `config.required_fields`:
+**Dict form** (preferred) -- mirrors `config.required_fields`:
 
 | Key | Required? | Description |
 |-----|-----------|-------------|
@@ -1215,12 +1214,12 @@ Both forms are supported; the dict form is preferred for new plugins.
 | `agent_msg` | Yes (for fix-all) | Instructions to the agent. `{config_path}` is expanded to the absolute per-project file path |
 | `default` | No | If set, used when the field is absent from both the file and autodetect output. Never overrides an already-populated value |
 
-**String-list form** (legacy) — a flat list of field names. Fields populated by autodetect are synced to the data-dir config; missing fields are left to the separate `config` section for fix-all handling.
+**String-list form** (legacy) -- a flat list of field names. Fields populated by autodetect are synced to the data-dir config; missing fields are left to the separate `config` section for fix-all handling.
 
 ### Defaulting behavior (dict form)
 
 1. Autodetect runs (if declared) and contributes any fields it discovers.
-2. For any declared field still missing, if a `default` is set, the engine writes it to the project file and logs a `project config: applied defaults [...]` action entry (never silent — see "Every check must log its outcome" in engine-internals).
+2. For any declared field still missing, if a `default` is set, the engine writes it to the project file and logs a `project config: applied defaults [...]` action entry (never silent -- see "Every check must log its outcome" in engine-internals).
 3. Any field that is still missing **and** has no default becomes a fix-all entry using its `user_msg`/`agent_msg`. The `type` on the failure record is `project_config`.
 4. Final values are synced to the plugin's data-dir `config.yaml` so host-side tools can read a single location.
 
@@ -1248,10 +1247,10 @@ Each entry in the `marketplaces` array declares a marketplace the engine should 
 | Field | Required? | Description |
 |-------|-----------|-------------|
 | `name` | Yes | Marketplace name; also the merge identity key |
-| `source` | For registration | Git URL passed to `claude plugin marketplace add` when the marketplace is not yet registered. Optional when it is already registered — the common case for a pin-only override in a user layer |
-| `remove` | No | When truthy (or `enabled: false`), deregister the marketplace via `claude plugin marketplace remove` (which also uninstalls its plugins). **Takes precedence over every other field** — `source`/`pin`/`alwaysUpdate` are meaningless for a marketplace being torn down. Idempotent: an already-absent marketplace is a verbose-only ok, so the directive can live in a checked-in layer forever without erroring once the removal has happened. See below |
+| `source` | For registration | Git URL passed to `claude plugin marketplace add` when the marketplace is not yet registered. Optional when it is already registered -- the common case for a pin-only override in a user layer |
+| `remove` | No | When truthy (or `enabled: false`), deregister the marketplace via `claude plugin marketplace remove` (which also uninstalls its plugins). **Takes precedence over every other field** -- `source`/`pin`/`alwaysUpdate` are meaningless for a marketplace being torn down. Idempotent: an already-absent marketplace is a verbose-only ok, so the directive can live in a checked-in layer forever without erroring once the removal has happened. See below |
 | `alwaysUpdate` | No | Refresh the marketplace **clone/listing** against its remote on every pass. Every refresh runs before any plugin version check of the pass, so a plugin with a `plugins[]` entry (declared, or self-registered by bootstrap for a bootstrap-dependent plugin) is updated to a newly published version in the **same** pass. A plugin with no `plugins[]` entry anywhere moves only through Claude Code's `autoUpdate: true` (set via an `extraKnownMarketplaces` block in a settings.json); for it, `alwaysUpdate` keeps only the listing fresh (update mechanics: references/plugin-reload-lifecycle.md) -- **Ignored while `pin` is set** (a one-line warning action is emitted) |
-| `pin` | No | Git committish (SHA or tag) that snapshots the ENTIRE marketplace repo at a moment in time — see below |
+| `pin` | No | Git committish (SHA or tag) that snapshots the ENTIRE marketplace repo at a moment in time -- see below |
 | `auth_help` | No | Short string (e.g. `run /git-setup`) naming the project's fix for repository access. Appended to the failure message, `user_msg` and `agent_msg` when the marketplace add fails, and to the failure message when an `alwaysUpdate` refresh fails, with an access cause: SSH authentication failed, authentication failed, or repository not found (a private repository without access reports "not found"). Any other cause (network, disk, already exists) and an absent field change nothing. Merges by `name` like every other field |
 | `https_fallback` | No | Boolean, default false. Opt-in SSH-to-HTTPS fallback for a `source` that is a GitHub SSH address (`git@github.com:<owner>/<repo>[.git]` or `ssh://git@github.com/<owner>/<repo>[.git]`); ignored for any other source. When the add or an `alwaysUpdate` refresh fails with SSH authentication failed (or `Host key verification failed`) and `gh auth status --hostname github.com` succeeds, bootstrap runs `gh auth setup-git --hostname github.com`, adds `url."https://github.com/<owner>/".insteadOf` = `git@github.com:<owner>/` (the `ssh://git@github.com/<owner>/` form for an `ssh://` source) to the global git config unless that exact value is present, and retries once in the same pass. Teammates whose SSH works never reach it. **It writes the user's global git config (`~/.gitconfig`): two entries, the gh credential helper for github.com and the owner-scoped insteadOf rewrite.** The rewrite also makes existing SSH clones of that owner fetch over HTTPS and Claude Code's own autoUpdate clone honor it. No whole-host rewrite is ever written. To undo: `git config --global --unset-all "url.https://github.com/<owner>/.insteadOf"` and, if no other tool needs it, `git config --global --unset-all credential.https://github.com.helper` (and `credential.https://gist.github.com.helper`). If gh is missing or logged out, or the retry fails, the failure is reported as before, with `auth_help` appended |
 
@@ -1259,7 +1258,7 @@ Each entry in the `marketplaces` array declares a marketplace the engine should 
 
 Deregisters a marketplace and uninstalls the plugins that came from it. The
 canonical use is **tearing down a stray or superseded marketplace across a team**
-— declare the removal in a checked-in layer (e.g. `<project>/.claude/bootstrap.json`)
+-- declare the removal in a checked-in layer (e.g. `<project>/.claude/bootstrap.json`)
 and every teammate's next bootstrap pass removes it through the normal process,
 no manual `claude plugin marketplace remove` on each machine.
 
@@ -1272,7 +1271,7 @@ no manual `claude plugin marketplace remove` on each machine.
 ```
 
 **Behavior**: if the marketplace is not registered, the engine logs a verbose-only
-`already removed` ok and does nothing (idempotent — safe to leave the directive in
+`already removed` ok and does nothing (idempotent -- safe to leave the directive in
 place permanently). If it is registered, the engine runs `claude plugin marketplace
 remove <name>`, logs a `removed` action on success, or records a fix-all failure on
 error. `enabled: false` is accepted as a synonym for `remove: true` (mirrors the
@@ -1281,7 +1280,7 @@ error. `enabled: false` is accepted as a synonym for `remove: true` (mirrors the
 **Resurrection**: a `remove` directive only deregisters; it does not block a later
 re-add. If some other manifest layer (or a manual `marketplace add`) re-registers
 the same marketplace, it comes back. Removal is durable only when nothing else
-re-adds it — confirm no bootstrap manifest declares the marketplace before relying
+re-adds it -- confirm no bootstrap manifest declares the marketplace before relying
 on a one-time teardown.
 
 **Cooldown note**: when the directive lives in a *layered* `bootstrap.json`
@@ -1292,7 +1291,7 @@ for the removal to apply on the next session.
 
 ### `pin`
 
-A `pin` checks the marketplace clone out at a fixed commit, so routine publishes stop trickling in. Pinning the whole repo (rather than per-plugin versions) keeps shared libraries and inter-plugin dependencies mutually consistent by construction — every plugin version the engine sees comes from one coherent snapshot of `marketplace.json`.
+A `pin` checks the marketplace clone out at a fixed commit, so routine publishes stop trickling in. Pinning the whole repo (rather than per-plugin versions) keeps shared libraries and inter-plugin dependencies mutually consistent by construction -- every version the pinned listing offers comes from one snapshot of `marketplace.json`. A plugin already installed ahead of the pin is left alone (see "never downgrades" under *Semantics worth knowing* below).
 
 ```json
 {
@@ -1302,16 +1301,16 @@ A `pin` checks the marketplace clone out at a fixed commit, so routine publishes
 }
 ```
 
-**Behavior**: the engine resolves the committish in the clone (`git rev-parse`, with a `git fetch` + retry when the commit/tag postdates the clone's last fetch), then `git checkout --detach`s the resolved SHA when HEAD differs. It also forces `autoUpdate: false` in `known_marketplaces.json` (so Claude Code's own refresh doesn't pull the clone off the pin) and records the pin — including the pre-pin `autoUpdate` value — in `~/.claude/plugins/data/plugins-kit/bootstrap/marketplace_pins.json`. An unresolvable pin (bad SHA, missing clone) surfaces as a fix-all failure.
+**Behavior**: the engine resolves the committish in the clone (`git rev-parse`, with a `git fetch` + retry when the commit/tag postdates the clone's last fetch), then `git checkout --detach`s the resolved SHA when HEAD differs. It also forces `autoUpdate: false` in `known_marketplaces.json` (so Claude Code's own refresh doesn't pull the clone off the pin) and records the pin -- including the pre-pin `autoUpdate` value -- in `~/.claude/plugins/data/plugins-kit/bootstrap/marketplace_pins.json`. An unresolvable pin (bad SHA, missing clone) surfaces as a fix-all failure.
 
 **Unpin**: remove the `pin` field. On the next bootstrap pass the engine restores the clone's default branch, runs the normal marketplace update, restores the recorded `autoUpdate` value, and removes the marker entry.
 
-**Recommended placement**: the user layer, `~/.claude/bootstrap.json`. Marketplaces merge by `name` across layers, so a pin-only entry (no `source`) is a one-line override on top of whatever plugin manifest registered the marketplace. A pin declared by any layer wins for the whole engine run — an unpinned entry for the same marketplace in a plugin's own `bootstrap.json` (e.g. bootstrap's `alwaysUpdate` entry) will not unpin or update past it.
+**Recommended placement**: the user layer, `~/.claude/bootstrap.json`. Marketplaces merge by `name` across layers, so a pin-only entry (no `source`) is a one-line override on top of whatever plugin manifest registered the marketplace. A pin declared by any layer wins for the whole engine run -- an unpinned entry for the same marketplace in a plugin's own `bootstrap.json` (e.g. bootstrap's `alwaysUpdate` entry) will not unpin or update past it.
 
 **The pin workflow**:
 
 1. Pin to a known-good snapshot (`"pin": "<sha-or-tag>"` in `~/.claude/bootstrap.json`).
-2. When ready to take updates, drop the `pin` field — the next pass restores the branch and updates everything.
+2. When ready to take updates, drop the `pin` field -- the next pass restores the branch and updates everything.
 3. Test the updated state.
 4. Re-pin to the new HEAD SHA.
 
@@ -1332,21 +1331,21 @@ Each entry in the `plugins` array declares a plugin the engine should ensure is 
 | `ref` | Yes | Plugin reference in `marketplace:plugin` format |
 | `enabled` | No (default `true`) | If `false`, the engine disables the plugin |
 | `scope` | No (default `"user"`) | Installation scope (`user` or `project`) |
-| `min_version` | No | Minimum required installed version — see below |
-| `install` | No (default `"auto"`) | `"auto"` (default) or `"manual"` — see below |
+| `min_version` | No | Minimum required installed version -- see below |
+| `install` | No (default `"auto"`) | `"auto"` (default) or `"manual"` -- see below |
 | `uninstall` | No | `true` uninstalls the plugin's local-scope install for this project -- see [`uninstall`](#uninstall) |
 
 ### `install`
 
 Declares how the engine should treat the plugin's installation lifecycle.
 
-- **`"auto"`** (default) — the engine ensures the plugin is installed, scoped, enabled, and up to date on every run. Existing behavior; entries without this field behave identically to before.
-- **`"manual"`** — the engine **never installs, enables, disables, or moves scope** for this plugin. The user is expected to opt in with `claude plugin install <plugin>@<marketplace>`. Once installed, the engine still keeps the plugin up to date via `claude plugin update`. The user owns install state; bootstrap owns version freshness.
+- **`"auto"`** (default) -- the engine ensures the plugin is installed, scoped, enabled, and up to date on every run. An entry without the field behaves this way.
+- **`"manual"`** -- the engine **never installs, enables, disables, or moves scope** for this plugin. The user is expected to opt in with `claude plugin install <plugin>@<marketplace>`. Once installed, the engine still keeps the plugin up to date via `claude plugin update`. The user owns install state; bootstrap owns version freshness.
 
 Use `"manual"` for plugins that should be available in the marketplace but opt-in per developer. Common cases:
 
-- Admin/utility plugins (e.g. `claude-admin`, `claude-sandbox`) — installed only by team members who actually use them.
-- Plugins gated by access (license keys, private credentials) — installing them for someone who can't authenticate creates noisy failures.
+- Admin/utility plugins (e.g. `claude-admin`, `claude-sandbox`) -- installed only by team members who actually use them.
+- Plugins gated by access (license keys, private credentials) -- installing them for someone who can't authenticate creates noisy failures.
 
 **Output examples** (install: manual):
 
@@ -1367,8 +1366,8 @@ plugin private-plugins:claude-admin: updated 0.1.0 -> 0.2.0 (install: manual)
 
 **Interactions:**
 
-- `enabled` and `scope` are ignored when `install: "manual"` — the user owns those decisions.
-- `min_version` is currently honored only for `install: "auto"` entries. If you need a minimum version on a manual plugin, that constraint has to be communicated to the user out-of-band; the engine does not force-update a manual plugin to satisfy it (would defeat the purpose of "user owns install").
+- `enabled` and `scope` are ignored when `install: "manual"` -- the user owns those decisions.
+- `min_version` is honored only for `install: "auto"` entries. If you need a minimum version on a manual plugin, that constraint has to be communicated to the user out-of-band; the engine does not force-update a manual plugin to satisfy it (would defeat the purpose of "user owns install").
 
 ### `uninstall`
 
@@ -1418,9 +1417,9 @@ anything else is a failure naming the entry. To undo an entry, delete it (or set
 
 ### Self-registration (automatic `install: "manual"` entries)
 
-You normally do not have to write `plugins[]` entries for auto-update at all. The engine only manages plugins DECLARED in a `plugins[]` list; undeclared plugins used to fall back to Claude Code's own autoUpdate, which reads the marketplace clone at session start *before* bootstrap refreshes it -- so every publish converged one restart late. Since bootstrap 0.52.0 the engine closes this itself: after the per-plugin pass, every processed plugin that ships a `bootstrap.json` but has no `plugins[]` entry anywhere (merged user/project layers or another plugin's manifest) is appended to `~/.claude/bootstrap.local.json` as `{"ref": "<mkt>:<name>", "install": "manual", "self_registered": true}`.
+You normally do not have to write `plugins[]` entries for auto-update at all. The engine only manages plugins DECLARED in a `plugins[]` list; an undeclared plugin would fall back to Claude Code's own autoUpdate, which reads the marketplace clone at session start *before* bootstrap refreshes it -- so every publish would converge one restart late; the engine (bootstrap >= 0.52.0) closes this itself: after the per-plugin pass, every processed plugin that ships a `bootstrap.json` but has no `plugins[]` entry anywhere (merged user/project layers or another plugin's manifest) is appended to `~/.claude/bootstrap.local.json` as `{"ref": "<mkt>:<name>", "install": "manual", "self_registered": true}`.
 
-- **Update-only, never install**: the entries use `install: "manual"`, so an uninstalled plugin stays uninstalled. Uninstalling is the only opt-out — a hand-deleted entry is re-added on the next pass (deliberate: no tombstones).
+- **Update-only, never install**: the entries use `install: "manual"`, so an uninstalled plugin stays uninstalled. Uninstalling is the only opt-out -- a hand-deleted entry is re-added on the next pass (deliberate: no tombstones).
 - **Write target is the per-machine local file**, never the tracked `~/.claude/bootstrap.json`: re-registration is unconditional, and an unconditional writer to a git-synced file would keep it permanently dirty across machines. Each machine self-heals independently; nothing enters git.
 - **Non-destructive and quiet**: unrelated keys and existing entries in `bootstrap.local.json` are preserved; an unparseable file is left untouched; steady state emits only a verbose-level ok line. A written entry takes effect from the next pass (the plugin was just provisioned in the current one, so nothing is stale in the gap).
 - Hand-written entries anywhere in the layer hierarchy take precedence -- self-registration only fills gaps, so declaring a plugin yourself (e.g. with `install: "auto"` or a `min_version`) suppresses the automatic entry. This holds when the declaration arrives AFTER the entry was written: a self-registered entry (marked `"self_registered": true`, or the exact unmarked `{"ref", "install": "manual"}` shape earlier releases wrote) is ignored whenever any other layer declares the same ref. Only a user-wide declaration (`~/.claude/bootstrap.json`) removes it from the file, with a `self-register: removed <ref>` action line; a project layer leaves the file alone, because the file serves every project. Any other entry shape in `bootstrap.local.json` is treated as hand-written and is never removed.
@@ -1441,9 +1440,9 @@ plugin plugins-kit:bootstrap: updated to 0.9.1 (satisfies >= 0.9.1)
 plugin plugins-kit:bootstrap: installed 0.8.3 < required 0.9.1, update failed - <reason>
 ```
 
-**Comparison semantics**: Numeric dotted versions only (e.g. `0.9.1`, `1.2.3`). Non-numeric parts coerce to 0, so pre-release suffixes like `0.9.1-rc1` are not handled reliably. If you need full specifier grammar (`~=`, `<`), file an issue — this starts as minimum-only.
+**Comparison semantics**: Numeric dotted versions only (e.g. `0.9.1`, `1.2.3`). Non-numeric parts coerce to 0, so pre-release suffixes like `0.9.1-rc1` are not handled reliably. If you need full specifier grammar (`~=`, `<`), file an issue -- the field is minimum-only.
 
-**Chicken-and-egg for bootstrap itself**: A plugin may declare `plugins-kit:bootstrap` with a `min_version`. This only takes effect once an engine new enough to read the `min_version` field is already running. Older bootstrap engines ignore the field (forward-compatible). If bootstrap itself is too old to recognize the field, the constraint is silently not enforced — consumers should treat the field as advisory in that scenario.
+**Chicken-and-egg for bootstrap itself**: A plugin may declare `plugins-kit:bootstrap` with a `min_version`. This only takes effect once an engine new enough to read the `min_version` field is already running. Older bootstrap engines ignore the field (forward-compatible). If bootstrap itself is too old to recognize the field, the constraint is silently not enforced -- consumers should treat the field as advisory in that scenario.
 
 **Layering**: `min_version` participates in the standard merge-by-identity rule (identity key `ref`). If the same plugin ref appears in multiple layers with different `min_version` values, the highest-priority layer wins (it is a scalar field, not a list).
 
@@ -1462,13 +1461,13 @@ The `script` field declares an optional Python module that runs after manifest p
 
 The engine imports the module and calls the entry point function. The script runs in-process within a try/except. See [engine-internals.md](./engine-internals.md) for details on script execution.
 
-**Caveat — `script.path` in a layered (user/project) manifest resolves against
+**Caveat -- `script.path` in a layered (user/project) manifest resolves against
 bootstrap's plugin root, not the project.** `_run_script_phase` computes
 `script_path = os.path.join(plugin_root, script_def["path"])`
 (`bootstrap_lib/engine.py`), and when the layered user/project manifest is
 processed the engine passes bootstrap's own `--plugin-root` as `plugin_root`
 (not the project directory). So a `script` declared in a `<project>/.claude/bootstrap.json`
-or `~/.claude/bootstrap.json` cannot reference a project-relative file — its
+or `~/.claude/bootstrap.json` cannot reference a project-relative file -- its
 `path` is joined onto bootstrap's install directory and, unless a file happens
 to exist there, the phase logs `script: skipped (<path> not found)`. The
 `script` field is reliable only inside a **per-plugin** `bootstrap.json`, where
@@ -1478,7 +1477,7 @@ still resolved against bootstrap's root.)
 
 ## Layered Config Model
 
-The engine supports a 4-layer `bootstrap.json` model — following the same pattern as Claude Code's `settings.json` / `settings.local.json`. This lets users and projects declare bootstrap requirements without creating a plugin.
+The engine supports a 4-layer `bootstrap.json` model -- following the same pattern as Claude Code's `settings.json` / `settings.local.json`. This lets users and projects declare bootstrap requirements without creating a plugin.
 
 ### Layer Priority
 
@@ -1495,7 +1494,7 @@ The engine supports a 4-layer `bootstrap.json` model — following the same patt
 - **Objects** (venv, config, project_venv, project_npm, etc.): Deep-merged, higher priority wins for conflicting keys.
 - **path_entries**: Simple string list union (deduplicated, order preserved).
 - **Scalars**: Higher priority wins.
-- **Explicit `null` is treated as absent**, not as a value — a higher-priority layer cannot null-out a key declared by a lower layer; it can only override it with a non-null value.
+- **Explicit `null` is treated as absent**, not as a value -- a higher-priority layer cannot null-out a key declared by a lower layer; it can only override it with a non-null value.
 
 ### Identity Keys
 
@@ -1516,7 +1515,7 @@ This table is the exact set of identity-keyed sections in
 | `shared_libs` | `name` |
 | `git_config` | `key` |
 
-`path_entries` and `shared_lib_imports` are plain string lists — unioned and
+`path_entries` and `shared_lib_imports` are plain string lists -- unioned and
 deduplicated (order preserved), not identity-keyed. `project_venv.shared_lib_imports`
 is the one nested list that is unioned the same way inside an otherwise
 deep-merged object, and its entries may be strings or `{name, marketplace}`
@@ -1524,19 +1523,14 @@ objects.
 
 **Sections NOT identity-keyed** (e.g. `git_deps`, `sync_to_data`): they are
 absent from `_IDENTITY_KEYS`, so `merge_manifests` falls through to plain list
-**concatenation** across layers — entries are appended, not deduplicated or
+**concatenation** across layers -- entries are appended, not deduplicated or
 merged by any key. If the same `git_deps`/`sync_to_data` entry is declared in
 two layers it appears twice in the merged result. Declare such entries in a
 single layer to avoid duplicates.
 
-> Note: `json_entries` merges by the `file` key, but the phase itself reads the
-> entry's `target` field (see the json_entries schema above); the merge and the
-> phase use different field names. This is the current code behavior, documented
-> here so the table matches `_IDENTITY_KEYS` exactly.
-
 ### Example
 
-User-level `~/.claude/bootstrap.json` — personal tools across all projects:
+User-level `~/.claude/bootstrap.json` -- personal tools across all projects:
 ```json
 {
   "tools": [
@@ -1548,7 +1542,7 @@ User-level `~/.claude/bootstrap.json` — personal tools across all projects:
 }
 ```
 
-Project-level `<project>/.claude/bootstrap.json` — project-specific requirements:
+Project-level `<project>/.claude/bootstrap.json` -- project-specific requirements:
 ```json
 {
   "tools": [
@@ -1572,19 +1566,19 @@ The legacy `user-bootstrap.json` in the data dir is still processed (lowest prio
 
 `env.json` is a **separate manifest file** processed by the same engine, in the
 same SessionStart pass, immediately **after** the layered `bootstrap.json`
-manifest (so `env_vars` → tools → fonts → path → project_venv → project_npm have
-all run — every variable and binary a personalization references already
+manifest (so `env_vars` -> tools -> fonts -> path -> project_venv -> project_npm have
+all run -- every variable and binary a personalization references already
 exists) and **before**
 the per-plugin manifests. It is `bootstrap.json`'s *identity-bearing* sibling:
 where `bootstrap.json` stays deliberately identity-free (any unseen client can
 read it), `env.json` requires a `machines` registry and refuses to run on a
 machine it does not recognize. It is where a single user's personal machine
-configuration lives — symlinked dotfiles, shell-rc lines, macOS preferences,
+configuration lives -- symlinked dotfiles, shell-rc lines, macOS preferences,
 login items, and the bespoke check/fix scripts that finish a machine's setup.
 
 Three traits distinguish it from `bootstrap.json`:
 
-1. A **required `machines` registry** and per-entry `os`/`hosts` filters — entries
+1. A **required `machines` registry** and per-entry `os`/`hosts` filters -- entries
    are keyed by machine identity, and an unknown machine is a hard error.
 2. It is **gated** by a dedicated `env_state.json` stamp, one record per project:
    unlike `bootstrap.json` (re-checked every session because upstream software
@@ -1621,7 +1615,7 @@ first:
 | 1 (lowest) | `~/.claude/env.json` | Yes |
 
 The **primary tracked home is `~/.claude/env.json`** (the user layer). "It is my
-configuration" — a single user's machine setup, tracked in the claude-settings
+configuration" -- a single user's machine setup, tracked in the claude-settings
 repo, applied on every session on every machine. The project layers are supported
 by the engine as a generic capability; a project may add its own `env.json`, but
 the personal fleet content rides in the user layer.
@@ -1636,7 +1630,7 @@ the phase processes.
 Semantics* above): identity-keyed array union, dict deep-merge, `path_entries`-style
 string-list union, scalar override, and **explicit `null` is treated as absent**
 (a higher layer can override a value but cannot null-out a lower layer's key). Only
-the identity keys differ — this is the exact set from
+the identity keys differ -- this is the exact set from
 `bootstrap_lib/manifest_merge.py::_ENV_IDENTITY_KEYS` (code is authoritative):
 
 | Section | Identity key |
@@ -1649,7 +1643,7 @@ the identity keys differ — this is the exact set from
 | `env_checks` | `name` |
 
 `env.json` has **no** string-list sections. The `machines` registry is a plain
-dict keyed by hostname, so it deep-merges generically — a higher layer can add a
+dict keyed by hostname, so it deep-merges generically -- a higher layer can add a
 machine or override one machine's fields without disturbing the rest.
 
 ## The `machines` registry
@@ -1673,45 +1667,44 @@ is refused rather than guessed.
 
 - **Keys are hostnames.** The current host (`socket.gethostname()`) resolves
   **exact-match first, then the domain-stripped short form**
-  (`hostname.split(".", 1)[0]`) — one rule, mirroring terminalcolor-init's
-  precedent. The resolved *registry key* is what `hosts` filters name.
+  (`hostname.split(".", 1)[0]`) -- one rule. The resolved *registry key* is what `hosts` filters name.
 - **`os` is required per machine** and cross-checked against the engine's
-  `detect_os()`. A declared-vs-detected mismatch is a hard error — it catches a
+  `detect_os()`. A declared-vs-detected mismatch is a hard error -- it catches a
   hostname collision across dual-boot installs (same hostname, different OS) or a
   registry typo, before any personalization runs.
 - **Unknown machine = hard error, no fallback.** If the current hostname resolves
   to no registry entry, the whole env phase fails with one descriptive item
   (`Unknown machine '<h>'. Known machines: ... Add it to ~/.claude/env.json under
-  'machines'.`). `bootstrap.json` provisioning is unaffected — software still
+  'machines'.`). `bootstrap.json` provisioning is unaffected -- software still
   installs; personalization refuses to guess.
 - **`hosts`-filter validation (typo protection).** Every hostname referenced by
   *any* entry's `hosts` filter, in any section, must exist as a `machines` key.
-  This is validated section-agnostically at parse time — including filters in
+  This is validated section-agnostically at parse time -- including filters in
   sections this engine version does not yet handle (hostnames are registry facts,
-  not section semantics) — and runs *before* host resolution, so a filter typo
+  not section semantics) -- and runs *before* host resolution, so a filter typo
   surfaces even on a machine that is itself unregistered.
 - **Per-host data fields ride along** for env-config's own consumers: `skip_repos`
   (the repo-sync host axis), `kitty_shortcuts` (setup-ssh-keys display). These are
-  opaque to the engine — it reads only `os` — but travel with the registry so a
+  opaque to the engine -- it reads only `os` -- but travel with the registry so a
   single source of truth serves both.
 
 Each registry violation (missing registry, non-list `os`/`hosts` filter value,
 hosts-filter typo, unknown machine, os mismatch) is a single descriptive persistent
-failure with an agent-facing `fix-all` message; none is auto-fixable — the registry
+failure with an agent-facing `fix-all` message; none is auto-fixable -- the registry
 is the user's to correct.
 
 ## Entry filters: `os` and `hosts`
 
 Every entry in every `env.json` array accepts two optional filters:
 
-- `os: ["macos", "ubuntu", ...]` — apply only on these OSes.
-- `hosts: ["5090RTX", ...]` — apply only on these machines (names are `machines`
-  registry keys, not raw hostnames — they are the resolved key).
+- `os: ["macos", "ubuntu", ...]` -- apply only on these OSes.
+- `hosts: ["5090RTX", ...]` -- apply only on these machines (names are `machines`
+  registry keys, not raw hostnames -- they are the resolved key).
 
 Omitted = applies everywhere `env.json` applies. Both present = **intersection**.
 An entry filtered out on this machine logs a verbose skip line (it is *not* a
 failure and does not affect the pass result). These are hostname lists, not tags
-(a five-machine fleet; tags would be YAGNI). Filter values must be lists — a
+(a five-machine fleet; tags would be YAGNI). Filter values must be lists -- a
 scalar (e.g. `"os": "macos"`) is a validation failure, surfaced with the same
 registry-level machinery as a hosts-filter typo.
 
@@ -1732,18 +1725,18 @@ Per-origin keying is what makes the gate safe for the fix queue: under one
 machine-wide record, a clean pass from project B (whose check happened to pass)
 closed the gate for project A, A's next pass skipped the phase, reported no env
 failures, and its queue rewrite dropped A's still-failing elevated fix. Each
-origin now closes only its own gate. The costs, accepted: the 24h TTL and the
+origin closes only its own gate. The costs, accepted: the 24h TTL and the
 engine-version trigger fire once per project, so a cwd-independent check runs
 once per project visited per day; and a stamp written before per-origin keying
 (a single top-level record) reads as "no stamp" for every key, so each project
-re-runs the phase once after the update.
+re-runs the phase once after upgrading to an engine with per-origin keying.
 
-- `manifest_sha256` — sha256 of the **canonical merged manifest** (sorted-key,
+- `manifest_sha256` -- sha256 of the **canonical merged manifest** (sorted-key,
   compact JSON over the *full* merged dict, unknown keys included). "Modified"
-  therefore means the merged content changed in any way — an edit, an addition, or
+  therefore means the merged content changed in any way -- an edit, an addition, or
   a removal in *any* of the four layers.
-- `engine_version` — the engine that last stamped.
-- `last_result` — `clean` (every applicable entry ended ok) or `failed` (any
+- `engine_version` -- the engine that last stamped.
+- `last_result` -- `clean` (every applicable entry ended ok) or `failed` (any
   failure at all, including a deferred `needs_elevation` or a check-only
   manual-attention item).
 
@@ -1752,17 +1745,17 @@ is skipped -- except `env_checks` entries declaring `cadence: "always"`, which
 still run on that closed-gate path, logged to `bootstrap.log` and never displayed,
 without restamping `env_state.json`; see the `cadence` row under `env_checks`):
 
-1. **no stamp** — first run (an explicit reset recreates this state by deleting the
+1. **no stamp** -- first run (an explicit reset recreates this state by deleting the
    stamp);
 2. **the merged-manifest hash differs** from the stamp (any layer changed);
-3. **the last result was not `clean`** — any failure, including `needs_elevation`,
+3. **the last result was not `clean`** -- any failure, including `needs_elevation`,
    re-runs the phase every session until green, which is what makes the
    fix-queue convergence loop work ("run the queue, next session's re-check
-   clears it" — and why that path needs no `fixed` confirmation);
-4. **the engine version changed** — a new engine may understand a section the old
+   clears it" -- and why that path needs no `fixed` confirmation);
+4. **the engine version changed** -- a new engine may understand a section the old
    one ignored, so re-interpret;
 5. **the stamp is older than the periodic re-check TTL** (24h,
-   `ENV_STATE_MAX_AGE_SECONDS`) — a clean, unchanged machine still re-runs the
+   `ENV_STATE_MAX_AGE_SECONDS`) -- a clean, unchanged machine still re-runs the
    phase about once a day, which bounds the out-of-band-drift window (see the
    drift tradeoff below). The record's own `written_at` is the clock (not the
    file mtime, which every origin's write moves): every real run rewrites the
@@ -1773,29 +1766,32 @@ without restamping `env_state.json`; see the `cadence` row under `env_checks`):
 A **parse error** in any layer also forces the pass and stamps it `failed`, so a
 broken `env.json` re-runs every session until the JSON is fixed. A missing/corrupt
 stamp is treated as absent (reopen the gate and re-converge). When no `env.json`
-exists in any layer, there is nothing to gate or stamp — the phase is a no-op.
+exists in any layer, there is nothing to gate or stamp -- the phase is a no-op.
 
 **Which passes write the stamp.** Every SessionStart/background pass, a
 `--fix-all` pass, and the re-check pass a fix-all spawns. A plain `--console`
 pass (`bootstrap run`, a debug run) reads the gate but writes **no** stamp, for
-the same reason it writes no fix queue: the console "no file writes" contract.
+the same reason it writes no fix queue: the console contract of no log, stamp or
+fix-queue writes (a console pass still provisions).
 A console pass that stamped the gate without rewriting the queue would leave
 the two disagreeing about whether an elevated check still fails.
 
-### `env-reset-cooldown.sh` — the "re-converge my machine" lever
+### `env-reset-cooldown.sh` -- the "re-converge my machine" lever
 
 `plugins/bootstrap/scripts/env-reset-cooldown.sh` deletes the env stamp -- every
 origin's record, since they share the one file -- so the next session runs the
 phase. Because the per-project **bootstrap cooldown** gates the
 *whole* SessionStart pass (env phase included), the reset script **also clears that
-cooldown** (by calling `bootstrap-reset-cooldown.sh`) — otherwise "next session runs
+cooldown** (by calling `bootstrap-reset-cooldown.sh`) -- otherwise "next session runs
 the env phase" would not hold inside the cooldown window. `--status` prints the
 current stamp without writing. This is the explicit "check everything now" command;
 env-config's thin `update.sh` may wrap it.
 
-Note the env stamp is **independent** of the bootstrap cooldown and is the **only**
-gate for the env phase — editing `env.json` never needs `bootstrap-reset-cooldown.sh`
-(the merged-hash gate self-detects the edit).
+Note the env stamp is **independent** of the bootstrap cooldown and is the only
+env-specific gate (the bootstrap cooldown still gates the whole pass, env phase
+included) -- editing `env.json` never needs `bootstrap-reset-cooldown.sh` to re-run
+the phase once the cooldown window has passed (the merged-hash gate self-detects
+the edit).
 
 ### The drift tradeoff, stated
 
@@ -1803,7 +1799,7 @@ The stamp records the *manifest hash*, not the *machine's observed state*, and
 **the hostname is deliberately NOT part of the stamp**. Two consequences, both by
 design:
 
-- **Out-of-band drift is not auto-healed immediately** — only an `env.json` edit,
+- **Out-of-band drift is not auto-healed immediately** -- only an `env.json` edit,
   a failure, an engine upgrade, a reset, or the 24h periodic re-check TTL opens
   the gate. A hand-edited rc line, a deleted symlink, or a remote repo that
   drifted ahead (the repo-sync case) sits un-reconverged for at most a day. This
@@ -1812,21 +1808,21 @@ design:
   when you want a full re-check *now*.
 - **A machine rename with an unchanged manifest stays gated** (until the TTL).
   Because the hostname is not in the stamp, renaming the host does not by itself
-  reopen the phase — the merged manifest is identical, so the gate still reads
+  reopen the phase -- the merged manifest is identical, so the gate still reads
   "up to date." That is out-of-band drift like any other, healed by a manifest
   edit, an explicit reset, or the next periodic re-check.
 
 ## The five declarative feature sections
 
 Five sections carry personal data as **pure configuration**; the engine implements
-each mechanism exactly once as a check → fix → **authoritative re-check** pair
+each mechanism exactly once as a check -> fix -> **authoritative re-check** pair
 (env_var_check's shape). Common contract across all five:
 
 - **Checks are unprivileged and side-effect free.** The gate is an *optimization,
-  never a semantic guarantee* — checks still run repeatedly during failure
+  never a semantic guarantee* -- checks still run repeatedly during failure
   convergence, after every manifest edit, and on every reset, so a check that
   mutates state or prompts is a defect regardless of how rarely the gate opens.
-- **Fixes are idempotent** — a second pass performs no writes.
+- **Fixes are idempotent** -- a second pass performs no writes.
 - **The re-check is authoritative**, with no trust exceptions (unlike
   `bootstrap.json`'s brew-cask leniency). A fix's own success/failure is advisory;
   the post-fix re-check decides.
@@ -1837,8 +1833,7 @@ each mechanism exactly once as a check → fix → **authoritative re-check** pa
 
 ### `symlinks`
 
-Ensure `target` is a symlink resolving to `source` (env-config's
-ConfigLinkManager semantics).
+Ensure `target` is a symlink resolving to `source`.
 
 ```json
 {"name": "starship-config",
@@ -1849,14 +1844,14 @@ ConfigLinkManager semantics).
 | Field | Required? | Meaning |
 |-------|-----------|---------|
 | `name` | Yes | Identity key |
-| `source` | Yes | The tracked file the link points at. Must exist — a link "pointing at" a missing source **fails** (a dangling link means the manifest references a file not on disk, a content error to surface) |
+| `source` | Yes | The tracked file the link points at. Must exist -- a link "pointing at" a missing source **fails** (a dangling link means the manifest references a file not on disk, a content error to surface) |
 | `target` | Yes | Where the link is created |
 | `backup` | No (default false) | A **real file** already sitting at `target` is always moved aside to a timestamped `.backup_<ts>` sibling before linking, and restored if the link attempt fails, whatever `backup` says. Once the link succeeds, `backup` decides only whether that aside copy is kept and reported (true) or removed (false) |
 
-Paths expand `~` and `$VARS` (an unresolved `$VAR` is an error — declare it via
+Paths expand `~` and `$VARS` (an unresolved `$VAR` is an error -- declare it via
 `bootstrap.json` `env_vars`). A **directory** at `target` is never replaced (a
 descriptive failure). An existing symlink (wrong or dangling) is replaced without
-backup — a link carries no content worth keeping. A `source == target` entry is
+backup -- a link carries no content worth keeping. A `source == target` entry is
 refused (it would self-reference).
 
 **Windows elevation (WinError 1314).** Unelevated symlink creation on Windows
@@ -1874,25 +1869,24 @@ than copy) -- instead of surfacing a raw failure. The task's label is the entry'
 (Settings > System > For developers) and type `fix-all`; the re-check then
 creates the link unelevated.
 
-### `shell_rc` — two modes: `ensure` and `forbid`
+### `shell_rc` -- two modes: `ensure` and `forbid`
 
 Assert things about `~/.bashrc` and `~/.zshrc`. Exactly one mode per entry
 (`content` XOR `forbid`); declaring both, or neither, is a descriptive failure.
 
-**ensure (`content`)** — the block must be present in **every existing** rc file
-(the fix appends to every one, so this is the honest postcondition; env-config's
-weaker grep-any-file check is deliberately tightened here). The literal
+**ensure (`content`)** -- the block must be present in **every existing** rc file
+(the fix appends to every one, so this is the honest postcondition). The literal
 `SHELL_NAME` is substituted per file (`bash` in `.bashrc`, `zsh` in `.zshrc`), so
 `starship init SHELL_NAME` renders correctly in each. On a **fresh machine** (no rc
-file at all), the fix creates the platform default first — `~/.zshrc` on macOS,
-`~/.bashrc` elsewhere — then appends. A block is only ever appended when absent, so
+file at all), the fix creates the platform default first -- `~/.zshrc` on macOS,
+`~/.bashrc` elsewhere -- then appends. A block is only ever appended when absent, so
 it never doubles.
 
 ```json
 {"name": "starship-init", "content": "eval \"$(starship init SHELL_NAME)\""}
 ```
 
-**forbid (`forbid`)** — a regex that must **not** match any line of any existing rc
+**forbid (`forbid`)** -- a regex that must **not** match any line of any existing rc
 file; the fix comments matching lines out (`# ` prefix), never deleting them. No rc
 file = trivially clean.
 
@@ -1904,16 +1898,16 @@ file = trivially clean.
 > **The `forbid` pattern owns comment-exclusion.** The fix comments out a matching
 > line by prefixing `# `. If the *pattern itself* also matches an already-commented
 > line, the next pass would re-mutate it (prepending another `# `). The engine does
-> **not** special-case comments — the pattern must. Anchor it so a commented line
+> **not** special-case comments -- the pattern must. Anchor it so a commented line
 > cannot match, exactly as the canonical `TERM` example does:
 > `^\s*(export\s+)?TERM=` cannot match a `#`-prefixed line because `^\s*` is
 > followed by an optional `export` and then `TERM=`, none of which admit a leading
 > `#`. Write every `forbid` pattern to exclude comments this way.
 
-**Authoring rule (spec directive 3): `shell_rc` never carries PATH lines** — PATH
-belongs exclusively to `bootstrap.json` (`path_entries` + tool→PATH linkage).
+**Authoring rule: `shell_rc` never carries PATH lines** -- PATH
+belongs exclusively to `bootstrap.json` (`path_entries` + tool->PATH linkage).
 
-### `macos_defaults` — macOS only
+### `macos_defaults` -- macOS only
 
 `defaults read`/`write` assertions. On any non-macOS host the entire section
 no-ops with a verbose skip line (entries may also carry `os` filters, but the
@@ -1931,10 +1925,10 @@ mechanism itself only exists on macOS).
 
 `domain` + `key` is the composite identity key. After **any** successful write in
 the section, the standard preference-cache flush (`killall cfprefsd SystemUIServer`)
-runs once for the pass — best-effort (the writes are already committed and
+runs once for the pass -- best-effort (the writes are already committed and
 re-checked; the flush only nudges running apps).
 
-### `macos_hotkeys` — macOS only
+### `macos_hotkeys` -- macOS only
 
 Remap symbolic hotkeys (the `com.apple.symbolichotkeys` domain).
 
@@ -1951,15 +1945,15 @@ Remap symbolic hotkeys (the `com.apple.symbolichotkeys` domain).
 | `description` | No | Used as the log label |
 
 Check is one side-effect-free plist export compare. Fix is **one**
-export → mutate → import round-trip for the whole failing batch, then the cache
+export -> mutate -> import round-trip for the whole failing batch, then the cache
 flush / process restarts, then a fresh export re-checks each fixed entry (the
 re-check is authoritative). An `id` **absent** from the plist is repaired the
 same way a mismatch is: the fix **creates** the slot. macOS records only hotkeys
 that have been *changed* from factory, so a missing `id` is the normal state on a
-freshly installed machine rather than an anomaly — refusing to create it left
+freshly installed machine rather than an anomaly -- refusing to create it left
 those entries permanently unfixable.
 
-### `login_items` — macOS only
+### `login_items` -- macOS only
 
 Register an app to launch at login (via System Events).
 
@@ -1974,16 +1968,15 @@ Register an app to launch at login (via System Events).
 | `path` | Yes | App bundle path (expands `~`/`$VARS`) |
 | `hidden` | No (default false) | Start hidden |
 
-> **Deviation from env-config:** a **missing app** (path not on disk) is a
-> **persistent failure**, not env-config's warning-skip. Under the gate a silent
+> **A missing app** (path not on disk) is a **persistent failure**. Under the gate a silent
 > skip would stamp the pass `clean` and never converge once the app is later
 > installed; a failure keeps the phase re-running until the app appears (bootstrap
-> tools run earlier in the same pass) — the gate's convergence loop working as
+> tools run earlier in the same pass) -- the gate's convergence loop working as
 > designed.
 
-## `env_checks` — the generic check/fix contract
+## `env_checks` -- the generic check/fix contract
 
-One mechanism covers every non-declarative item — the escape hatch for anything the
+One mechanism covers every non-declarative item -- the escape hatch for anything the
 five declarative features do not model (gpu-stack, ssh-server, sudoers, plank,
 repo-sync, a perforce rider, check-only reminders). An entry is a named `check`
 command with an optional `fix` command.
@@ -2000,51 +1993,50 @@ command with an optional `fix` command.
 | `check` | Yes | Command; **exit 0 = configured**, non-zero = not configured. Must be unprivileged and side-effect free |
 | `fix` | No | Command run when the check fails. Omitted = a **check-only** entry (manual-attention only) |
 | `os` / `hosts` | No | The standard entry filters |
-| `elevated` | No (default false) | The fix needs privileges — routed through the fix queue, never attempted in-pass without privileges |
+| `elevated` | No (default false) | The fix needs privileges -- routed through the fix queue, never attempted in-pass without privileges |
 | `opportunistic` | No (default false) | Piggyback-only housekeeping: when the fix is deferred to the queue, it rides along with the next real deferral but never generates an admin nag on its own (a queue of only opportunistic tasks surfaces nothing). Use for tidy-ups worth doing under elevation but not worth interrupting the user for |
 | `timeout` | No (default 600s) | Per-**command** timeout in seconds (positive int). Contract scripts may drive real installs (gpu-stack), so the bound is generous but never absent |
-| `cost` | No (inferred) | `quick` or `slow` — whether the **fix** downloads. Orders the fix queue (quick first) and drives the runner's "this can take several minutes" note. **Usually omit it**: an entry whose `timeout` exceeds the 600s default is inferred `slow`, which already classifies a real install correctly. Declare it only to correct that inference |
+| `cost` | No (inferred) | `quick` or `slow` -- whether the **fix** downloads. Orders the fix queue (quick first) and drives the runner's "this can take several minutes" note. **Usually omit it**: an entry whose `timeout` exceeds the 600s default is inferred `slow`, which already classifies a real install correctly. Declare it only to correct that inference |
 | `description` | No | The user-facing instruction for a check-only entry's manual-attention item. Doubles as the **label** when an `elevated` entry is deferred to the fix queue (else the label is `name`) |
-| `agent_instructions` | No | Agent-facing protocol text (non-empty string) surfaced ONLY to Claude on a runtime-state failure of this check. Rides in the hook's `additionalContext` (the message *to the agent*) as the failure's `agent_msg`, combined with the failure detail — the user-facing log is unchanged. Use it to tell Claude how to handle a specific check's failure (investigate, then offer a fix via `AskUserQuestion` with "do nothing" as the default). Attached on the check-could-not-run, check-only-manual, and fix-failed-recheck paths; NOT on manifest-validation errors (those are authoring bugs). Absent = `agent_msg` stays unset and the numbered item falls back to `message` (unchanged) |
+| `agent_instructions` | No | Agent-facing protocol text (non-empty string) surfaced ONLY to Claude on a runtime-state failure of this check. Rides in the hook's `additionalContext` (the message *to the agent*) as the failure's `agent_msg`, combined with the failure detail -- the user-facing log is unchanged. Use it to tell Claude how to handle a specific check's failure (investigate, then offer a fix via `AskUserQuestion` with "do nothing" as the default). Attached on the check-could-not-run, check-only-manual, and fix-failed-recheck paths; NOT on manifest-validation errors (those are authoring bugs). Absent = `agent_msg` stays unset and the numbered item falls back to `message` (unchanged) |
 | `cadence` | No | The only accepted value is `"always"` (an unrecognized value is a persistent manifest-validation failure naming the field and the accepted value). When set, the entry ALSO runs -- beyond the ordinary full-pass dispatch above -- on the throttled always lane (the tiny pass that runs INSTEAD of a full pass in a session the per-project cooldown would otherwise have skipped) and on the closed-gate path of a full pass whose env gate is closed. On both of those paths the entry's outcome is logged to `bootstrap.log` and never displayed to the user; env_state.json, the cooldown stamp, and bootstrap_display.pending are untouched from either path. On a full pass whose gate is OPEN, a `cadence: "always"` entry runs through the ordinary reporting path like any other entry. Use it for a check that must stay current every session (e.g. a repo pulled to head) rather than only once per gate window |
 
 **Dispatch per applicable entry:**
 
-1. Run `check`. **Exit 0** → configured (verbose ok, done).
-2. **The check could not run at all** — timeout, missing shell, OS error (returncode
+1. Run `check`. **Exit 0** -> configured (verbose ok, done).
+2. **The check could not run at all** -- timeout, missing shell, OS error (returncode
    is `None`, not a non-zero exit): a **persistent failure**, and the **fix is NEVER
    attempted**. State is unknown; a check that hangs or cannot run is a
    contract-script defect to surface, not a "not configured" to converge on. (This
    is the third check outcome, distinct from the exit-0 / exit-nonzero grammar.)
-3. **Failing and no `fix`** — a **check-only** manual-attention item (`name` +
+3. **Failing and no `fix`** -- a **check-only** manual-attention item (`name` +
    `description` + the check's last output line). It keeps the pass `failed`, so the
-   phase re-runs until resolved. (Consumers: cuda-toolkit on RTX5090W, reboot-flag.)
-4. **`elevated: true` and privileges are missing** — the fix is **never attempted**.
+   phase re-runs until resolved.
+4. **`elevated: true` and privileges are missing** -- the fix is **never attempted**.
    It is deferred into the fix queue with the standard
    `{method: "command", command: "<fix>"}` descriptor, so it lands in the same per-OS
    `queue.json` the `bootstrap.json` strategies already feed, labeled by the entry's
    `description` (else its `name`).
    Because a failed pass reopens the gate, the next session's re-check picks up
-   out-of-band completion — no new surfacing channel. **Elevated fixes go through the
+   out-of-band completion -- no new surfacing channel. **Elevated fixes go through the
    queue, never self-elevate in-pass.**
 5. **Otherwise run `fix`** (its exit code is **advisory**), then **RE-RUN `check`**.
-   The re-check is authoritative, with **no trust exceptions**. Passing → fixed;
-   still failing → a persistent failure whose message is the fix's last non-empty
+   The re-check is authoritative, with **no trust exceptions**. Passing -> fixed;
+   still failing -> a persistent failure whose message is the fix's last non-empty
    stdout/stderr line (descriptive errors are the script's job).
 
 > **Odd-reading message, by design:** because the re-check is the sole authority, a
 > `fix` that *times out* (returncode `None`, detail `timed out after 600s`) but whose
-> **re-check nonetheless passes** counts as **fixed** — and the success line echoes
+> **re-check nonetheless passes** counts as **fixed** -- and the success line echoes
 > the fix's last detail, so it can read `env_check <name>: fixed - timed out after
 > 600s`. That is correct: the fix's own outcome is advisory; the passing re-check is
 > what "fixed" means.
 
-**A "contract script" is the recommended packaging** for a multi-step item — one file
-implementing `check` and `fix` verbs — not a separate engine feature. It lives in
-claude-settings under `scripts/env/` and is invoked via a `~`-anchored command.
+**A "contract script" is the recommended packaging** for a multi-step item -- one file
+implementing `check` and `fix` verbs -- not a separate engine feature. It lives in
+the user's own config repository and is invoked via a `~`-anchored command.
 Conventions (enforced by review, not the engine): idempotent under repeated fix;
-`check` exits 0-or-nonzero only (no inverted or tri-state grammar — the old
-`checks.yaml` `exit_0_means` machinery does not carry over); multi-step fixes stop at
+`check` exits 0-or-nonzero only (no inverted or tri-state grammar); multi-step fixes stop at
 natural barriers (a reboot) with a clear message and rely on the reopened gate +
 re-check to continue next session; print what you did.
 
@@ -2052,7 +2044,7 @@ re-check to continue next session; print what you did.
 
 This is the deliberate contrast with `bootstrap.json`'s `script` phase (whose
 `script.path` is joined onto bootstrap's plugin root). `env_checks` `check`/`fix`
-values are **opaque shell strings run verbatim through the engine's bash shim** —
+values are **opaque shell strings run verbatim through the engine's bash shim** --
 there is **no engine-side path joining at all**. A command like
 `bash ~/.claude/scripts/env/sudoers.sh check` is resolved **by the shell**
 (tilde-anchored to the user's home), not by the engine. On Windows/MSYS the command

@@ -26,7 +26,7 @@ never inside a shipped skill.
 `katsoft-llm-kit` (`llm_kit`) and `katsoft-contracts` are released publicly
 from katsoft-libs, so callers outside the user's repositories may exist. Their
 names keep a `DeprecationWarning` shim for two minor versions after the
-deprecating release (deprecated in 0.31.0, removable in 0.33.0), and that
+deprecating release (each listing entry records `since` and `remove_after`; the current deprecated names were deprecated in 1.17.0 and are removable after 1.19.0), and that
 policy is owned by katsoft-libs. llm-kit's listing below records those names.
 
 ## Evidence
@@ -45,7 +45,7 @@ surface so authors and consumers see the same facts. llm-kit is
 the reference implementation:
 
 - Listing: `plugins/llm-kit/contract/public-surface.json`.
-  JSON, one entry per line, each `{"name", "status", ...}` where `name` is a
+  A JSON object whose `entries` array holds one object per name, each `{"name", "status", ...}`, where `name` is a
   dotted `module.name` or `module.Class.attr`.
   - `public`
   - `deprecated` with `since`, `remove_after`, `replacement`

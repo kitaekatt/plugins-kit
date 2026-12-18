@@ -1,10 +1,10 @@
 # The Three Content-Form Surfaces -- Deep Treatment
 
-This is the deeper treatment of the three surfaces named in the parent SKILL.md. Read this when you are choosing between surfaces for a specific piece of content and want the full analysis, not the summary.
+This is the deeper treatment of the three surfaces summarized in content-authoring.md. Read it when you are choosing between surfaces for a specific piece of content and want the full analysis, not the summary.
 
 ## Why three surfaces, not two
 
-The earlier "yaml vs prose" framing collapsed two distinct YAML surfaces -- the frontmatter header and embedded YAML blocks -- into one. They have different parsers, different consumers, different cost models, and different rules for what belongs in them. The 3-way decomposition surfaces those differences and makes the decision auditable.
+Frontmatter and embedded YAML blocks are two distinct YAML surfaces, not one. They have different parsers, different consumers, different cost models, and different rules for what belongs in them. Treating them as separate surfaces makes the decision auditable.
 
 ## Surface 1: YAML header (frontmatter)
 
@@ -127,7 +127,7 @@ Collapsing the markdown wrapper into the YAML loses the priming surface. A reade
 
 - **Markdown numbered list for ordered operations.** Drifts under edits; carries no `capture:` / `tell_user:` / `wait_for_user:` structural primitives. Use the actions pattern (embedded YAML `steps:`).
 
-- **Backticks inside embedded YAML strings.** Plain YAML scalars fail to parse with backticks. Use double-quoted strings for short content or YAML folded block scalars (`>-`) for multi-sentence content.
+- **A plain YAML scalar that starts with a backtick.** The backtick is a reserved indicator, so a plain scalar cannot begin with one. Backticks later in the scalar parse fine. Use double-quoted strings for short content or YAML folded block scalars (`>-`) for multi-sentence content.
 
 - **Schema-flexible content forced into YAML.** A single narrative paragraph encoded as `description: |` plus `summary: |` plus `detail: |` is not better than the paragraph. Use embedded YAML when the content has a shape worth asserting; not as a stylistic default.
 

@@ -47,8 +47,9 @@ Change:
 - Scope the exclusion to the task folder, not the project.
 - Make it one-directional: the dashboard yields, the harness never refuses.
   `/task work <ref>` registers a hold on that task only. The scheduler will not
-  START a run on a held task. If a run is already live on that task, `/task
-  work` prints one notice line (run id, how to cancel it) and proceeds unchanged.
+  START a run on a held task. If a run is already live on that task,
+  `/task work` prints one notice line (run id, how to cancel it) and proceeds
+  unchanged.
 - Release the hold when the session ends or on Re-check, as designed.
 - With no dashboard online, the handshake stays a no-op.
 - Add a test that `/task work` on task B succeeds while a run is live on task A

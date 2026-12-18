@@ -44,7 +44,7 @@ Three rules govern how the agent executes a step sequence.
 
 ## Facade script convention
 
-When an action requires 3 or more sequential tool calls that always run together, wrap them in a single facade-script subcommand rather than emitting each tool call separately. The script outputs YAML so the agent can report status cleanly.
+When an action requires 3 or more sequential tool calls that always run together, wrap them in a single facade-script subcommand rather than emitting each tool call separately, unless the user benefits from seeing per-step progress. The script outputs YAML so the agent can report status cleanly.
 
 Reasons to facade:
 
@@ -135,7 +135,7 @@ actions:
           Index regenerated.
           - records: <record_count>
           - build duration: <build_duration_seconds>s
-          - validation: <validation_status>
+          - validation: <validation_status> (<validation_errors>)
 ```
 
 This action has only two tool calls and one user message. It does not warrant a facade script -- the cost of batching is roughly equal to the cost of two narrated tool calls. Facade scripts pay off at 3+ tool calls.
@@ -153,7 +153,7 @@ A document that declares actions can be mechanically checked against:
 - Every action has a `description` (one sentence).
 - Every action has a `steps:` list with at least one entry.
 - Each `tool:` step names a tool referenced elsewhere in the document (no dangling tool references).
-- `capture:` fields are referenced in later step commands (no captures that go unused).
+- `capture:` fields are referenced by a later step, in its `command` or its `tell_user` message (no captures that go unused).
 - `tell_user` messages reference captured fields via `<field_name>` placeholders that match a prior `capture:` entry.
 
 These checks are mechanical; an audit script consuming the action records can assert each invariant.

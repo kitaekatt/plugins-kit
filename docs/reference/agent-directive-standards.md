@@ -170,10 +170,10 @@ weight.
 |---|---|---|
 | `plugins/bootstrap/bootstrap_lib/engine.py` `_auto_agent_directive` | AD-2, AD-3 | Replaced "This is fleet policy" with a citation of the contract doc and the routing function, and "Do NOT wait for the user to say 'fix-all'" with an explicit statement that the user may review or stop. Guarded by `tests/bootstrap/test_two_outcome.py::test_auto_directive_meets_agent_directive_standards`. |
 | `plugins/bootstrap/skills/bootstrap/references/remediation-reference.md` (AUTO bullet) | AD-2, AD-3 | The doc-side twin, and the citation target of the above -- so it had to be fixed first or the replacement would have pointed at the same defect. |
-| `plugins/unreal-kit/hooks/userpromptsubmit/ue-console-cmd.sh` | AD-4 | Now reports the call's outcome: acknowledge briefly on success, state the error on failure, "never report a success you have not observed". Dropped "Silently". |
+| `plugins/unreal-kit/hooks/userpromptsubmit/ue-console-cmd.sh` | AD-4 | Reports the call's outcome: acknowledge briefly on success, state the error on failure, "never report a success you have not observed". Dropped "Silently". |
 | `plugins/p4-kit/skills/p4-code-review/SKILL.md` | AD-1 | Rejected issues are still not detailed, but a one-line count is stated. |
 | `plugins/git-kit/skills/git-code-review/SKILL.md` | AD-1 | Same change; the two lines were byte-identical. Both files are GENERATED from `scripts/gen_code_review_skills.py` -- the first attempt hand-edited the rendered output and was caught by `tests/bootstrap/code_review/test_skill_drift.py`. Fix the template. |
-| `plugins/awesome-kit/skills/verbose-updates/SKILL.md` (3 sites) | AD-2 | "the plan authorizes it" named no artifact. Now names the task's `plan.md` or the plan approved in-session, AND states that an agent who cannot name one does not hold the authorization -- which is what makes the claim falsifiable rather than merely more specific. Committed to `dev` without a version bump, to ride with the next `awesome-kit` publish. |
+| `plugins/awesome-kit/skills/verbose-updates/SKILL.md` (3 sites) | AD-2 | "the plan authorizes it" named no artifact. Names the task's `plan.md` or the plan approved in-session, AND states that an agent who cannot name one does not hold the authorization -- which is what makes the claim falsifiable rather than merely more specific. Shipped with a later `awesome-kit` publish (origin/master carries the `plan.md` wording). |
 
 ### Defensible -- checked, no change owed
 

@@ -66,17 +66,14 @@ entry under a core id with another harness or a `base_url`.
 
 ## Prefixes
 
-Declarations name ids directly. Two prefixes predate this format and are
-deprecated:
+Declarations name ids directly. Two prefixes predate this format and are retired:
 
-| Prefix | Meaning when accepted |
+| Prefix | Former meaning |
 |---|---|
 | `agent:<id>` | the same model as `<id>` |
 | `peer:<id>` | a reachable peer model of `<id>`: same tier, different model family |
 
-A site that accepted a prefix before this format still accepts it and rewrites
-it to an id before dispatch. A site added after this format does not accept
-either prefix. To the validator a prefixed entry is an ordinary string.
+No site accepts either prefix. A prefixed entry is an ordinary string to the validator and an ordinary unknown id at dispatch, so it resolves to nothing.
 
 ## Validation
 

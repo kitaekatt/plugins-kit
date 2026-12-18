@@ -11,8 +11,10 @@ in context, with every load-bearing claim marked. Then verify in the
 background and reconcile. The user is present; every foreground tool call
 before the answer is time they are sitting there watching a spinner.
 
-Presence (`user-present` / `user-afk`) is defined once, in the consumer's own
-CLAUDE.md; this skill is the present-mode procedure for one question shape.
+Presence (`user-present` / `user-afk`) is defined in orchestrate's lexicon
+(`plugins/awesome-kit/skills/orchestrate/references/lexicon.md`, Operating
+context); this skill is the present-mode
+procedure for one question shape.
 If no governing context defines presence, treat the user as user-present
 unless they dismissed you or have gone quiet; otherwise treat them as
 user-afk.

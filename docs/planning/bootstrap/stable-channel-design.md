@@ -890,7 +890,7 @@ is no unfloored edge after the first post-ledger publish); too tight -> a
 provider advances further than strictly needed (over-update side, visible in
 the action line, harmless); too loose (maintainer override error) -> the
 same runtime failure that exists today without the feature, loud at the
-`bootstrap_guard`/import layer, corrected by fixing the override. Records
+`bootstrap_guard` or import layer, corrected by fixing the override. Records
 predating the ledger have no floors: fail-open -- no floor, no constraint,
 advance normally.
 

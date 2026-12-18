@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-**plugins-kit** is the **development repository** (source of truth) for the plugins-kit Claude Code marketplace. It contains the source code for all plugins in the marketplace. Published plugins: **awesome-kit** (plugin-ecosystem poster, orchestrate, debug-context, verbose-updates), **bootstrap** (dependency management), **bootstrap-stuck-fix** (temporary remediation shim for a wedged bootstrap registry record), **cache-kit** (cache-usage reporting from transcripts), **claude-ui-kit** (status line + /statusline, per-repo desktop theme), **clean-code-kit** (report-only code audit: duplication and complexity lanes over pinned forks of dryer and crapper), **git-kit** (Git/GitHub multi-agent code review + gh bootstrap), **hue-kit** (Philips Hue layered-scene framework: bridge sync, YAML scenes, meta-group solver), **p4-kit** (Perforce multi-agent code review), **pdf-kit** (HTML-to-PDF via headless Chromium), **presence-kit** (whether the user is at the keyboard, away or has handed work over, and how Claude waits, asks and recaps because of it: afk, autonomous and recap skills plus a Stop hook), **relaunch-kit** (restart Claude Code for real: the `clauder` launcher resumes the session or starts a hand-off session in the same terminal, the `/restart` skill, and a hooks module that requests the exit), **secrets-kit** (fleet secrets provisioning), **skills-kit** (verb x artifact authoring/audit matrix for skills + CLAUDE.md, folded into a single domain-skill: /md-domain, plus knowledge-encoding, update-documentation, materialized-output), **task-kit** (file-backed task folders: the `task` skill and its CLI), **unreal-kit** (Unreal Engine Python API automation), **workflow-kit** (declarative .workflow.yaml compiler and node strategies), and **llm-kit** (consolidation of the former llm-scripting-kit, job-kit and content-pipeline-kit plugins (deleted) under the library `llm_kit`, released as the `katsoft-llm-kit` package; design `docs/reference/llm-kit-architecture.md`, plans `docs/planning/llm-kit/implementation-plan.md` and `docs/planning/llm-kit/migration-plan.md`; the library source and source tests live in [katsoft-libs](https://github.com/kitaekatt/katsoft-libs); this repository's plugin and integration tests consume released PyPI packages; the user authorized publishing llm-kit at any time without asking (2026-10-17), there is no stability gate (user ruling 2026-10-17); the old plugins were deleted at the user's direction). Dev-only (not published, `published: false`): **prototypes** (inactive experimental nursery/archive) and **yaml-data-editor-kit**.
+**plugins-kit** is the **development repository** (source of truth) for the plugins-kit Claude Code marketplace. It contains the source code for all plugins in the marketplace. Published plugins: **awesome-kit** (plugin-ecosystem poster, orchestrate, debug-context, verbose-updates, arewedone), **bootstrap** (dependency management), **bootstrap-stuck-fix** (temporary remediation shim for a wedged bootstrap registry record), **cache-kit** (cache-usage reporting from transcripts), **claude-ui-kit** (status line + /statusline, per-repo desktop theme), **clean-code-kit** (report-only code audit: duplication and complexity lanes over pinned forks of dryer and crapper), **git-kit** (Git/GitHub multi-agent code review, opt-in worktree lifecycle + gh bootstrap), **hue-kit** (Philips Hue layered-scene framework: bridge sync, YAML scenes, meta-group solver), **p4-kit** (Perforce multi-agent code review), **pdf-kit** (HTML-to-PDF via headless Chromium), **presence-kit** (whether the user is at the keyboard, away or has handed work over, and how Claude waits, asks and recaps because of it: afk, autonomous and recap skills plus a Stop hook), **relaunch-kit** (restart Claude Code for real: the `clauder` launcher resumes the session or starts a hand-off session in the same terminal, the `/restart` skill, and a hooks module that requests the exit), **secrets-kit** (fleet secrets provisioning), **skills-kit** (verb x artifact authoring/audit matrix for skills + CLAUDE.md, folded into a single domain-skill: `/skills-kit:md-domain`, plus knowledge-encoding, update-documentation, materialized-output), **task-kit** (file-backed task folders: the `task` skill and its CLI), **unreal-kit** (Unreal Engine Python API automation), **workflow-kit** (declarative .workflow.yaml compiler and node strategies), and **llm-kit** (consolidation of the former llm-scripting-kit, job-kit and content-pipeline-kit plugins (deleted) under the library `llm_kit`, released as the `katsoft-llm-kit` package; design `docs/reference/llm-kit-architecture.md`, plans `docs/planning/llm-kit/implementation-plan.md` and `docs/planning/llm-kit/migration-plan.md`; the library source and source tests live in [katsoft-libs](https://github.com/kitaekatt/katsoft-libs); this repository's plugin and integration tests consume released PyPI packages; the user authorized publishing llm-kit at any time without asking (2026-10-17), there is no stability gate (user ruling 2026-10-17); the old plugins were deleted at the user's direction). Dev-only (not published, `published: false`): **prototypes** (inactive experimental nursery/archive) and **yaml-data-editor-kit**.
 
 This repo is a **Claude Code plugin marketplace** -- it extends Claude Code with skills, commands, and hooks via the `.claude-plugin/marketplace.json` manifest. Plugins are loaded either via `--plugin-dir` (local development) or `enabledPlugins` in settings (production installs from the remote repo).
 
@@ -60,11 +60,11 @@ plugins-kit/                          # Marketplace root
 | `plugins/bootstrap/bootstrap.json` | Bootstrap plugin's own manifest |
 | `plugins/bootstrap/skills/bootstrap/references/engine-internals.md` | Bootstrap engine internals |
 | `docs/reference/shared-lib-architecture.md` | Six findings about the `shared_libs` mechanism (standalone-broadcast collisions, verify-after-write, no revocation, no version marker, `sys.modules` staleness, a duplicated standalone-interpreter path), reviewed 2026-09-20; four open, verify-after-write fixed in bootstrap 0.123.0, `sys.modules` staleness fixed in bootstrap 0.140.0 |
-| `docs/planning/bootstrap/MILESTONES.md` | Development milestones and progress |
+| `docs/planning/bootstrap/MILESTONES.md` | Development milestones and progress. Search when tracing when a bootstrap capability landed. |
 | `docs/reference/distributed-truth.md` | Principles for shared state across the user's machines: git is the truth, one writer per file, verify only what you observe, never block on unverifiable state |
 | `docs/reference/adapters.md` | Current adapter guidance: model-task selection, corpus independence, admission, artifact contract, and task-skill ownership at the emitter |
 | `docs/reference/adapters-negative-results.md` | Closed adapter experiments, disqualified candidates, cost rejections, and explicitly unmeasured deferrals |
-| `docs/planning/adapters/adapter-design.md` | Historical md-audit adapter design record and measurement tables; the task skill owns the adapter and enforces it at the emitter |
+| `docs/planning/adapters/adapter-design.md` | Historical md-audit adapter design record and measurement tables; the task skill owns the adapter and enforces it at the emitter. Search when you need a past adapter measurement. |
 | `docs/reference/clean-code-kit-forks.md` | clean-code-kit's tool forks (dryer, crapper, mutator), their `clean-code-kit` integration branches, and how a tool pin is moved |
 | `tests/bootstrap/` | All bootstrap tests (mirrors bootstrap_lib/ structure) |
 
@@ -295,7 +295,7 @@ the remaining known escapes:
 
 **Bypassable at your discretion.** This is a default, not a hard gate. Trivial changes -- a version-only bump, a doc/CLAUDE.md edit, a single-file mechanical fix -- don't need a smoke session; skip it and say so. Publishing does not silently waive validation, but you may explicitly bypass when the change can't plausibly break a runtime surface.
 
-**A nested `claude -p` child under a scratch HOME/USERPROFILE is not logged in.** The macOS keychain lookup follows HOME, so a child launched that way exits with "Not logged in", and copying only the non-secret `oauthAccount` section of `~/.claude.json` does not fix it. The permission classifier refuses keychain workarounds -- symlinking `~/Library/Keychains` into the scratch HOME, a metadata-only `security find-generic-password` probe -- as credential access, even under owner authorization. What works: an owner-generated `claude setup-token` token passed only as the child's `CLAUDE_CODE_OAUTH_TOKEN` environment variable, never written to disk. A real HOME is not a safe substitute -- llm-kit's usage-verdict cache and the Codex sessions directory both derive from `Path.home()`, so a real HOME reads and writes real quota state and real session history regardless of other config variables. Worked example: docs/planning/quota-resilient-dispatch/drill-report.md (Layer B, 2026-09-24).
+**A nested `claude -p` child under a scratch HOME/USERPROFILE is not logged in.** The macOS keychain lookup follows HOME, so a child launched that way exits with "Not logged in", and copying only the non-secret `oauthAccount` section of `~/.claude.json` does not fix it. The permission classifier refuses keychain workarounds -- symlinking `~/Library/Keychains` into the scratch HOME, a metadata-only `security find-generic-password` probe -- as credential access, even under owner authorization. What works: an owner-generated `claude setup-token` token passed only as the child's `CLAUDE_CODE_OAUTH_TOKEN` environment variable, never written to disk. A real HOME is not a safe substitute -- llm-kit's usage-verdict cache and the Codex sessions directory both derive from `Path.home()`, so a real HOME reads and writes real quota state and real session history regardless of other config variables. Worked example: [drill-report.md](docs/planning/quota-resilient-dispatch/drill-report.md). Search when reproducing the scratch-HOME login failure, for "Layer B".
 
 ### Anti-pattern: creating a branch, or switching the one that is checked out
 
@@ -564,30 +564,7 @@ comments are added to shipped files for this purpose.
 
 ## Python interpreter variables
 
-Every other Python call site -- shipped plugin scripts, hooks, manifest
-commands, skill examples, and any command documented for a CONSUMER project --
-invokes Python through two environment variables bootstrap exports, never
-bare `python`/`python3`/`py` and never `uv run python`:
-
-    # Project code -- prefers the project's own venv, falls back to bootstrap's:
-    "${BOOTSTRAP_PROJECT_PYTHON:-${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}}"
-
-    # Bootstrap/plugin machinery and stdlib-only glue -- always the bootstrap interpreter:
-    "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}"
-
-Project calls DEFAULT to the project's own venv, then to the bootstrap
-interpreter, and are never forced past that. Bootstrap's own code -- the
-SessionStart hook, levers, hook scripts bootstrap ships -- is FORCED to run
-under the same interpreter every time, using the deterministic-path-first
-chain above instead of either variable form. The Debugging section's engine
-invocation below is an instance of the forced case:
-`"$BOOTSTRAP_PYTHON" plugins/bootstrap/engine/bootstrap_engine.py ...`, never
-`uv run python` -- the engine is bootstrap's own code.
-
-Contract, the full visibility table across every surface, per-shell
-copy-paste forms, and the opt-outs: the `/bootstrap` fact `python_interpreter`
-and `plugins/bootstrap/skills/bootstrap/references/python-interpreter.md`.
-Guard: `tests/repo-scripts/test_python_invocation_standard.py`.
+Consumer-facing and shipped Python call sites use `BOOTSTRAP_PROJECT_PYTHON` / `BOOTSTRAP_PYTHON` (forced form for bootstrap's own code, e.g. the Debugging engine command), never bare python or `uv run python`. Must read when writing such a call site: `plugins/bootstrap/skills/bootstrap/references/python-interpreter.md`. Guard: `tests/repo-scripts/test_python_invocation_standard.py`.
 
 **Shell scripts must survive bash 3.2 and zsh.** `/bin/bash` on macOS is bash
 3.2 (no bash 4+ since the licence change, and none at all without Homebrew),
@@ -665,7 +642,7 @@ Corollary for verification, and the part most often skipped: **a plugin change i
 
 ### Hook JSON Format & Plugin Cache Layout
 
-The Claude Code hook-JSON output contract (exit-code semantics, universal fields, the per-event decision table, the `hookSpecificOutput` rule) and the on-disk plugin cache/registry layout (`~/.claude/plugins/` paths) are static CC platform reference -- see [docs/reference/claude-code-plugin-platform.md](docs/reference/claude-code-plugin-platform.md). Canonical upstream: https://code.claude.com/docs/en/hooks.
+The Claude Code hook-JSON output contract (exit-code semantics, universal fields, the per-event decision table, the `hookSpecificOutput` rule) and the on-disk plugin cache/registry layout (`~/.claude/plugins/` paths) are static CC platform reference -- see [docs/reference/claude-code-plugin-platform.md](docs/reference/claude-code-plugin-platform.md) for hook output and session environment, and [docs/reference/claude-code-plugin-registry.md](docs/reference/claude-code-plugin-registry.md) for the cache and registry layout. Canonical upstream: https://code.claude.com/docs/en/hooks.
 
 The one plugins-kit-specific wrinkle to keep in mind: bootstrap runs in a **background mode** -- the engine writes output to a pending file that the UserPromptSubmit hook re-emits as its own stdout, because Stop hooks don't support `hookSpecificOutput` (so UserPromptSubmit carries the `additionalContext` for Claude).
 
@@ -738,8 +715,7 @@ Link model, the task-CLI contract, and the 0.35.0 misreporting bug:
 
 Insight index. Each line is an insight id and its summary; the full record
 (keywords, detail, gotchas, origin, dates) is under that id in
-[docs/reference/root-insights.md](docs/reference/root-insights.md). Read the
-record when an insight applies.
+[docs/reference/root-insights.md](docs/reference/root-insights.md). Search when an insight applies, for its id.
 
 - `suite_green_is_host_dependent`: "The full suite is green" is a per-HOST claim, not a repo fact. Establish a baseline at the merge-base on YOUR machine before treating any failure as your regression -- and when mocking the platform, mock the ARCH too, not just the OS.
 - `bootstrap_json_for_deps`: Plugin Python dependencies are declared in bootstrap.json + pyproject.toml and installed by the bootstrap engine using uv. Do not run pip / python -m venv manually.
@@ -764,9 +740,9 @@ record when an insight applies.
 - `no_build_machinery_in_published_plugins`: Everything under plugins/<name>/ is copied to a consumer's plugin cache. Keep plugins-kit build machinery out -- ask "who reads this on a machine that is not ours", and if the answer is nobody, it belongs in docs/, scripts/, or a task folder.
 - `never_unstage_another_sessions_work`: Never unstage a file you did not stage, outside one narrow mechanically-checkable exception. Use `git commit -F <msg> -- <your paths>` to scope a commit without touching a shared index -- the index has no history, so undoing someone's staging destroys the only record of their decision.
 - `never_create_or_switch_branches`: Stay on dev -- never create a branch or move the checked-out branch. The working tree is shared with concurrent agent sessions, so a branch switch silently redirects THEIR commits onto your branch.
-- `orchestrate_routing_deferred_evidence`: The routing policy in orchestration.yaml rests on seven UNMEASURED assumptions, recorded as a dated ledger in docs/planning/orchestrate/deferred-evidence-experiments.md -- read it before changing a routing row on the strength of an assumption it lists.
+- `orchestrate_routing_deferred_evidence`: The routing policy in orchestration.yaml rests on seven UNMEASURED assumptions, recorded as a dated ledger in docs/planning/orchestrate/deferred-evidence-experiments.md -- search it when changing a routing row on the strength of an assumption it lists.
 - `codex_dispatch_is_silent_on_failure`: Every way a codex dispatch can be misconfigured fails SILENTLY at exit 0, so codex machinery is built to refuse bad input rather than trust it. There are TWO paths to codex -- the completion seam (CodexCliBackend) and orchestrate rendering a `codex exec` argv for the agent to run -- and orchestrate does not call the seam, but it DOES reach `llm_kit.adapters.codex_command` (the one owner of codex command construction, which `bootstrap_lib.codex` aliases) through CodexAdapter.
-- `stale_editable_self_install`: RESOLVED. A plugin venv's editable self-install .pth used to keep pointing at the previous version's cache dir, so a plugin's OWN venv could silently execute a superseded release. bootstrap's venv_check now detects it on the recorded path and re-syncs; the durable lesson is the detection ARGUMENT, not an open defect.
+- `stale_editable_self_install`: RESOLVED. Before 2026-08-21 a plugin venv's editable self-install .pth could keep pointing at the previous version's cache dir, so a plugin's OWN venv could silently execute a superseded release. Since 2026-08-21, bootstrap's venv_check detects it on the recorded path and re-syncs; the durable lesson is the detection ARGUMENT, not an open defect.
 - `bootstrap_python_interpreter_variables`: Every Python call site outside plugins-kit's own maintainer commands invokes Python through `BOOTSTRAP_PYTHON` / `BOOTSTRAP_PROJECT_PYTHON`, never bare `python`/`python3`/`py` and never `uv run python` -- the engine exports both every pass, the SessionStart hook writes both into every Claude session before any skip gate, and shell integration keeps `BOOTSTRAP_PROJECT_PYTHON` current per directory in a terminal.
 - `claude_plugin_root_not_in_bash`: `CLAUDE_PLUGIN_ROOT` is substituted by Claude Code in three surfaces (a hooks.json `command:`, a skill `!` preload, a plugin skill's markdown body and `allowed-tools` Bash rules) and is UNSET in the Bash tool's environment, so a command an agent types or copies from any other document runs it as `/scripts/x.py`. There, an agent-typed command anchors on the bootstrap-exported `<PLUGIN>_ROOT` with a `:?` guard instead.
 - `windows_spawn_no_detached_process`: On Windows, detach a background child with CREATE_NO_WINDOW (plus CREATE_NEW_PROCESS_GROUP), never DETACHED_PROCESS. A DETACHED_PROCESS child has no console, so every console program it starts gets a new VISIBLE console window.

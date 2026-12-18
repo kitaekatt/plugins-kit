@@ -31,14 +31,15 @@ become silence-on-absence edges.
 
 **Detection.** Answer Q1 from the action's real no-B path. Then locate the
 consuming `SKILL.md`. Reject enabling when either check fails.
-**Origin.** The survey found REQUIRED edges across the shipped plugins. Job-kit
-and yaml-data-editor-kit also have no consuming skill. The table below gives evidence.
+**Origin.** The survey found REQUIRED edges across the shipped plugins; the
+[shipped-instances table](enabling-shipped-instances.md) gives evidence. The
+dev-only yaml-data-editor-kit has no consuming skill.
 
 ### EN-2 -- The consuming skill owns the probe and the invocation grants consent
 
 The probe lives in the consuming skill's `scripts/` directory or in a callable
 that its script invokes. The skill body states when to run it and where to put
-non-empty stdout. Apply the consent rules below.
+non-empty stdout. Apply the consent rules in [enabling consent](enabling-consent.md).
 
 **Detection.** Trace every probe caller to the consuming `SKILL.md` or an exact
 child-skill invocation that it emits. Identify the command, condition, and stdout destination.
@@ -77,7 +78,8 @@ review skills probe md-domain lane files after catalog discovery
 
 ### EN-4 -- Present discloses, absent and too old are silent
 
-Apply "Permitted disclosure" and "Silence, scope, and revocation" below.
+Apply "Permitted disclosure" and "Silence, scope, and revocation" in
+[enabling consent](enabling-consent.md).
 Present stdout discloses the capability and points to its instructions. Absent
 and too-old stdout is empty.
 
@@ -98,8 +100,8 @@ when B's absence makes the artifact read false. Enabling is the narrower true-ar
 
 A rendered policy that claims to list every backend must disclose a missing
 registry. That case remains DEGRADE WITH DISCLOSURE under the parent contract.
-A `Consult seats` section that does not appear makes no claim. That case uses
-silent enabling.
+A policy that makes no claim about presence-kit stays true when the presence
+probe prints nothing. That case uses silent enabling.
 
 **Detection.** Read the no-B artifact without outside information. If it implies
 that B participated or that an incomplete list is complete, apply the parent contract.
@@ -111,8 +113,8 @@ sub-case is introduced here and is induced from the md-domain claim probe.
 
 ### EN-6 -- Consent ends with the skill invocation
 
-Apply "Silence, scope, and revocation" below. Run a fresh probe for each
-invocation. Hooks, startup paths, and unprompted renderers cannot call it.
+Apply "Silence, scope, and revocation" in [enabling consent](enabling-consent.md).
+Run a fresh probe for each invocation. Hooks, startup paths, and unprompted renderers cannot call it.
 
 **Detection.** Search for every probe caller and every cache read or write.
 Confirm that no hook or startup path reaches the probe. Invoke the skill twice
@@ -149,111 +151,11 @@ come from the md-domain review fallbacks. CLI fixtures are introduced here.
 
 ## Consent
 
-Consent is a scoped opt-in to a skill's way of operating. Installation alone
-does not admit an enabling disclosure into context.
-
-### What grants consent
-
-- A user-invoked skill grants consent to the enabling scripts embedded in that
-  skill for that invocation.
-- A Claude-invoked skill also qualifies when the current request or a loaded
-  instruction file permits that invocation. The invocation does not create or
-  enlarge that permission.
-- Consent follows an exact child-skill invocation emitted by a consented skill
-  as part of the same operation. Skills emitted by `task work` qualify because
-  the user selected the workflow that emits them.
-
-### What does not grant consent
-
-SessionStart hooks, UserPromptSubmit injections, and unprompted rendering do
-not grant consent because no skill invocation selected them. Running a probe
-"just in case" also does not qualify.
-
-Bootstrap's SessionStart output does not receive consent under this model. Its
-separate fix-all and notice rules remain out of scope.
-
-### Permitted disclosure
-
-An enabling script can advertise only after it detects the capability and the
-discovery-shape evidence that it is current enough: a frontier symbol, a capability
-heading or lane entry point, or a CLI subcommand, flag, or entry point.
-
-The complete injected output must contain no more than three non-empty lines.
-
-The output can state that the capability exists and point to its how-to. A
-pointer can name a skill, a reference path, or a CLI `--help` command. The
-pointer must resolve in the detected capability.
-
-The output must contain no procedure, option catalog, example, or copied manual
-text.
-
-### Silence, scope, and revocation
-
-An absent or too-old capability produces zero disclosure lines. The injection
-never renders "B is not installed" or an equivalent message.
-
-The probe must distinguish absent from too old in its log or through
-`--explain`. That distinction never enters the injected disclosure. This rule
-uses the three-state model in
-[optional-plugin-dependencies](optional-plugin-dependencies.md).
-
-This silence applies only to enabling advertisements. It does not replace
-artifact disclosures required by
-[optional-plugin-dependencies](optional-plugin-dependencies.md).
-
-Consent ends when the invocation that granted it ends. A later invocation must
-run its own probe.
-
-Probe output must not be cached for reuse across invocations or sessions. When
-a skill stops being invoked, its enabling scripts stop admitting disclosures.
-
-### Reviewer checks for consent
-
-- Trace every probe caller. A hook, startup path, or unprompted renderer that
-  reaches the probe is a consent violation.
-- Test present, absent, and too-old states. Absent and too-old stdout must be
-  empty, while diagnostics must distinguish them.
-- Count non-empty output lines and inspect their content. More than three
-  lines, embedded how-to, or reused output violates this contract.
-
-## Worked instance: consult seats
-
-The first deliberate design uses llm-kit as the owner and
-`awesome-kit:orchestrate` as the consuming skill. Its owner contract is a
-`discover_seats` callable. Each classified entry supplies tier and family.
-
-The enabling probe emits no more than three lines that disclose the callable and
-point to its use. The consuming script can then call it and render a `Consult
-seats` section. It classifies entries as UP or BESIDE relative to the current
-agent. An unclassified entry is never BESIDE.
-
-For absent, too-old, or stale owner state, the probe emits no disclosure and
-the section does not appear. The remaining orchestration policy stays true
-because it does not claim that a missing `Consult seats` section lists every
-available backend.
-
-This instance evolves the script-side registry detection without
-depending on its exact implementation
-(`plugins/awesome-kit/skills/orchestrate/scripts/orchestration_guidance.py`).
-The registry renderer's disclosed degradation remains the contrast case under
-EN-5
-(`plugins/awesome-kit/skills/orchestrate/references/configuration.md`).
+Must read when writing or reviewing a probe caller, its output, or its caching: [enabling consent](enabling-consent.md).
 
 ## Applying the contract to the shipped instances
 
-| Surveyed instance | Restatement in contract terms | Finding |
-|---|---|---|
-| skills-kit -> git-kit md-domain claim | The owner skill is discovered by exact catalog name. The consuming review skill conditionally claims Markdown and uses md-domain lane entry points. (`plugins/git-kit/skills/git-code-review/SKILL.md`, `plugins/git-kit/skills/git-code-review/references/md-domain-review.md`) | Closest exact probe fit. The enabling advertisement is silent when absent. Any review-artifact degradation note remains under the parent's Q2. |
-| skills-kit -> p4-kit md-domain claim | The owner skill is discovered by exact catalog name. The consuming review skill conditionally claims Markdown and uses md-domain lane entry points. (`plugins/p4-kit/skills/p4-code-review/SKILL.md`, `plugins/p4-kit/skills/p4-code-review/references/md-domain-review.md`) | Closest exact probe fit. It has the same two-layer contract shape as git-kit. |
-| llm-kit -> awesome-kit orchestrate registry render | The consumer script probes owner symbols before it adds registry rows. Agent-tool rows remain without the owner. (`plugins/awesome-kit/skills/orchestrate/scripts/orchestration_guidance.py`, `plugins/awesome-kit/skills/orchestrate/references/configuration.md`) | Near-fit only. The rendered policy claims completeness, so absent and too-old states need an in-artifact disclosure under the parent's Q2. |
-| llm-kit -> git-kit and p4-kit endpoint lanes | Each review wrapper distinguishes owner absence from a missing `review_lane.main` frontier and REFUSES the configured lane. (`plugins/git-kit/scripts/run_review_lane.py`, `plugins/p4-kit/scripts/run_review_lane.py`) | Does not fit. A requested lane cannot disappear silently while the review remains true as read. The parent REFUSE branch applies. |
-| llm-kit -> workflow-kit OpenRouter node | The runner directly imports the owner for the requested node. (`plugins/workflow-kit/bootstrap.json`, `plugins/workflow-kit/scripts/openrouter_run.py`, `plugins/workflow-kit/skills/workflow-kit/SKILL.md`) | Does not fit. The requested node cannot be omitted, and the runner has no frontier probe. |
-| skills-kit and bootstrap -> task-kit task and awesome-kit helper scripts | The task system hard-imports skills-kit APIs. Task-kit and awesome-kit each ship bootstrap guard modules. (`plugins/task-kit/bootstrap.json`, `plugins/task-kit/skills/task/scripts/task_system/task_items.py`, `plugins/awesome-kit/skills/orchestrate/scripts/bootstrap_guard.py`) | Does not fit. These are REQUIRED support edges, not optional skill disclosures. |
-| bootstrap -> git-kit and p4-kit review infrastructure | Both review systems use provisioning guards before required review scripts. (`plugins/git-kit/bootstrap.json`, `plugins/git-kit/scripts/prepare_review.py`, `plugins/p4-kit/bootstrap.json`, `plugins/p4-kit/scripts/prepare_review.py`) | Does not fit. Bootstrap is required review infrastructure. |
-| bootstrap -> unreal-kit | Unreal helpers import bootstrap configuration and path helpers. (`plugins/unreal-kit/bootstrap.json`, `plugins/unreal-kit/lib/unreal_stub.py`, `plugins/unreal-kit/custom_bootstrap.py`) | Does not fit. These are required infrastructure edges, not optional consuming-skill probes. |
-
-`task-kit:task` emitting `Skill(awesome-kit:orchestrate)` is a skill handoff
-across a declared plugin dependency (task-kit depends on awesome-kit). It is not an optional cross-plugin enabling edge.
+[Shipped enabling instances](enabling-shipped-instances.md). Search when classifying a surveyed cross-plugin edge or looking for a worked enabling instance.
 
 ## Anti-patterns
 
@@ -268,25 +170,7 @@ across a declared plugin dependency (task-kit depends on awesome-kit). It is not
 
 ## Reviewer checklist
 
-For every enabling edge that a change adds or edits:
-
-- [ ] EN-1 passes: Q1 answers yes and a consuming `SKILL.md` hosts the probe.
-- [ ] The probe lives in the skill's `scripts/` directory, or that script calls
-      the probe callable.
-- [ ] The skill body states when to run the probe and where to place stdout.
-- [ ] Every caller is downstream of a consented skill invocation.
-- [ ] Discovery uses the parent mechanics and probes the newest required
-      symbol, heading, entry point, subcommand, or flag.
-- [ ] Present stdout contains only a disclosure and a resolvable pointer.
-- [ ] Present stdout has no more than three non-empty lines.
-- [ ] Absent and too-old stdout are byte-empty. No absence message enters the
-      skill context.
-- [ ] `--explain` or a log distinguishes absent from too old.
-- [ ] The no-B artifact passes EN-5. If it does not, apply the parent's REFUSE
-      or DEGRADE WITH DISCLOSURE branch.
-- [ ] Tests cover present, absent, too old, and stale after uninstall.
-- [ ] No probe output is cached across invocations or sessions.
-- [ ] No hook, startup path, or unprompted renderer reaches the probe.
+Must read when reviewing a change that adds or edits an enabling edge: [enabling reviewer checklist](enabling-reviewer-checklist.md).
 
 ## Relationship to optional plugin dependencies
 

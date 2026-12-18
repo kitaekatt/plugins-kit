@@ -8,7 +8,7 @@ description: Use when checking, setting, or rotating the OpenRouter API key, or 
 
 # OpenRouter Account
 
-Manage the shared OpenRouter API key that other plugins and project scripts depend on. The key is stored in a user-scoped `.env` file at `$XDG_CONFIG_HOME/llm-kit/.env` (`~/.config/llm-kit/.env` when the variable is unset) and consulted by anything that imports `llm_kit` (today: loc-ops; future: any plugin that calls OpenRouter).
+Manage the shared OpenRouter API key that other plugins and project scripts depend on. The key is stored in a user-scoped `.env` file at `$XDG_CONFIG_HOME/llm-kit/.env` (`~/.config/llm-kit/.env` when the variable is unset) and consulted by anything that imports `llm_kit` (for example loc-ops, and any plugin that calls OpenRouter).
 
 ## Technique
 
@@ -63,7 +63,7 @@ technique_skill:
           action: Diagnose the failure class -- HTTP 401 means the key was revoked or rotated server-side (generate a new one at openrouter.ai/keys and re-run set-key); HTTP 402 means the key is valid but the account has no balance (top up at openrouter.ai/credits).
         - n: 5
           action: Re-run the CLI `status` to confirm OK.
-          expected: status reports OK with the key's label; bootstrap auto-clears last_validated.sha256 on the next successful /auth/key call, so no manual cache reset is needed.
+          expected: status reports OK with the key's label; bootstrap rewrites `last_validated.sha256` on the next successful /auth/key call, so no manual cache reset is needed.
       gotchas:
         - "`set-key` without `--key` requires an interactive hidden prompt Claude cannot supply; the user must run it (prefix with `!`)."
         - Precedence is env var > project .env > user .env. A project `.env` silently shadows the user-scoped file; use `which` to confirm the active source.
@@ -81,7 +81,7 @@ Do NOT use for translating strings, choosing models, debugging chunk failures, o
 
 ## The CLI
 
-The plugin ships one CLI, `llm-kit` (console script `llm_kit.cli:main`), with the groups `account`, `completion`, `models`, `jobs`, `pipeline`, `frontdoor`, `local` and `consent`. This skill covers the three key-management verbs of the `account` group; see README.md for the other groups. Everywhere below, a bare `status`, `set-key` or `which` means `llm-kit account <verb>`.
+The plugin ships one CLI, `llm-kit` (console script `llm_kit.cli:main`), with the groups `account`, `completion`, `models`, `jobs`, `pipeline`, `frontdoor`, `local`, `consent`, `graph`, `relay` and `runs`. This skill covers the three key-management verbs of the `account` group; see README.md for the other groups. Everywhere below, a bare `status`, `set-key` or `which` means `llm-kit account <verb>`.
 
 | Command | What it does |
 |---------|--------------|
@@ -128,9 +128,9 @@ Bootstrap will NOT have prompted for this at session start -- an OpenRouter key 
 
 **Key was rejected (HTTP 401)** -- the key was revoked or rotated on the OpenRouter side. Generate a new one at <https://openrouter.ai/keys> and re-run `set-key`. Old key value is overwritten.
 
-**Account out of credit (HTTP 402)** -- the key is valid but the account has no balance. Top up at <https://openrouter.ai/credits>. The next bootstrap session-start automatically clears the cached `last_validated.sha256` once a successful `/auth/key` call happens, so no manual cache reset is needed.
+**Account out of credit (HTTP 402)** -- the key is valid but the account has no balance. Top up at <https://openrouter.ai/credits>. The next bootstrap session-start rewrites `last_validated.sha256` once a successful `/auth/key` call happens, so no manual cache reset is needed.
 
-**Key loaded from the wrong place** -- run `which` to see which file Wins the precedence resolution (env var > project `.env` > user `.env` > the endpoint's configured `key_file`, source `key_file`). If the user wants the user-scoped file to win but a project file is shadowing it, delete the project file `which` names: `<project>/.llm-kit/.env`, `<project>/.local-data/plugins-kit/llm-scripting-kit/.env`, or `<project>/.local-data/llm-scripting-kit/.env` (the superseded location).
+**Key loaded from the wrong place** -- run `which` to see which file wins the precedence resolution (env var > project `.env` > user `.env` > the endpoint's configured `key_file`, source `key_file`). If the user wants the user-scoped file to win but a project file is shadowing it, delete the project file `which` names: `<project>/.llm-kit/.env`, `<project>/.local-data/plugins-kit/llm-scripting-kit/.env`, or `<project>/.local-data/llm-scripting-kit/.env` (the superseded location).
 
 **Bootstrap plugin not installed** -- llm-kit declares a dependency on `plugins-kit:bootstrap`. If bootstrap isn't installed/enabled, the session-start credential check never runs, so `deferred_requirements.json` is absent and the preflight has no recorded statement to present. Without bootstrap the venv console script under Invocation is absent, because bootstrap never provisioned that venv. The shim the plugin ships at its own `bin/llm-kit` (`bin/llm-kit.cmd` on Windows), under the plugin's install directory, is what falls back to system Python, so run `status` through that shim and fall back to the two options above. Installing/enabling bootstrap restores the recorded diagnosis on the next session.
 
@@ -146,7 +146,7 @@ Bootstrap will NOT have prompted for this at session start -- an OpenRouter key 
 | `OPENROUTER_API_KEY` env var | Highest priority. Useful for CI / one-shot overrides. |
 | the endpoint's configured `key_file` | Lowest priority. A bare-value credential file (its whole, stripped content is the key), consulted only when every layer above misses. The escape hatch for a credential already materialized as a file (e.g. by secrets-kit) so it need not also be copied into a `.env`. Reported as source `key_file` by `which`. |
 | `~/.claude/plugins/data/plugins-kit/llm-kit/deferred_requirements.json` | Bootstrap's recorded diagnosis when the key is missing/rejected, including the verbatim ask the preflight presents. The engine writes it into llm-kit's own data directory after each session-start run of `custom_bootstrap.py`, and removes it once the key validates. |
-| `~/.claude/plugins/data/plugins-kit/llm-kit/last_validated.sha256` | Cache marker. Contains the SHA-256 of the last key that successfully validated, so subsequent sessions skip the network call when nothing changed. Safe to delete -- the next bootstrap re-validates. |
+| `~/.claude/plugins/data/plugins-kit/llm-kit/last_validated.sha256` | Cache marker. Contains the SHA-256 of the last key that validated and the time of that check, so later sessions skip the network call for about 7 days while the key is unchanged. Safe to delete -- the next bootstrap re-validates. |
 
 ## What this skill does NOT do
 

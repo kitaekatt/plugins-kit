@@ -70,7 +70,11 @@ Wrap calls in `llm_kit.pipeline.runtime.gate.AdaptiveGate` (or
 waited out, not failed. A caller with its own error types passes
 `is_backpressure=`, `retry_after=` (or `None`) and, around
 `llm_kit.pipeline.execution.deadlines.call_within_budget`, `not_admitted=deadlines.refused_before_dispatch`.
-Rules, defaults and the give-up behavior: `../CLAUDE.md`, "The adaptive gate".
+Constructor defaults: `base_s=30`, `cap_s=600`, `give_up_s=3600` and
+`recover_after=5`. A call still refused after `give_up_s` raises
+`EndpointBusyError`, and so does every later call. Quota, credit, auth,
+unreachable and all other non-backpressure errors pass through unchanged. Source:
+`../CLAUDE.md`, "The adaptive gate".
 
 ## Parallel dependency graphs, deadlines and the failure cache
 
@@ -78,8 +82,18 @@ Three stdlib-only run-layer pieces in `llm_kit.pipeline.execution`, each
 adoptable on its own: `ParallelGraphStrategy` / `scheduler` (dependency graph
 with capacity), `deadlines` (per-unit budget, run-wide circuit, deadline notes)
 and `failure_cache` (negative cache of deterministic failures). The consumer
-supplies the paths of the notes and cache files. Rules: `../CLAUDE.md`, "Parallel
-graph, deadlines and the failure cache".
+supplies the paths of the notes and cache files. Usage rules:
+
+- Run `call_within_budget` inside the gate,
+  `gate.run(lambda: call_within_budget(...))`, with `uncharged` accepting the
+  backpressure error and the gate built with
+  `not_admitted=deadlines.refused_before_dispatch`, as above.
+- `DeadlineCircuit` opens after `limit` consecutive units end on a deadline.
+- A `DeadlineNotes` entry orders work and never suppresses it.
+- `FailureCache` records only deterministic failures: never a deadline, an open
+  circuit, a transport error or backpressure.
+
+Source: `../CLAUDE.md`, "Parallel graph, deadlines and the failure cache".
 
 ## Durable waits
 

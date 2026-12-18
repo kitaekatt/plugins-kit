@@ -30,7 +30,7 @@ claude_md:
       - what the skills-kit plugin ships and how to use it
       - the canonical surfaces (standards docs, cohesion-principles, glossary, framework, schemas, scripts) and which to load when
       - the merge-gate convention for any change touching schemas or canonical references
-      - dependency posture (pyyaml via bootstrap.json + pyproject.toml, never manual pip)
+      - dependency posture (pyyaml, katsoft-llm-kit and katsoft-contracts via bootstrap.json + pyproject.toml, never manual pip)
     excludes:
       - shape decisions about md-domain itself (covered by skills/md-domain/CLAUDE.md)
       - audit-driven framework decision provenance (covered by skills/md-domain/references/provenance/)
@@ -147,6 +147,7 @@ claude_md:
 
           for f in plugins/*/skills/*/SKILL.md \\
                    plugins/skills-kit/skills/md-domain/CLAUDE.md \\
+                   plugins/skills-kit/skills/materialized-output/CLAUDE.md \\
                    plugins/skills-kit/skills_kit_lib/CLAUDE.md \\
                    plugins/skills-kit/CLAUDE.md \\
                    CLAUDE.md; do
@@ -165,12 +166,12 @@ claude_md:
         - HAVE_YAML
       origin: User directive 2026-04-28 codified in plugins-kit/CLAUDE.md; surfaced at plugin level during P5 (2026-04-30).
       added: "2026-04-30"
-      summary: skills-kit's only Python dependency is pyyaml; the plugin venv lives at ~/.claude/plugins/data/plugins-kit/skills-kit/.venv. audit.py degrades gracefully when pyyaml is unavailable (contract-staged state). For the cross-plugin dep-management rule, see plugins-kit/CLAUDE.md.
+      summary: skills-kit's Python dependencies are pyyaml, katsoft-llm-kit[config] and katsoft-contracts (pyproject.toml); the plugin venv lives at ~/.claude/plugins/data/plugins-kit/skills-kit/.venv. audit.py degrades gracefully when pyyaml is unavailable (contract-staged state). For the cross-plugin dep-management rule, see plugins-kit/CLAUDE.md.
       detail: |
         skills-kit-specific facts (the cross-plugin rule lives in plugins-kit/CLAUDE.md):
 
-        - bootstrap.json declares venv.check_imports = ["yaml"]; pyproject.toml
-          declares pyyaml in [project] dependencies.
+        - bootstrap.json declares venv.check_imports = ["yaml", "llm_kit"]; pyproject.toml
+          declares pyyaml, katsoft-llm-kit[config]>=2.1.0,<3 and katsoft-contracts>=1.0,<2 in [project] dependencies.
         - The plugin venv path is ~/.claude/plugins/data/plugins-kit/skills-kit/.venv.
         - audit.py degrades gracefully when pyyaml is unavailable (HAVE_YAML False) --
           the contract-staged state; mechanics in skills_kit_lib/CLAUDE.md
@@ -223,11 +224,11 @@ claude_md:
           audit.py --config: without pyyaml they exit 1.
     - id: audit_framework_paths_are_cross_plugin_api
       keywords: [audit-framework.md, audit-framework.yaml, cross-plugin consumers, breaking rename, md-domain references, awesome-kit, path contract]
-      summary: skills/md-domain/references/audit-framework.{md,yaml} are consumed BY PATH from awesome-kit -- renaming or moving them is a breaking cross-plugin change requiring consumer version bumps.
+      summary: skills/md-domain/references/audit-framework.md is consumed BY PATH from awesome-kit (plugins/awesome-kit/skills/plugin-ecosystem/SKILL.md); no awesome-kit file names audit-framework.yaml. Renaming or moving them is a breaking cross-plugin change requiring consumer version bumps.
       detail: |
-        awesome-kit references
-        plugins/skills-kit/skills/md-domain/references/audit-framework.md and
-        audit-framework.yaml by literal path (the shared audit framework is a
+        awesome-kit references plugins/skills-kit/skills/md-domain/references/audit-framework.md
+        by literal path (plugin-ecosystem SKILL.md); no awesome-kit file names
+        audit-framework.yaml (the shared audit framework is a
         cross-plugin API surface, not a private reference). Treat any
         rename/move/restructure of those two files like a breaking library
         change: update every consumer in the same release and bump the
@@ -267,7 +268,7 @@ claude_md:
         - node --check passes
         - parse error workflow
         - JSON string args
-      why: "coverage-detect.js and hierarchy-detect.js both shipped without the binding and were unrunnable from the day they were published -- every call died before the criteria guard and before the preflight, so no failure surfaced in any report. The defect survived the 0.46.0 publish because the campaign using coverage had worked around it with a plain opus agent handed the same refs.criteria path, which was recorded as an off-pin shortcut rather than as evidence the pinned path was broken. Fixed in 0.46.1; the eight older workflows all had the binding (skill-detect.js:118-123). THEN IT HAPPENED AGAIN: coverage-detect.js shipped unrunnable in 0.47.0 on the backtick shape and was caught only by the first real dispatch (fixed 0.47.1, with a regression test in tests/skills-kit/test_workflow_js_drift.py). That recurrence is why this rule now names the DISPATCH rather than a line to check: the 0.46.1 wording was followed to the letter -- the file did bind `let input = args`, and a session verified exactly that by reading -- which is precisely what made it look tested. The general lesson is the repo's never_hand_make_a_plugins_output rule applied to a lane: a plugin change is verified by the plugin doing the thing."
+      why: "coverage-detect.js and hierarchy-detect.js both shipped without the binding and were unrunnable from the day they were published -- every call died before the criteria guard and before the preflight, so no failure surfaced in any report. The defect survived the 0.46.0 publish because the campaign using coverage had worked around it with a plain opus agent handed the same refs.criteria path, which was recorded as an off-pin shortcut rather than as evidence the pinned path was broken. Fixed in 0.46.1; the eight older workflows all had the binding (e.g. skill-detect.js, `let input = args`). THEN IT HAPPENED AGAIN: coverage-detect.js shipped unrunnable in 0.47.0 on the backtick shape and was caught only by the first real dispatch (fixed 0.47.1, with a regression test in tests/skills-kit/test_workflow_js_drift.py). That recurrence is why this rule now names the DISPATCH rather than a line to check: the 0.46.1 wording was followed to the letter -- the file did bind `let input = args`, and a session verified exactly that by reading -- which is precisely what made it look tested. The general lesson is the repo's never_hand_make_a_plugins_output rule applied to a lane: a plugin change is verified by the plugin doing the thing."
     - rule: Surface a framework decision as a lessons-learned entry with surface / finding / follow-up provenance before the contract change ships. Land it in skills/md-domain/references/provenance/ (framework and standards decisions), skills/md-domain/CLAUDE.md (decisions about the skill's own shape), or skills_kit_lib/CLAUDE.md (validator-side decisions).
       keywords:
         - provenance

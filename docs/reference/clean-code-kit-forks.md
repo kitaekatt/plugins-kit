@@ -153,8 +153,8 @@ reads (`manifest.json` and `bundles/*.tar.zst` under
 4. Bump the plugin version in `plugins/clean-code-kit/.claude-plugin/plugin.json`
    and the same version in `pyproject.toml` (the two must match).
 5. Run `tests/clean-code-kit/` and smoke-test with `claudx`, then publish with
-   `scripts/publish.py` when the owner has given publish intent. Publishing is
-   owner-gated; the pin edit alone reaches no consumer.
+   `scripts/publish.py` once the change's code review is clean and its tests
+   pass. The pin edit alone reaches no consumer until that publish.
 
 After the release, bootstrap re-syncs the plugin venv and the provenance
 check passes against the pinned sha. A machine whose venv has not re-synced

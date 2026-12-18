@@ -37,7 +37,7 @@ below):
 Roughly half the core count is the sweet spot. `-n auto` is portable but not
 optimal on a many-core machine.
 
-### Current full-suite timing (macOS arm64, 2026-10-20)
+### Full-suite timing (macOS arm64, 2026-10-20)
 
 `uv run --extra dev pytest -n 12 -q` on Apple Silicon (arm64) took 975s (about
 16 min) before the 2026-10-20 speedups and 339s (about 5.5-6 min) after them,
@@ -118,11 +118,11 @@ the exported plugin roots and the harvest):
   inside a session with a redirected data tree it detached the CACHED
   `session-bootstrap.sh` against that tree. The cached hook's own stand-down is a
   glob on its `.claude/plugins/cache` path and does not match an install path
-  spelled through a `~/.claude` link. `harvest.main` now returns before any
+  spelled through a `~/.claude` link. `harvest.main` returns before any
   trigger runs when `CLAUDE_PLUGIN_TEST` is set, so none of the harvest, the
   import-crash retry or the mid-session install relaunch runs in a claudx
   session; the working copy's SessionStart pass provisions it.
-- **An inherited re-exec loop flag no longer pins a child to the wrong
+- **An inherited re-exec loop flag does not pin a child to the wrong
   interpreter.** `bootstrap_guard.reexec_under_plugin_venv` exports
   `_BOOTSTRAP_GUARD_VENV_REEXEC` with the interpreter it moved into as the
   value, and honors an inherited flag only when it names the interpreter this call
@@ -316,3 +316,18 @@ couple of minutes and is the only thing that distinguishes "I broke this" from "
 was already red here". A standing green claim is the most misleading kind of stale
 documentation, because it converts someone else's pre-existing failure into your
 apparent regression.
+
+## Bootstrap test layout
+
+All bootstrap modules have automated tests at the repo level in `tests/bootstrap/`.
+Tests use pytest and run via `uv run --extra dev pytest -v` from the repo root.
+
+**Structure**: Library modules get unit tests with direct imports. The engine gets
+integration tests that invoke `bootstrap_engine.py` as a subprocess (matching how the
+bash wrapper calls it). Shared fixtures in `tests/conftest.py` provide temporary data
+directories, manifest builders, and path helpers.
+
+**Why repo-level**: The bootstrap engine is cross-cutting infrastructure that will
+orchestrate multiple plugins. Tests need to span plugin boundaries (e.g. verifying
+engine+plugin manifest interactions), which doesn't fit inside any single plugin's
+directory.

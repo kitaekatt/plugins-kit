@@ -39,9 +39,9 @@ Three verbs, one substrate (standards):
   conventions into CLAUDE.md. Standards are authored from observation, not
   invented in a vacuum.
 - **Auditing** -- reviewing a whole file against standards and revising it to
-  compliance. (As of 2026-07-22: /md-domain audit.)
+  compliance. (As of 2026-07-22: /skills-kit:md-domain audit.)
 - **Review** -- reviewing a CHANGE against standards and revising it to
-  compliance. (As of 2026-07-22: git-kit /git-code-review and p4-kit /p4-code-review,
+  compliance. (As of 2026-07-22: /git-kit:git-code-review and /p4-kit:p4-code-review,
   whose CLAUDE.md-convention-aware reviewer quotes the violated rule
   verbatim.)
 

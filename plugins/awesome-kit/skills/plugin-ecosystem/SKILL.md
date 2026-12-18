@@ -2,6 +2,7 @@
 _schema_version: 1
 name: plugin-ecosystem
 author: christina
+skill-type: technique
 description: Use when generating or refreshing the Claude Code plugin ecosystem poster (16:9 HTML browser of marketplaces and plugins). Do NOT use for skill authoring.
 ---
 
@@ -41,7 +42,7 @@ When the user invokes the skill with an argument, map the keyword to the right C
 | `no-open`, "don't open" | `--no-open` |
 | `<name> marketplace`, "just the X marketplace", "only private-plugins", "filter to plugins-kit", "for marketplace X" | `--marketplace <name>` (repeat or comma-separate for multiple) |
 
-`--defaults` sources the on/off badge straight from project `bootstrap.json` declarations and ignores the operator's live `settings.json` toggles. Use it to depict "how this project ships" regardless of who's running the skill.
+`--defaults` ignores the operator's live `settings.json` toggles and falls back to project `bootstrap.json` declarations (the `states:` overrides in the user config and the marketplace `poster.yaml` still take precedence).
 
 `--marketplace NAME` restricts the poster to one (or several) opted-in marketplaces. When exactly one marketplace remains, the column grid collapses to a single centered column.
 
@@ -50,7 +51,7 @@ When the user invokes the skill with an argument, map the keyword to the right C
 A poster describes the MACHINE it is generated on: which marketplaces are installed, which plugins are enabled, and the operator's own title and tagline. A landing page checked into a marketplace's repo has to describe the SOURCE TREE instead, identically on whoever's machine builds it -- so every one of those inputs needs redirecting, and each flag below fixes a specific way the machine leaks onto the page:
 
 ```bash
-generate.py --marketplace plugins-kit \
+"${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${CLAUDE_SKILL_DIR}/scripts/generate.py" --marketplace plugins-kit \
             --marketplace-json plugins-kit=./.claude-plugin/marketplace.json \
             --poster plugins-kit=./.claude-plugin/poster.yaml \
             --config ./.claude-plugin/index-page.yaml \
@@ -88,11 +89,9 @@ Optional flags:
 - `--poster NAME=PATH` -- read NAME's `poster.yaml` from PATH instead of the cached clone, and treat NAME as opted in even with no clone installed.
 - `--registry PATH` -- read the plugin inventory from PATH instead of `~/.claude/plugins/installed_plugins.json`, and skip the `~/.claude/plugins/cache` fallback entirely. PATH has the same shape as `installed_plugins.json`.
 
-Stdlib only; the generated HTML is a single self-contained file.
-
 ## Data Model
 
-The poster pulls from four sources, each owned by a different party:
+The poster pulls from six sources, each owned by the party named in its row:
 
 | Layer | Owner | Where it lives |
 |-------|-------|----------------|
@@ -128,7 +127,7 @@ For each plugin, the badge is computed in this order (first match wins):
 2. `states:` map in the **marketplace's** `poster.yaml` (marketplace owner's declaration), keyed by short plugin name. This is where `required` normally lives -- the marketplace asserts structural facts about its own plugins.
 3. `enabledPlugins` in project `<cwd>/.claude/settings.local.json`, then `<cwd>/.claude/settings.json`, then `~/.claude/settings.json`. `true` -> on, `false` -> off.
 4. Project `<cwd>/.claude/bootstrap.json` declaration. `enabled: true` -> on, `install: manual` -> opt-in, anything else declared -> off.
-5. Default -> "unmanaged" (installed but neither enabled nor declared).
+5. Default -> "unmanaged" (installed but neither enabled nor declared); under `--defaults` the default is `opt-in`.
 
 **Team-defaults poster recipe**: drop a `states:` map into the user config that mirrors what the team's `bootstrap.json` declares. Re-run -- the badges reflect the team defaults regardless of the user's personal overrides.
 

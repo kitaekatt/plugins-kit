@@ -47,8 +47,10 @@ Bare `/recap` stays Claude Code's built-in.
 
 ## Install
 
-    /plugin marketplace add kitaekatt/plugins-kit
-    /plugin install presence-kit
+```
+/plugin marketplace add kitaekatt/plugins-kit
+/plugin install presence-kit
+```
 
 Or declare `{"ref": "plugins-kit:presence-kit"}` in the `plugins` array of
 `~/.claude/bootstrap.json` to have bootstrap install it on every machine.

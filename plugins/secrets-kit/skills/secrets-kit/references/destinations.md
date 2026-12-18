@@ -72,7 +72,7 @@ sequence above is `secrets_kit.converge._atomic_write`
 (`plugins/secrets-kit/lib/secrets_kit/converge.py:868`), which delegates the
 allocate/write/fsync/replace mechanics to
 `secrets_kit.perms._private_output`
-(`plugins/secrets-kit/lib/secrets_kit/perms.py:141`).
+(`plugins/secrets-kit/lib/secrets_kit/perms.py:176`).
 
 **Documented limits -- do not read more into this than the code provides:**
 
@@ -86,8 +86,9 @@ allocate/write/fsync/replace mechanics to
   parent directory** -- the guarantee assumes the destination's parent
   directory is not adversarially writable by another actor at the same
   time.
-- On Windows the mode is applied as an owner-only ACL rather than a POSIX
-  bit. That path is **accepted, not independently verified** -- there is no
+- On Windows any mode other than 0644 is applied as an owner-only ACL rather
+  than a POSIX bit; a 0644 entry (a public key) keeps its inherited
+  permissions. That path is **accepted, not independently verified** -- there is no
   native-Windows certification here or elsewhere in this reference.
 
 ## Gotchas

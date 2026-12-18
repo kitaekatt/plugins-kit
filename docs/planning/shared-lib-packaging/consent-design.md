@@ -90,9 +90,9 @@ machine, so no conflict arises here.
 
 | Unit | Scope | Owns |
 |---|---|---|
-| L1 | Library: rename classes; always-reported classification with reason; optional layer; scopes; protocol 2 `consent` field; CLI; missing-file default; remove the unconditional refusal and `cost.allowed` | `packages/katsoft-llm-kit/src/llm_kit/registry/{cost,consent,catalog}.py`, `cli/consent.py`, `dispatch/invoke.py`, tests/llm-kit goldens |
+| L1 | Library: rename classes; always-reported classification with reason; optional layer; scopes; protocol 2 `consent` field; CLI; missing-file default; remove the unconditional refusal and `cost.allowed` | katsoft-libs `packages/katsoft-llm-kit/src/llm_kit/registry/{cost,consent,catalog}.py`, `cli/consent.py`, `dispatch/invoke.py` (all under the same katsoft-libs package root), tests/llm-kit goldens |
 | L2 | Harness-to-endpoint classification: registry metadata for OpenCode harnesses; ownership metadata for `local` | registry data and `registry/cost.py` callers |
-| L3 | Remove implicit OpenRouter default (shipped default in `default_config.yaml` / llm_kit equivalent; pipeline bare `OpenRouterBackend()` fallback) | `registry/declaration`, `pipeline/runtime/backends.py`, workflow-kit script |
+| L3 | Remove implicit OpenRouter default (shipped default in `default_config.yaml` / llm_kit equivalent; pipeline bare `OpenRouterBackend()` fallback) | `registry/models.py` (`default_declaration()`), `pipeline/runtime/backends.py`, workflow-kit script |
 | L4 | Orchestrate renderer applies scope `orchestrate`, preserves classification fields | `plugins/awesome-kit/skills/orchestrate/scripts/orchestration_guidance.py` |
 | L5 | Task-kit answer chain on scope `task-kit`; drop unconditional free/local union | `plugins/task-kit/skills/task/scripts/task_system/answer_chain.py` |
 | L6 | Databench migration to scope `databench`; conflict reporting | databench repo (`generation.py`, `llm_gateway.py`, settings page) |

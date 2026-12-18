@@ -73,11 +73,7 @@ The user copies the `Continue:` line, opens a new session, and pastes it as the 
 
 ### decision line
 
-One line per decision the agent took on the user's behalf after a `consult`, logged where the work is already being recorded. `<id>` names the decision or task item; `seat` is the independent model that ruled (or `user` when the user was the seat); `reason` is one clause, not a paragraph. It is a telemetry line, not prose -- the sibling of the hand-off baton above and of orchestrate's join line (defined in `skills/orchestrate/SKILL.md`). A decision line is never withheld from a present user: it appears in the reply, not only in the durable log. Where `consult`, `user-present`, and `user-afk` are defined is the consumer's own CLAUDE.md, not this framework.
-
-```
-decision <id>: seat=<model>; chose=<option>; reason=<one clause>
-```
+Owned by awesome-kit:orchestrate, which owns the consult flow: see [../../orchestrate/references/why-delegate.md](../../orchestrate/references/why-delegate.md), section "Decision line".
 
 ### provenance triad
 

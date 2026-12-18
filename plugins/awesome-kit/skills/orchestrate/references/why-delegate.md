@@ -48,6 +48,23 @@ Agent-tool mechanics are already in the harness prompt every session; what this 
 the economics, the procedure, and -- through the rendered policy -- the machine's own dispatch
 options and their mechanics.
 
+## Decision line
+
+One line per decision the agent took on the user's behalf after a `consult`, logged where
+the work is already being recorded. `<id>` names the decision or task item; `seat` is the
+independent model that ruled (or `user` when the user was the seat); `reason` is one clause,
+not a paragraph. It is a telemetry line, not prose -- the sibling of the hand-off baton
+(defined in
+[../../verbose-updates/references/communication-framework.md](../../verbose-updates/references/communication-framework.md))
+and of orchestrate's join line (defined in [../SKILL.md](../SKILL.md)). A decision line is
+never withheld from a present user: it appears in the reply, not only in the durable log.
+Where `consult`, `user-present`, and `user-afk` are defined is the consumer's own CLAUDE.md,
+not this reference.
+
+```
+decision <id>: seat=<model>; chose=<option>; reason=<one clause>
+```
+
 ## Anti-patterns
 
 ```yaml
@@ -78,8 +95,8 @@ anti_patterns:
     name: Polling, sleeping, or narrating while units run
     keywords: [still running, poll result file, sleep, standing by, idle turn, cat result]
     why_it_seems_right: >-
-      Checking the result file or reporting "still waiting" feels attentive, and the
-      gotcha says to wait for a dispatched result.
+      Checking the result file or reporting "still waiting" feels attentive, and a
+      dispatched unit's result is something the orchestrator must wait for.
     why_it_is_wrong: >-
       A background unit re-invokes the orchestrator when it completes. Every poll,
       sleep, or status-only turn before that is a full context read that returns

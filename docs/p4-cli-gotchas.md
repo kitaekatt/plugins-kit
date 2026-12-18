@@ -18,7 +18,7 @@ for line in out.splitlines():
 return ''
 ```
 
-The empty-stdout failure is silent -- the calling code sees `rc=0`, treats the empty result as authoritative, and falls through to whatever default it has for "no user". In `unreal-kit/skills/fix-up-redirectors/lib/p4cli.py` this caused the existing-CL guard in `apply_fixups.py` to silently skip, allowing duplicate pending fix-up CLs to be created on a re-run.
+The empty-stdout failure is silent -- the calling code sees `rc=0`, treats the empty result as authoritative, and falls through to whatever default it has for "no user". In `plugins/unreal-kit/skills/fix-up-redirectors/lib/p4cli.py` this caused the existing-CL guard in `plugins/unreal-kit/skills/fix-up-redirectors/scripts/apply_fixups.py` to silently skip, allowing duplicate pending fix-up CLs to be created on a re-run.
 
 **Generic lesson:** `p4 -F` is for *tagged* output formats. Verify each field exists in tagged output via `p4 -ztag <command>` before relying on it. If a tagged field doesn't exist for the command in question, fall back to plain-text parsing -- don't assume `-F` will degrade gracefully.
 

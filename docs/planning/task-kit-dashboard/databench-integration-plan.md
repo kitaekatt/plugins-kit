@@ -515,7 +515,7 @@ ported (q3; M8).
   the `dashboard` capability test keeps asserting that step 1 runs `bin/task-kit`; the llm-kit
   install-edge test stays; the handshake test is replaced by one asserting that `work`'s first
   step is the work verb and that no capability or reference names `task_hold.py`, and it no
-  longer reads `references/dashboard.md` for "## The /task work handshake" or "## Launcher exit
+  longer reads `references/dashboard.md` for `## The /task work handshake` or "## Launcher exit
   codes".
 - `plugins/task-kit/bin/task_kit_entrypoint.py`, `bin/task-kit`, `bin/task-kit.cmd`:
   `task-kit export ...` unchanged; bare `task-kit` runs `databench --view tasks` when databench

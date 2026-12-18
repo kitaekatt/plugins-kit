@@ -24,7 +24,7 @@ claude_md:
   insights:
     - id: md_domain_fold
       keywords: [md-domain fold, maximal collapse, one front door, dissolved members, md-audit md-authoring retired, packaging razor applied, verb x artifact]
-      summary: md-audit, md-authoring, and their member skills folded into this single domain-skill; cohesion-principles folded in as a reference doc. The verb x artifact matrix survives as ONE dispatch table over two shared verb lanes and four per-artifact standards docs.
+      summary: md-audit, md-authoring, and their member skills folded into this single domain-skill; cohesion-principles and content-authoring folded in as reference docs. The verb x artifact matrix survives as ONE dispatch table over two shared verb lanes and four per-artifact standards docs.
       detail: |
         Before the fold the matrix was expressed as topology: two router skills,
         four audit members, two authoring members, and a standalone placement
@@ -44,6 +44,17 @@ claude_md:
         generation procedure parameterized by artifact, four standards docs each
         read in both directions.
 
+        In the audit lane (references/lanes/audit-lane.md and its
+        audit-lane-*.md parts), the fold left these traces. The one audit
+        procedure replaces the four near-identical per-member procedures the
+        folded audit skills each carried. Its rule ids and taxonomy ids are
+        preserved verbatim from the folded members. `audit_references` preserves
+        the folded references-audit behavior verbatim; only its location moved.
+        The review-reducer invariants are preserved verbatim. The decline routing
+        finding of the skill and claude-md lanes emits `taxonomy: "none"` --
+        deliberately unlettered, so the folded taxonomy tables stay
+        byte-identical to their pre-fold sources.
+
         Deliberate omissions: no /md-audit or /md-authoring aliases (clean break
         pending a separate alias decision), and no generate x references lane
         (cross-references are emergent, not authored).
@@ -54,7 +65,7 @@ claude_md:
       added: "2026-07-29"
     - id: lane_records_require_two_fields
       keywords: [required fields, invocation_phrasings, change_driver, router enforcement, registry integrity test, lane record invalid, phrasing coverage]
-      summary: WHY the two required lane-record fields exist (the fields themselves and their floor are defined in SKILL.md's "Lane records" section, the SSOT) -- they are the machine-checkable answers to the two risks that survive a fold into one skill.
+      summary: WHY the two required lane-record fields exist (the fields themselves and their floor are defined in references/operator-guide.md's "Lane records" section, the SSOT) -- they are the machine-checkable answers to the two risks that survive a fold into one skill.
       detail: |
         The audit found routing was enforced only by prose. Collapsing to one
         skill removes the co-loading failure mode structurally, but two risks
@@ -303,7 +314,7 @@ claude_md:
         reads every child CLAUDE.md directly, so the parent SEES both reporters
         and makes the depth judgment itself, with the documents in hand rather
         than from one-line proposals. Both properties this lane existed to
-        supply are now supplied by the pass that consumes them.
+        supply are supplied by the pass that consumes them.
         The `scope` / `sibling_overlap` fields are RETIRED (read-only
         compatibility surface); the criterion that licensed a candidate to name
         an ancestor destination is rewritten as
@@ -311,7 +322,7 @@ claude_md:
         reintroduce nomination from below.
         What is NOT overturned: the computed-verdict discipline and the
         report-only entry point are sound and worth preserving wherever the
-        equivalent judgments now live -- an affirmative verdict must still be
+        equivalent judgments live -- an affirmative verdict must still be
         computed from an inventory the pass builds itself rather than asserted,
         and a plan spanning an ordering constraint must still be presented rather
         than applied.
@@ -350,8 +361,8 @@ claude_md:
         scripts/report.py's `hierarchy` subcommand (REPORT_TYPES), documented in
         references/skill-domain/report-usage.md and scripts.md. What retired here
         is the `hierarchy` VERB over a claude_md_tree -- placement resolution
-        across a CLAUDE.md tree. The two share only a word. SKILL.md's Selector
-        bullet advertising `roster` / `hierarchy` under `audit skill` is therefore
+        across a CLAUDE.md tree. The two share only a word. references/operator-guide.md's
+        Selector bullet (Argument grammar) advertising `roster` / `hierarchy` under `audit skill` is therefore
         CORRECT, not a dangling reference to this retirement; deleting it would
         remove the only advertisement of a working feature. Check scripts/ before
         concluding otherwise.
@@ -578,8 +589,8 @@ claude_md:
         written, three lines of the assessing agent's own batch prompt, and the
         word "verified" in the paragraph above was therefore unearned. See
         `verification_is_a_stage_not_a_prompt_clause`. The dial description
-        stands; what changed is that the pass it names is now a separate stage
-        the lane runs, and it can be absent even at advanced depth.
+        stands; what changed is that the pass it names is a separate stage
+        the lane runs (2026-08-24), and it can be absent even at advanced depth.
       origin: |
         Surface: authoring the criteria required settling evidence depth, which
         md-domain-coverage-gaps.md left as a blocking open question with unknown
@@ -588,7 +599,7 @@ claude_md:
         gate should ask rather than default because the default risked opting a
         user into an extreme experience. Follow-up: an earlier "flag only,
         default basic" ruling is SUPERSEDED by this record -- the flag still
-        wins, but silence now prompts instead of defaulting.
+        wins, but silence prompts instead of defaulting.
       added: "2026-08-08"
     - id: author_and_generate_split_on_provenance
       keywords: [author verb, generate verb, input provenance, user supplied, coverage fed, re-checkable, four verbs, why generate is claude-md only, producing lane shared, auditable content]
@@ -636,8 +647,8 @@ claude_md:
         deliberately omits", reasoning that "nobody arrives wanting to run
         generate -- they arrive wanting a document written". A single
         counterexample refutes a claim of that shape, and one arrived. The
-        producing verbs now appear per artifact and SKILL.md carries a
-        do-not-re-collapse note pointing here.
+        producing verbs appear per artifact and references/operator-guide.md's
+        bare-invocation greeting carries a do-not-re-collapse note pointing here.
         THE MENU WENT TYPE-FIRST, by owner direction: group by the DOCUMENT TYPE
         being worked on (skills / CLAUDE.md / project docs / across-all), then
         list what can be done to that type. The shape it replaced was verb-first
@@ -645,7 +656,7 @@ claude_md:
         -- the exact thing a first-time user does not have.
 
         AMENDMENT 0.57.1 (2026-08-17, same day, owner-reviewed against the
-        rendered menu) -- THE LAYOUT IS NOW CAPABILITY-FIRST: one line per verb,
+        rendered menu) -- THE LAYOUT IS CAPABILITY-FIRST (0.57.1): one line per verb,
         then one line per target naming which verbs apply to it, then a short
         example list covering each verb and each target without attempting full
         coverage. Type-first was right to reject verb-first-and-widest-first, but
@@ -654,7 +665,7 @@ claude_md:
         assembled it by induction across four groups. Naming the four verbs once,
         up front, is what actually gives a first-time reader the vocabulary
         type-first was reaching for.
-        THREE THINGS THE NEW SHAPE MUST KEEP, each load-bearing:
+        THREE THINGS THE CAPABILITY-FIRST SHAPE MUST KEEP, each load-bearing:
           - The per-target verb list, because the matrix is NOT full. `generate`
             is claude-md-only and `references` is audit-only; a bare target list
             implies a completeness that would generate wrong requests.
@@ -663,12 +674,12 @@ claude_md:
             already authored", and it is not a separate thing to pick -- but the
             never-deletes behaviour stays stated, because it is the safety catch
             on the only path that overwrites hand-written prose. (That catch was
-            originally propose-markings-first; it is now the Unverified-section
+            originally propose-markings-first; it is the Unverified-section
             sort, which protects the same prose without a pre-write gate.)
           - `author`, never `write`, as the verb word in examples (owner's
             alignment); "write" survives only inside plain descriptions.
-        The canonical analysis names are now COMPOSED (verb + artifact) rather
-        than read off a right-hand column; SKILL.md states that where the column
+        The canonical analysis names are COMPOSED (verb + artifact) rather
+        than read off a right-hand column; references/operator-guide.md states that where the column
         pointer used to be.
         WHAT REMAINS DELIBERATELY OMITTED, and why these are not the same
         mistake: narrow selectors (a single file, `list`, `--density`) are
@@ -729,7 +740,7 @@ claude_md:
         "is already carried by the summarize-and-reference rule and its loss-free-deletion
         guard in Step 4". That was too weak to carry the weight: those rules govern
         whether a RESTATEMENT loses value, not whether an unverifiable fact survives a
-        rewrite at all. Section 6.4 is the authority now; Step 4's guard still applies on
+        rewrite at all. Section 6.4 is the authority; Step 4's guard still applies on
         top of it.
       origin: Generation-lane provenance relocated from the producing procedure during the SR-4 remediation.
       added: "2026-09-07"
@@ -747,7 +758,7 @@ claude_md:
       added: "2026-09-07"
     - id: detect_lanes_take_a_configured_route_not_a_pinned_model
       keywords: [detect lane model, lane_models, lane_route, codex bridge, drop incompatible, luna, adapter seam, md-audit-evidence-pack, configurable model, in-process prompt build]
-      summary: The md-domain lanes take model and effort from the lane_models config slot (shipped defaults in skills_kit_lib/defaults/lane_models.yaml), ranked by llm-kit describe(); a Claude core id runs on agent(), a codex harness entry runs through the md-lane bridge, and any other id is dropped and reported, never an error. This supersedes the earlier rule that detect lanes are pinned and never configurable (decision 2026-10-02).
+      summary: Lane model and effort come from the lane_models slot (see the lane_models convention in ../../CLAUDE.md); this supersedes the pinned detect-lane rule (2026-10-02).
       detail: |
         Mechanism: references/lanes/audit-lane.md, "Lane models". The design
         record for the md-audit-evidence-pack adapter seam lives in the
@@ -775,7 +786,7 @@ claude_md:
         mf domain", the owner's typing of md-domain) rather than shipped as a fifth
         skill. So the roster stays four skills, the trigger description gained
         "rendering a skill prompt" within the 160-character rule, and the verb is a
-        lane: a record in SKILL.md's lanes block, a dispatch-table row, the
+        lane: a record in references/operator-guide.md's lanes block, a dispatch-table row, the
         argument grammar, the greeting and references/lanes/render-lane.md.
         Four facts decide the shape.
         - It is not an audit. Render judges nothing, so it has no standards doc, no
@@ -838,4 +849,48 @@ claude_md:
         references, then as its own type. Follow-up: none; presence-kit's recap,
         afk and autonomous all declare the type.
       added: "2026-10-20"
+    - id: example_verification_failure_modes_origin
+      keywords: [example verification, verbatim examples, wrapper-script chain, cwd-dependent invocation, fix-up-redirectors, provenance]
+      summary: The two worked failure modes in references/skill-domain/example-verification.md are real shipped bugs; this record holds their origin, relocated from that reference during the SR-4 remediation.
+      detail: |
+        The failure modes themselves (argument-passing through a wrapper-script
+        chain, and an environment-resolution claim that depended on cwd) stay in
+        references/skill-domain/example-verification.md. Only the incident origin
+        and fix versions live here.
+      origin: |
+        Surfaced 2026-05-05 across two distinct unreal-kit fix-up-redirectors examples; both fixed in 0.9.3 / 0.9.4 respectively.
+      added: "2026-12-18"
+    - id: not_found_in_searched_roots_origin
+      keywords: [does not exist, not found in searched roots, verify-cpp, disable-model-invocation, recurring defect class, references standards, provenance]
+      summary: Why references-standards.md requires "not found in the roots searched" phrasing instead of "does not exist"; this record holds the incident origin, relocated from that standard during the SR-4 remediation.
+      detail: |
+        The rule itself (report only that a reference was not found in the
+        roots searched, naming those roots) stays in
+        references/standards/references-standards.md. Only the incident and the
+        reason the phrasing is a standard live here.
+      origin: |
+        An audit once declared `/verify-cpp` fictional; the skill was real,
+        living in a plugin and hidden from the session roster by
+        `disable-model-invocation: true`. The tool later built to prevent that
+        reproduced the same claim. This is a recurring defect class, so the
+        phrasing is a standard rather than a style preference.
+      added: "2026-12-18"
 ```
+
+## configuring-standards.md: source of truth
+
+The rule-id catalog and threshold table in `references/configuring-standards.md`
+are generated; do not edit the marked region by hand. Their sources are
+`skills_kit_lib/rule_catalog.py`, the built-in `THRESHOLDS` in
+`skills_kit_lib/audit.py`, and the shipped
+`../../skills_kit_lib/defaults/standards/SKILL-standards.md`,
+`../../skills_kit_lib/defaults/standards/SKILL-legacy-standards.md` and
+`../../skills_kit_lib/defaults/standards/CLAUDE-md-standards.md`.
+
+## Skill hierarchy report history
+
+The hierarchy renderer (`render_html(corpus)`) has sat in
+`skills-kit/skills/md-domain/scripts/skill_hierarchy_report.py`, invoked via the
+`hierarchy` subcommand, since skills-kit v0.7.0.
+
+The `skill-report` slash command from 0.6.x has been retired -- both reports moved under the skill-audit lane (the `audit_skill` lane) because the namespace covers analysis broadly (single-skill audits, corpus-wide reports, future auto-fixes); skill-audit's own slash command was later collapsed into the `/md-audit` front door, and that front door dissolved in turn into `/md-domain audit skill` at the phase-3 restructure.

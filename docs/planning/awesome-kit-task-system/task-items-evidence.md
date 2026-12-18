@@ -38,8 +38,8 @@ units are even called.
 ## Section 1: Evidence: how items exist in the wild (observed 2026-07-09)
 
 Two background agents mined every task folder in
-`~/Dev/christina-norman/dev/tasks/` (homeassistant, network-setup) and
-`~/Dev/env-config/dev/tasks/` (bootstrap-env-refactor,
+`../christina-norman/dev/tasks/` (homeassistant, network-setup) and
+`../env-config/dev/tasks/` (bootstrap-env-refactor,
 guide-hp-rma-for-defective-rtx-5090). Findings that drive this design:
 
 1. **Scale is small.** A rich long-running task carries 5-10 simultaneously

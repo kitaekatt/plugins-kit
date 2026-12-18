@@ -81,14 +81,14 @@ technique_skill:
           action: "Write the encoding in the target's existing format. For a CLAUDE.md insight record, carry id / keywords / summary / detail / origin / added. For an anti-pattern, carry the why-it-seems-right / why-it-is-wrong / alternative shape. Always include the WHY and the provenance, not just the what."
           expected: "The insight is written into the target in its native shape."
         - n: 8
-          action: "Verify discoverability and integrity. Confirm the record is reachable via its trigger keywords. If the encoding touched a schema, framework.md, or glossary, run the merge-gate re-audit (all SKILL.md + CLAUDE.md to 0 FAILs) before considering it done."
-          tool: "Bash (skills_kit_lib.audit, when schemas/framework/glossary changed)"
+          action: "Verify discoverability and integrity. Confirm the record is reachable via its trigger keywords. If the encoding changed a schema or the standards a validator applies, re-run that validator to zero FAILs before considering it done."
+          tool: "Bash (skills_kit_lib.audit, when schemas/framework/glossary/standards changed)"
           expected: "Record is keyword-reachable; any contract change re-audits clean."
       gotchas:
         - "Re-deriving placement from memory instead of reading cohesion-principles.md -- the canonical placement framework already answers 'where does this live', and ad-hoc reasoning drifts from it."
         - "Creating a new doc when an existing record/section already owns the area -- duplication breaks SSOT and the two copies drift independently (CCP violation)."
         - "Encoding a COMMON agent error behind a skill's trigger -- a frequently-hit error must live ambient in a CLAUDE.md, not gated behind a skill invocation that may not fire (ADP)."
-        - "Importing vocabulary or references from another project -- only name docs, skills, and concepts that actually exist in THIS repo. (This skill itself was an imported wholesale copy whose alien refs went unnoticed for months; do not recreate that.)"
+        - "Importing vocabulary or references from another project -- only name docs, skills, and concepts that actually exist in THIS repo."
       checklist:
         - "Insight stated in one sentence"
         - "Go / no-go decided (encoding is a proposition)"
@@ -130,7 +130,6 @@ does not repeat.
 ## Cross-references
 
 - **Where a fact lives** -- `skills/md-domain/references/cohesion-principles.md` (placement: CCP / CRP / ADP over the load graph).
-- **What shape a fact takes** -- the md-domain content-shape reference (`skills/md-domain/references/authoring-patterns/content-authoring.md`) (the three content-form surfaces).
 - **Authoring/auditing a skill's type contract** -- `Skill(skills-kit:md-domain)`, author skill lane.
 - **End-of-session documentation sweep** -- `/skills-kit:update-documentation` (feeds individual insights to this skill).
 

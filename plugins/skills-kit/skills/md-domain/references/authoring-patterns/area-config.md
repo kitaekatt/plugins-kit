@@ -53,7 +53,7 @@ canonical_phrasing: |
 
 Fields whose values are produced by an LLM rather than retrieved deterministically. Naming these explicitly helps the agent and an auditor distinguish content that must be regenerated from content that is fetched verbatim. LLM-dependent fields are subject to canonical-phrasing rules; deterministic fields are not.
 
-### dependency_order (optional, list of strings)
+### dependency_order (optional, list of strings or {capability_id: prerequisites} mappings)
 
 Ordering constraints among the area's operations or capabilities. When operation B depends on operation A having been executed, the dependency-order list names that constraint so the agent surfaces the prerequisite when the user asks for B in isolation.
 
@@ -114,6 +114,6 @@ A document that declares an `area_config:` block (at any attachment point) can b
 - `operations` (if present) contains no duplicates.
 - `scope_axes` (if present) name each axis distinctly; values within an axis are unique.
 - `dependency_order` (if present) does not reference operations or capabilities that do not exist on the area.
-- `canonical_phrasing` (if present) uses placeholders that resolve from context (each placeholder names a field the runtime supplies).
+- `canonical_phrasing` (if present) uses only placeholders that each name a declared `area_config` field or `scope_axes` axis.
 
 These checks are mechanical; they do not require human judgment. An audit script consuming the area_config record can assert each invariant. The semantic check -- whether the named state vocabulary actually matches the runtime -- is human judgment and not mechanically checkable from the document alone.

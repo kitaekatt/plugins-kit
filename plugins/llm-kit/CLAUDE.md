@@ -25,12 +25,13 @@ design that fixes the layout below is `docs/reference/llm-kit-architecture.md`.
 
 ## Layers, imports and release
 
-`llm_kit` has 18 import components. The root `llm_kit` and the grouping package
+`llm_kit` has 19 import components. The root `llm_kit` and the grouping package
 `llm_kit.pipeline` hold no behavior and re-export nothing: import the component
 you need, and take a public symbol from the component that owns it.
 
 ```
-Layer 7  cli
+Layer 8  cli
+Layer 7  runs
 Layer 6  graph, relay
 Layer 5  pipeline.execution
 Layer 4  jobs, pipeline.runtime
@@ -65,24 +66,19 @@ add code:
 The library is one release unit: every library component ships at one version.
 The plugin has its own independent version and consumes the released package.
 The library is stdlib-only on its base
-path; third-party packages arrive as extras (`config` and `jobs` and `pipeline`
+path; third-party packages arrive as extras (`config`, `jobs`, `pipeline` and `graph`
 need PyYAML, `sdk` the OpenAI SDK, `local` psutil, `frontdoor` FastAPI, Uvicorn
 and httpx, `relay` the MCP SDK, Uvicorn, httpx, psutil, the OpenAI SDK and PyYAML) and are imported at the call site, so a missing requested capability
 refuses at the call rather than at import. The library source and source tests
 belong to the [katsoft-libs source tree](https://github.com/kitaekatt/katsoft-libs/tree/dev/packages/katsoft-llm-kit/src/llm_kit).
-Change library behavior there. This plugin holds no library source and publishes no shared lib. A consumer
-venv installs the package with the extras it reaches (`katsoft-llm-kit[<extras>]>=A.B,<N` in
-its `pyproject.toml`). The plugin's own venv does the same: its `pyproject.toml` is a
-non-package project that requires the released `katsoft-llm-kit[<every extra>]>=2.0,<3` and
+Change library behavior there. This plugin holds no library source (consumer mechanics: `plugins/CLAUDE.md`, "Why shared libs rather than published packages"). The plugin's own venv installs it the same way as a consumer: its `pyproject.toml` is a
+non-package project that requires the released `katsoft-llm-kit[config,sdk,local,frontdoor,jobs,pipeline,relay]>=2.1.0,<3` and
 `katsoft-contracts>=1.0,<2`, so the extras flow from that distribution and `bootstrap.json`
-names none. The floor is 2.0 because a shipped Codex entry names a model family (`model_family`, `model` None) that the library resolves against the Codex catalogue when the entry is selected for dispatch (a consumer that reads `entry.model` for a Codex entry resolves it with `llm_kit.dispatch.model_resolution.resolve_entry`, or reads `BackendSelection.model`); the floor was 1.44 for the graph labels `llm-kit graph render` makes by default (the `graph-render` skill; first shipped in 1.44.0); the floor was 1.43 for `llm-kit graph render` itself (first shipped in 1.43.0); the floor was 1.41 for the front door's model preference lists (a comma-separated `model` steered by request size, a list entry's cost class taken from the names it lists, and `frontdoor_group_members` expanding a front-door entry that carries one; see "Model preference lists" under the front door); the floor was 1.37 for the security fixes first shipped in 1.37.0 (a project model file's key-sending connection is refused until `llm-kit consent connection on` approves it, the front door's Host, Content-Type and optional token checks, tool-less Claude completions, and the refusal of tracked Codex extras; see "Connection approvals and the front door guard"); the floor was 1.24 for the Windows fixes (SIGBREAK stop, private mailbox ACL, fast Codex lock probe, graph path and store fixes) first shipped in 1.24.0; the floor was 1.23 because the `/direct` `continue` verb (`llm-kit relay client continue`, the relay's `continue_session`, relay protocol amendment 3) and the `common.json` vendored in `channel/schemas` with `continue_session` in its verb enums first shipped in 1.23.0; the floor was 1.22 for the front door's sized names (`frontdoor_group`, `routing.size_only`), first loaded in 1.22.0; the floor was 1.21 for the channel schemas vendored in `channel/schemas` (the `on_behalf_of` request field and `forwarded_by` on a delivered message, relay protocol amendment 2) track the 1.21.0 library; the floor was 1.20 for the Windows access-control copy in `hooks/winacl.py` and `llm-kit relay codex`, first shipped in 1.20.0; before that, 1.17 because the transport adapter is named `openai-compat` (class `OpenAICompatBackend`, listed in `contract/public-surface.json`; `openrouter` and `OpenRouterBackend` remain as deprecated aliases through 1.19.0) from 1.17.0; before that, 1.16 because the relay and hub first refuse to start unless this machine's `relay.yaml` opts in (`enabled: true`) in 1.16.0; a hub `answer_question` (answering any question from claude.ai) is first accepted by the relay in 1.15.0; the `/direct` skill's default session listing (`sessions --state live|all` of the `llm-kit relay` client) first shipped in 1.14.0; the `relay` extra and the `llm-kit relay` command group (which the `/direct` skill and the channel server call from the plugin venv) first shipped in 1.11.0; a consent scope overrides the global defaults from 1.10.0; the per-model output-cap surface
+names none. The floor is 2.1 because a usage `reserve` in model-overrides.yaml is a preference, not a block (`references/model-overrides.md`); the floor was 2.0 because a shipped Codex entry names a model family (`model_family`, `model` None) that the library resolves against the Codex catalogue when the entry is selected for dispatch (a consumer that reads `entry.model` for a Codex entry resolves it with `llm_kit.dispatch.model_resolution.resolve_entry`, or reads `BackendSelection.model`); the floor was 1.44 for the graph labels `llm-kit graph render` makes by default (the `graph-render` skill; first shipped in 1.44.0); the floor was 1.43 for `llm-kit graph render` itself (first shipped in 1.43.0); the floor was 1.41 for the front door's model preference lists (a comma-separated `model` steered by request size, a list entry's cost class taken from the names it lists, and `frontdoor_group_members` expanding a front-door entry that carries one; see "Model preference lists" under the front door); the floor was 1.37 for the security fixes first shipped in 1.37.0 (a project model file's key-sending connection is refused until `llm-kit consent connection on` approves it, the front door's Host, Content-Type and optional token checks, tool-less Claude completions, and the refusal of tracked Codex extras; see "Connection approvals and the front door guard"); the floor was 1.24 for the Windows fixes (SIGBREAK stop, private mailbox ACL, fast Codex lock probe, graph path and store fixes) first shipped in 1.24.0; the floor was 1.23 because the `/direct` `continue` verb (`llm-kit relay client continue`, the relay's `continue_session`, relay protocol amendment 3) and the `common.json` vendored in `channel/schemas` with `continue_session` in its verb enums first shipped in 1.23.0; the floor was 1.22 for the front door's sized names (`frontdoor_group`, `routing.size_only`), first loaded in 1.22.0; the floor was 1.21 for the channel schemas vendored in `channel/schemas` (the `on_behalf_of` request field and `forwarded_by` on a delivered message, relay protocol amendment 2) track the 1.21.0 library; the floor was 1.20 for the Windows access-control copy in `hooks/winacl.py` and `llm-kit relay codex`, first shipped in 1.20.0; before that, 1.17 because the transport adapter is named `openai-compat` (class `OpenAICompatBackend`, listed in `contract/public-surface.json`; `openrouter` and `OpenRouterBackend` remain as deprecated aliases through 1.19.0) from 1.17.0; before that, 1.16 because the relay and hub first refuse to start unless this machine's `relay.yaml` opts in (`enabled: true`) in 1.16.0; a hub `answer_question` (answering any question from claude.ai) is first accepted by the relay in 1.15.0; the `/direct` skill's default session listing (`sessions --state live|all` of the `llm-kit relay` client) first shipped in 1.14.0; the `relay` extra and the `llm-kit relay` command group (which the `/direct` skill and the channel server call from the plugin venv) first shipped in 1.11.0; a consent scope overrides the global defaults from 1.10.0; the per-model output-cap surface
 first shipped in 1.7.0 and the job supervisor in 1.6.0. Codex in package mode, the project model file, `models catalog`, protocol 2 of
 `completion complete`, local selection overrides and the neutral user paths shipped in 1.3.0;
 `custom_bootstrap.py` reads `llm-kit account status --json`, which first shipped in 1.2.0;
-bootstrap holds the venv at the highest imported released target the requirement
-admits. Targets come from the marketplace's `data/package-targets.json`, imported
-from a verified katsoft-libs ledger commit. A library change reaches this venv
-after its PyPI release and the target artifact's marketplace publication.
+A library change reaches this venv only after its PyPI release and the marketplace publication of `data/package-targets.json`.
 
 `bootstrap_lib` is a shared library with its own owner. The library reaches it
 lazily (skill material, claudx propagation, the code-review lane). Codex command
@@ -127,7 +123,7 @@ choosing a side:
   `registry.models.package_mode_model_config`; with the fleet, package mode
   uses the layered registry like legacy mode. Codex reachability uses
   `llm_kit.adapters.codex_command.detect_codex` in both.
-- `_runtime` is a support module outside the 18 components: any component may
+- `_runtime` is a support module outside the 19 components: any component may
   import it, it imports only `_deployment`, and only `_runtime` imports
   `_deployment`. `tests/llm-kit/test_import_graph.py` enforces this. Import it
   inside a function where a module is compared with a legacy twin, so the
@@ -180,17 +176,18 @@ like a leftover is a deliberate compatibility choice
   pinned read returns it without recomputing. The file is pacing state, not
   authorization, accounting or reservation; do not add locking or merge logic
   without a separate decision.
-- **Schemas and event bytes** are frozen: job ledger schema 13 (schema 12 plus
-  the `cancelled` state, the one recorded exception: user ruling 2026-10-19, "(8)
+- **Schemas and event bytes** are frozen: job ledger schema 15 (13 adds
+  the `cancelled` state: user ruling 2026-10-19, "(8)
   llm-kit (unpublished) may change its frozen formats for a per-job timeout and
   `jobs cancel`"; `docs/reference/llm-kit-architecture.md`, "Job ledger schema
-  13"), pipeline execution schema 10, spend-ledger schema 1, canonical JSON, interrupt
+  13"; 14 adds the session columns and 15 the `unit` workspace status,
+  `llm_kit.jobs.store` SESSION_SCHEMA / UNIT_SCHEMA), pipeline execution schema 10, spend-ledger schema 1, canonical JSON, interrupt
   documents, DDL, pragma order, and event bytes. Event owners and envelope
   literals keep their historical identity (`job-kit:` event types such as
   `job-kit:run-created`, `job-kit.interrupt-request/v1`, the `content-pipeline-kit`
   event-extension owner, the `llm-scripting-kit.json-schema-subset/v1` validator
   subset marker). Changing any of them needs a separate dual-readable format,
-  conversion, ownership and rollback decision. Schema 13 is deliberately NOT
+  conversion, ownership and rollback decision. Schemas 13 to 15 are deliberately NOT
   readable by a ledger reader that predates it (the retired job runner, or an
   llm-kit older than `cancel`): the future-schema check refuses it, so a job
   ledger llm-kit has opened cannot be handed back.
@@ -201,7 +198,6 @@ like a leftover is a deliberate compatibility choice
   expiring leases and monotonically increasing fencing tokens, and at most one
   dispatcher lease holder per run. Neither stance changes without a design
   decision.
-- A removed or renamed public `llm_kit` name follows `docs/reference/deprecation-policy.md`.
 
 ## `llm_kit.schema`: JSON subset and model-free repair
 
@@ -553,10 +549,7 @@ algorithm rather than only similar syntax.
   runner. The runner's `(stdout, stderr, returncode)` contract does not carry a
   codex result -- codex returns via `-o <FILE>` -- so `CodexCliBackend` manages a
   temp output file around the call rather than parsing stdout.
-- `CodexCliBackend` builds argv exclusively through
-  `llm_kit.adapters.codex_command.build_codex_exec_argv`, the one owner of Codex
-  detection and command construction. `bootstrap_lib.codex` is an exact alias of that
-  module for older callers and never a second implementation.
+- `CodexCliBackend` builds argv exclusively through `llm_kit.adapters.codex_command.build_codex_exec_argv` (ownership and the `bootstrap_lib.codex` alias: `plugins/CLAUDE.md`).
 
 **Effort delivery is specialized per endpoint and reported per call.** The openai-compat
 family record (named `openrouter` before 1.17.0) keeps `effort` in `dropped_params` (the truth for an unknown endpoint) and
@@ -1031,13 +1024,7 @@ estimator-based. User docs: `references/pipeline-library.md`.
 
 ### Backend selection
 
-Routing is per pipeline when the consumer passes the declaration explicitly:
-`route(models=[...])`, `routed_model(requested, models=[...])` and
-`declared_model_names(models)` take an ordered list of registry ids. The list wins over
-the environment, so two pipelines in one process can route differently; the declaration
-memo is keyed on the names. An empty explicit list raises `ConfigurationError`.
-`CONTENT_PIPELINE_LLM_MODELS` (comma list) is the process-wide default only when `models`
-is `None`; a supplied `mock` still wins unconditionally.
+Per-pipeline `models=[...]` routing wins over `CONTENT_PIPELINE_LLM_MODELS` (declaration memo keyed on the names); rule: `skills/content-pipeline-domain/references/building-a-pipeline.md`.
 
 With the environment default, selection is process-global: one
 `CONTENT_PIPELINE_LLM_MODELS` declaration picks the entry, and its model, for the whole
@@ -1050,11 +1037,7 @@ need different backends cannot share a process unless each passes `models=`, and
 environment default nothing at a call site signals that one of them got the other's
 backend, so a changed environment variable can move output quality with no local signal.
 
-Only `CONTENT_PIPELINE_LLM_MODELS` routes. `CONTENT_PIPELINE_LLM_BACKEND`,
-`CONTENT_PIPELINE_LLM_MODEL` and `CONTENT_PIPELINE_LLM_ENDPOINT` raise
-`ConfigurationError` when set without it
-(`llm_kit.pipeline.runtime.backends._refuse_removed_routing_env`; details in
-`skills/content-pipeline-domain/references/building-a-pipeline.md`).
+The removed routing env vars refuse in `_refuse_removed_routing_env`, and a supplied `mock` always wins (same reference).
 
 A supplied `mock` wins unconditionally in `route()`, checked before the declaration is
 even read: `route(mock=FakeBackend())` always returns the supplied instance, regardless of
@@ -1359,9 +1342,7 @@ each group's module documents its own.
 - **Launchers.** `bin/llm-kit` and `bin/llm-kit.cmd` are venv-first and delegate to
   `bin/llm_kit_entrypoint.py`, which puts nothing on `sys.path`: the library that runs is
   the installed package in the chosen interpreter (an interpreter without the package fails
-  at the import). Under a redirected `CLAUDE_BOOTSTRAP_DATA_ROOT` the redirected
-  venv is the only candidate (a missing one exits 2, never the production venv), and under
-  `CLAUDE_PLUGIN_TEST` a shim running from the plugin cache refuses.
+  at the import). (Interpreter order and claudx refusals: root `CLAUDE.md`, "Scoped exception: Python CLI launcher shims".)
   `tests/llm-kit/test_launchers.py` covers both platforms.
 - **`custom_bootstrap.py`** checks the OpenRouter credential at session start and nothing else.
   It runs inside the engine process and imports no `llm_kit` module (an AST test pins this):
@@ -1380,7 +1361,7 @@ each group's module documents its own.
   covers the document.
 - **`llm-kit graph`.** The group validates, runs and inspects data-defined generation graphs
   (`llm_kit.graph`, the library's opt-in `graph` extra; `llm_kit.graph` is imported only by this
-  group). Its verbs are `validate`, `run`, `status`, `answer`, `resume`, `serve`, `replay` and `render`,
+  group and by `llm_kit.runs`). Its verbs are `validate`, `run`, `status`, `answer`, `resume`, `serve`, `replay` and `render`,
   each in `llm_kit.graph.commands.<verb>`; a verb whose module is absent from the build exits 2
   naming the module. `graph validate [--project DIR] [GRAPH ...]` checks graph files statically
   and exits 0 (`ok: <n> graph(s)`), 1 (one line per problem) or 2 (usage). `graph run GRAPH

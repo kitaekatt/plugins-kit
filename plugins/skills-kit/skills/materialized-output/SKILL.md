@@ -10,7 +10,7 @@ description: Use when designing a tool that produces a materialized insight from
 
 A pattern-skill for tool design. Teaches recognition of when a tool should produce a structured artifact (a *materialized insight*) instead of an ad-hoc answer, and the discipline (*insight engineering*) of building tools that way by default.
 
-The primary contribution is the mental model — once you recognize the shape, the design implications follow.
+The primary contribution is the mental model -- once you recognize the shape, the design implications follow.
 
 ## Contract
 
@@ -72,27 +72,27 @@ pattern_skill:
 
 A materialized insight is distinguished from:
 
-- **Metadata** — descriptors *about* data (column types, file annotations). Materialized insights are *about* the project; they are not descriptors.
-- **A cache or index** — restructures data without adding reasoning. Materialized insights add inferences, lineage, and relationships that the canonical source does not carry.
-- **A build artifact in general** — materialized insights are a specific kind of build artifact whose value is the reasoning encoded alongside the data.
+- **Metadata** -- descriptors *about* data (column types, file annotations). Materialized insights are *about* the project; they are not descriptors.
+- **A cache or index** -- restructures data without adding reasoning. Materialized insights add inferences, lineage, and relationships that the canonical source does not carry.
+- **A build artifact in general** -- materialized insights are a specific kind of build artifact whose value is the reasoning encoded alongside the data.
 
-Each materialized insight has a *refresh discipline* — the rule for staleness detection and rebuild, typically owned by a build step or hook.
+Each materialized insight has a *refresh discipline* -- the rule for staleness detection and rebuild, typically owned by a build step or hook.
 
 ### Generic examples
 
-- **A search index over a documentation tree** — gathers headings, anchors, structural metadata, and cross-doc references. Refreshed on doc save or pre-commit hook. Consumers: search UI, broken-link checker, "where is X documented" lookups. Adds reasoning beyond the raw doc files (anchors-resolved-against-headings, link validity).
-- **A pre-expanded config graph showing variant lineage** — walks a layered config tree (defaults / per-environment overlays / per-cluster overlays) and emits the resolved post-expansion graph plus per-key provenance (which file contributed which value, in which order). Refreshed by the config build step. Consumers: deployment tooling, config-validation linters, "why does this key have this value" debugging.
-- **A precomputed reference map for a codebase** — walks source files and emits `{symbol → defined-at, called-from, imports}` plus reasoned-about aggregates (unused symbols, cycle detection). Refreshed on commit or as part of the build. Consumers: IDEs, refactoring tools, dead-code reports.
-- **A model-derived summary cache** — runs an LLM once over a body of work to produce a structured "what does each module do" or "what does each PR change" record. Refreshed when the underlying body changes. Consumers: navigation aids, onboarding docs, automated PR reviewers.
-- **A pricing / rate-card lookup derived from vendor APIs** — periodically polls a third-party API and emits a flat, query-friendly table with timestamps and sourcing. Refreshed on schedule. Consumers: cost estimators, billing tools.
+- **A search index over a documentation tree** -- gathers headings, anchors, structural metadata, and cross-doc references. Refreshed on doc save or pre-commit hook. Consumers: search UI, broken-link checker, "where is X documented" lookups. Adds reasoning beyond the raw doc files (anchors-resolved-against-headings, link validity).
+- **A pre-expanded config graph showing variant lineage** -- walks a layered config tree (defaults / per-environment overlays / per-cluster overlays) and emits the resolved post-expansion graph plus per-key provenance (which file contributed which value, in which order). Refreshed by the config build step. Consumers: deployment tooling, config-validation linters, "why does this key have this value" debugging.
+- **A precomputed reference map for a codebase** -- walks source files and emits `{symbol -> defined-at, called-from, imports}` plus reasoned-about aggregates (unused symbols, cycle detection). Refreshed on commit or as part of the build. Consumers: IDEs, refactoring tools, dead-code reports.
+- **A model-derived summary cache** -- runs an LLM once over a body of work to produce a structured "what does each module do" or "what does each PR change" record. Refreshed when the underlying body changes. Consumers: navigation aids, onboarding docs, automated PR reviewers.
+- **A pricing / rate-card lookup derived from vendor APIs** -- periodically polls a third-party API and emits a flat, query-friendly table with timestamps and sourcing. Refreshed on schedule. Consumers: cost estimators, billing tools.
 
 ### Cross-references
 
-- **Semantic layer** (data architecture, e.g. dbt, Cube, Looker) — usually denotes a query-time semantic model rather than a pre-materialized file, but the conceptual goal is the same: a reasoning layer above raw data.
-- **Materialized view** (databases) — a query result stored physically and refreshed on schedule or demand. The shared "materialized" framing is intentional.
-- **Derived artifact** (build systems) — output of a deterministic build step, regenerated when inputs change.
-- **Feature store** (ML pipelines) — precomputed features stored for trivial lookup, computed via heavy ETL.
-- **Forward-chaining cache** (knowledge graphs) — facts derived by running a reasoner once and storing the implications.
+- **Semantic layer** (data architecture, e.g. dbt, Cube, Looker) -- usually denotes a query-time semantic model rather than a pre-materialized file, but the conceptual goal is the same: a reasoning layer above raw data.
+- **Materialized view** (databases) -- a query result stored physically and refreshed on schedule or demand. The shared "materialized" framing is intentional.
+- **Derived artifact** (build systems) -- output of a deterministic build step, regenerated when inputs change.
+- **Feature store** (ML pipelines) -- precomputed features stored for trivial lookup, computed via heavy ETL.
+- **Forward-chaining cache** (knowledge graphs) -- facts derived by running a reasoner once and storing the implications.
 
 ### When to introduce a new materialized insight
 
@@ -102,7 +102,7 @@ Reach for this pattern when:
 2. Multiple downstream tools or workflows need the result, and
 3. The result is stable enough across runs that staleness detection is tractable.
 
-The cost of a materialized insight is its refresh discipline — every new artifact adds a build-step dependency that has to be wired into CI and developer workflows. The benefit is that every consumer becomes trivial; the deep scan is paid for once per source change, not once per query.
+The cost of a materialized insight is its refresh discipline -- every new artifact adds a build-step dependency that has to be wired into CI and developer workflows. The benefit is that every consumer becomes trivial; the deep scan is paid for once per source change, not once per query.
 
 ### When NOT to apply the pattern
 
@@ -118,11 +118,11 @@ Beyond these, the conceptual distinctions above are also exclusions: if the arti
 
 **Insight engineering** is the practice of identifying questions the project asks repeatedly or expensively, then producing materialized insights that answer those questions cheaply for the future. It is the discipline that creates and maintains the project's stock of materialized insights.
 
-The unit of insight engineering is not a one-off script. A one-off script that does a deep scan, prints an answer, and exits leaves no value behind for the next consumer — every future caller pays the same cost. Insight engineering converts that scan into a structured artifact with a refresh discipline so the next consumer pays only a lookup.
+The unit of insight engineering is not a one-off script. A one-off script that does a deep scan, prints an answer, and exits leaves no value behind for the next consumer -- every future caller pays the same cost. Insight engineering converts that scan into a structured artifact with a refresh discipline so the next consumer pays only a lookup.
 
 ### Insights are produced as the byproduct of building reasoning products
 
-The default mode for building any tool, script, or pipeline that performs deep scans or inference over project data is to emit a materialized insight as part of its operation — not as an optional optimization, but as how the reasoning product is shaped from the start. The reasoning the product performs is inherently valuable to the project beyond any single invocation; the materialized insight is the durable form of that reasoning, made available to every future consumer.
+The default mode for building any tool, script, or pipeline that performs deep scans or inference over project data is to emit a materialized insight as part of its operation -- not as an optional optimization, but as how the reasoning product is shaped from the start. The reasoning the product performs is inherently valuable to the project beyond any single invocation; the materialized insight is the durable form of that reasoning, made available to every future consumer.
 
 In this mode, insights are automatically created and maintained:
 
@@ -131,11 +131,11 @@ In this mode, insights are automatically created and maintained:
 
 A reasoning product designed this way is also more useful to its first consumer: the structured artifact is easier to test, easier to query in unanticipated ways, and easier to compose with other materialized insights than a transient print-and-exit answer.
 
-The implication for new work: when a task calls for a deep scan or non-trivial inference over project data, the first design question is *what materialized insight does this scan produce?* and *which build step owns its refresh?* — not *how do I print the answer faster?*
+The implication for new work: when a task calls for a deep scan or non-trivial inference over project data, the first design question is *what materialized insight does this scan produce?* and *which build step owns its refresh?* -- not *how do I print the answer faster?*
 
 ### Practices
 
-- **Recognize the smell.** A script that takes minutes to produce a small result, multiple developers writing similar deep scans, or "I had to re-run that to find out" — these are signals that an insight is missing, not that the script needs to be faster.
+- **Recognize the smell.** A script that takes minutes to produce a small result, multiple developers writing similar deep scans, or "I had to re-run that to find out" -- these are signals that an insight is missing, not that the script needs to be faster.
 - **Pick the canonical source.** The materialized insight is computed *from* canonical project data (CSVs, configs, source code, assets). The canonical source does not move into the insight; the insight references it.
 - **Choose a refresh discipline up front.** Decide before writing the producer: does it run on every config build? On every asset save? On demand via an explicit command? In CI? The refresh rule is the contract that future consumers rely on.
 - **Make consumers trivial.** A well-engineered insight is consumed by reading a file and doing set membership / dict lookup. If a consumer has to re-parse, re-walk, or re-infer, the insight is either missing data or carrying it in the wrong shape.
