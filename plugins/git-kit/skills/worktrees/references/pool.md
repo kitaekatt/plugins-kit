@@ -268,7 +268,7 @@ Remove inputs that the repository does not use.
 | `pool.upstream` | Optional remote-tracking branch, such as `origin/dev` or `upstream/develop`. The remote must exist, the name must have the form `<remote>/<branch>`, and `..` is invalid. Default: the remote default branch resolved below. |
 | `pool.rebuildable` | Optional list of relative gitignore-style globs for reproducible ignored outputs. Default: empty list. No glob can match tracked files. |
 | `pool.delivery_refs` | List of `remote/branch` entries, default empty; the branch part may be an fnmatch pattern (`origin/*`). A commit outside `pool.upstream` still counts as delivered when one of these refs, as last fetched, reaches it: the project branch a session pushes to before upstream. |
-| `pool.idle_claim_hours` | Integer, default 12. Maintenance parks a live session's claim after this many hours without change or process use. 0 keeps every live claim. |
+| `pool.idle_claim_hours` | Integer, default 2. Maintenance ends a live session's claim after this many hours without change or process use: it parks a plain claim and requests finish for a closeout claim. 0 keeps every live claim. |
 | `pool.copy_on_write` | Boolean, default true. Clone a step's `recreate` outputs from the source clone instead of running the step. See [Copy-on-write setup](#copy-on-write-setup). false always runs the steps. |
 | `pool.sparse_exclude` | List of literal repository-relative paths, default empty. Each new worktree uses a sparse checkout that leaves these paths out of the working tree; they show as skip-worktree (`S` in `git ls-files -t`), `git status` stays clean, and commits keep them. The main checkout and the source clone stay full. A path that ends in `/` or has a glob character is refused. Trees built before the setting changed keep their old checkout. |
 | `setup[].id` | Unique stable ID: letters, digits, underscore, or hyphen, starting with a letter. |
@@ -417,6 +417,14 @@ Reconciliation parks a claim after proven Claude holder death, or when the claim
 For death, if the record has a session ID, a live Claude process for that session blocks parking.
 Uncertain session evidence also blocks parking for death.
 An older holder record without Claude executable or command evidence is not dead after PID death.
+
+A claim taken inside a subagent ends with that subagent. A PostToolUse hook on
+Bash records the subagent's `agent_id` as `holder.subagent` on the claim that a
+`take` command printed, or on the claim that its `--agent` value names. On
+SubagentStop the hook ends each claim bound to that subagent: a closeout claim
+gets `requested: finish`, and a plain claim is parked with `last_claim`. The hook
+then requests maintenance; the safety checks still decide removal. A claim that
+the hook did not bind falls back to the idle rule.
 
 ## Parked work and adoption
 
@@ -650,6 +658,10 @@ deleted, and a branch ref stays. When the directory is gone but Git still regist
 record stays parked and its blocker names `git worktree prune`, which drops the stale
 registration so the next maintenance retires the record.
 
+A closeout record with `requested` set or an expired closeout whose directory
+and Git registration are both gone is also retired as `removed`. Before that,
+maintenance pins its recorded head under `refs/git-kit/recovery/<id>/<sha>`.
+
 At the disk floor, maintenance can reclaim ignored outputs that a setup step
 declares in `setup[].recreate` from parked worktrees. It checks the Git
 registration, claim, and process evidence before removing outputs. The parked
@@ -675,9 +687,9 @@ A holder is dead when its process ended and no live Claude process names its
 session, in argv or in Claude Code's `sessions/<pid>.json` with a matching
 `procStart`. A claim whose session still lives is idle when nothing in the
 worktree changed for `pool.idle_claim_hours` (Git HEAD, index, HEAD log, changed
-paths) and no process uses it. Maintenance parks dead and idle claims with
-`last_holder`. An idle claim also keeps `last_claim`, so the session's own later
-release succeeds without a change.
+paths) and no process uses it. Maintenance parks dead and idle plain claims with
+`last_holder`. An idle plain claim also keeps `last_claim`, so the session's own later
+release succeeds without a change. An idle closeout claim gets `requested: finish`.
 Unfinished work becomes parked. Safe candidates enter reuse before new builds.
 Reuse completes full setup before ready publication.
 Surplus safe candidates enter removal. Removed records remain available.

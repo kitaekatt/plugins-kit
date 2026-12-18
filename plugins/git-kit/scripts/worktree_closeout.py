@@ -262,15 +262,18 @@ def _reclaim(obj: Lifecycle, record: dict[str, Any]) -> dict[str, Any]:
     policy = record["closeout"]
     path = obj.record_path(record)
     source = Path(record["repo"]["source_clone"])
-    if policy.get("removing") and not path.exists() and not any(
-        registration_matches(entry, path) for entry in wt.records(source)
-    ):
+    absent = not path.exists() and not any(registration_matches(entry, path) for entry in wt.records(source))
+    if policy.get("removing") and absent:
         if wt.git(source, "rev-parse", policy["recovery"]) != policy["head"]:
             return _blocked(obj, record, ["recovery ref does not resolve to the original HEAD"])
         return _record_removed(obj, record)
     worker = record.get("worker")
     if worker and safety.process_state(worker) != "dead":
         return _blocked(obj, record, ["live or uncertain lifecycle worker"])
+    if absent:
+        # Removed outside git-kit: nothing is left to inspect. Pin the last known work.
+        policy["recovery"] = _pin_absent(source, record)
+        return _record_removed(obj, record)
     holder = record.get("holder")
     if not policy.get("requested") and holder and _holder_active(holder):
         return _blocked(obj, record, ["expired lease still has a live or uncertain holder"])
@@ -312,6 +315,27 @@ def _reclaim(obj: Lifecycle, record: dict[str, Any]) -> dict[str, Any]:
     safety.remove_outputs(path, evidence["reproducible"])
     wt.git(source, "worktree", "remove", str(path))
     return _record_removed(obj, record)
+
+
+def _commit(source: Path, ref: str) -> str | None:
+    try:
+        return wt.git(source, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode == 1:
+            return None  # --quiet --verify: the ref or object does not exist.
+        raise
+
+
+def _pin_absent(source: Path, record: dict[str, Any]) -> str | None:
+    """Recovery ref for a checkout already gone: its branch tip, else its recorded HEAD, else none."""
+    branch = record.get("branch")
+    head = (_commit(source, f"refs/heads/{branch}") if branch else None) or (
+        _commit(source, record["head"]) if record.get("head") else None)
+    if head is None:
+        return None
+    pin = f"refs/git-kit/recovery/{record['id']}/{head}"
+    wt.git(source, "update-ref", pin, head)
+    return pin
 
 
 def _record_removed(obj: Lifecycle, record: dict[str, Any]) -> dict[str, Any]:
