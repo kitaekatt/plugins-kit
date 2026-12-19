@@ -1093,13 +1093,13 @@ _MD_DOCS_ALLOWLIST: dict[str, AllowlistEntry] = {
         "front-door",
         "prose describing a prior/inherited system's directory layout, "
         "not an instruction"),
-    "docs/reference/plugin-opinion-razor.md": AllowlistEntry(
+    "docs/reference/plugin-opinion-razor-findings.md": AllowlistEntry(
         "a bare `python`/`python3`/`py` command word in a shipped plugin manifest",
         "register row naming the bare forms the bootstrap manifest lint flags"),
     "docs/planning/bootstrap/MILESTONES.md": AllowlistEntry(
         "command -v python3",
         "prose describing detection-script behavior for a milestone record"),
-    "docs/reference/shared-lib-architecture.md": AllowlistEntry(
+    "docs/reference/shared-lib-findings/finding-6-duplicated-standalone-path.md": AllowlistEntry(
         "## Finding 6: `find_standalone_python` duplicates",
         "Finding 6 quotes two engine functions' source verbatim in code "
         "fences and names the interpreter file names (python.exe, python3) "

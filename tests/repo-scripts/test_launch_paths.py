@@ -1261,6 +1261,9 @@ EXEMPT: list[Exempt] = [
     Exempt("S", "plugins/workflow-kit/skills/workflow-kit/references/*", "mypkg.parse",
            "an illustrative user module (mypkg.parse) in an example of the script node strategy; it is the "
            "workflow author's payload, not a plugin module"),
+    Exempt("S", "plugins/llm-kit/references/jobs.md", "pytest",
+           "an illustrative consumer job manifest whose command runs the consumer project's own "
+           "test suite (python -m pytest tests/lint); it is the job author's payload, not a plugin script"),
     # ---- C: console scripts ----
     Exempt("C", "plugins/bootstrap/pyproject.toml", "bootstrap-engine",
            "bootstrap's own engine entry point: it cannot re-exec under a plugin venv because it provisions "

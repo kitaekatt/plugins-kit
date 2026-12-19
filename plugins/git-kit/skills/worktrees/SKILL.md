@@ -30,7 +30,7 @@ technique_skill:
   techniques:
     - id: worktree_lifecycle
       name: Opt-in worktree lifecycle
-      keywords: [worktree, pool, claim, adopt, parked, release, discard, migration, maintenance]
+      keywords: [worktree, pool, claim, adopt, parked, release, discard, migration, maintenance, reap-aged, disk floor]
       goal: Operate the configured lifecycle while preserving claims and unpublished work.
       preconditions:
         - The selected repository is a Git checkout with origin or exactly one remote.
@@ -88,6 +88,7 @@ technique_skill:
             For task-kit integration, read references/pool.md#task-close-hook.
             If the user requests discard, read references/pool.md#user-directed-discard before proposing or applying it.
             Report a legacy namespace as requiring migration before lifecycle mutation.
+            Below the disk floor, or for max_checkout_hours age retirement, read references/pool.md#closeout (reap-aged).
         - n: 5
           action: |
             For an enabled repository, report a creation-hook refusal with the named lifecycle command.

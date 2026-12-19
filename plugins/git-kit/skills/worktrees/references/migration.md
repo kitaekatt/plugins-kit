@@ -97,7 +97,7 @@ After cutover, `status --json` shows parked entries and the maintenance result.
 Maintenance prepares the approved pool within the user disk floor.
 Take and adopt remain the lifecycle entry points for an enabled repository.
 The creation hook enforces these entry points.
-Git-kit schedules no SessionStart refill, timer, or idle-age removal.
+Git-kit registers no SessionStart refill. A periodic maintenance timer runs only after the repository installs one with `schedule install` (macOS); with `pool.max_checkout_hours` set, that pass removes checkouts past the age limit (see [Hard checkout age](pool.md#hard-checkout-age)).
 
 Project delivery helpers call `release --claim` after full delivery.
 They report push and release outcomes separately.
