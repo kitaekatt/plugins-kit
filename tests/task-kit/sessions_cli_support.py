@@ -177,6 +177,7 @@ class Rig:
         environment.update({
             "HOME": str(self.home),
             "USERPROFILE": str(self.home),
+            "CLAUDE_CONFIG_DIR": str(self.home / ".claude"),
             "CLAUDE_BOOTSTRAP_DATA_ROOT": str(self.data_root),
             "_BOOTSTRAP_GUARD_SKIP_REEXEC": "1",
             "PYTHONPATH": os.pathsep.join(map(str, (SKILLS_KIT, BOOTSTRAP))),

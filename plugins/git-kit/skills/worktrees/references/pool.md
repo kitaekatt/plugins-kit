@@ -37,7 +37,7 @@ holder's session, worktree path, and claim. Choose a different, unique ID.
 | `take --agent <unique-id> --session <session-id> [--task <task-id>] [--wait <seconds>]` | Claim a prepared spare and run project `after_take` commands. |
 | `adopt --id w-... --agent <unique-id> --session <session-id>` | Claim a parked worktree and complete setup while preserving its branch and files. |
 | `parked [--session s1 | --task task-id]` | Show all parked entries, or entries for one session or task. |
-| `check-task-close --task task-id --json` | Return `{allowed, parked:[...]}` for a task-close check. |
+| `check-task-close --task task-id --json` | Return `{allowed, parked:[...], claimed:[...]}` for a task-close check. |
 | `discard --id w-... --propose` | Identify the target and the work that discard will remove. |
 | `discard --id w-... --apply approved.json` | Apply targeted user direction for an unchanged proposal. |
 | `release --claim c-...` | Release the exact claim after full delivery and successful safety checks. |
@@ -632,10 +632,11 @@ their subtrees, such as another shell command of the session, a background job
 or a server.
 Maintenance has no callers. It reuses or removes a released worktree only
 after every process, including an ignored sibling, stops using it.
-Retirement requires clean tracked files, no untracked files, no holder,
+Ordinary retirement requires clean tracked files, no untracked files, no holder,
 and no live or uncertain process found by the platform inspection described below.
 It also requires no `+` in `git cherry <fresh-upstream> HEAD`,
 no unique ignored data, and no locked Git registration.
+The hard checkout age and reap-aged bypass these checks (see "Hard checkout age").
 The main checkout never enters retirement. A remote task branch cannot prove delivery
 unless a delivery ref names it: a commit reachable from a `pool.delivery_refs` entry, or from a
 user entry, counts as delivered. A user names refs for one repository, on one machine, in

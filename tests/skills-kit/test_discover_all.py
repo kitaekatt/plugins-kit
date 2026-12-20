@@ -351,15 +351,28 @@ class TestReadReach:
         _write(project / "docs" / "area" / "README.md", "# area\n")
         assert project / "docs" / "area" / "README.md" in _paths(_build(project), "audit_project_doc")
 
-    def test_a_path_named_in_a_claude_script_seeds_the_set(self, project):
-        _write(project / ".gitignore", "ignored/\n.claude/worktrees/\n")
+    def test_a_path_named_only_in_a_claude_script_is_unread(self, project):
         _write(project / ".claude" / "workflows" / "run.js", "const SHEET = 'docs/sheet.md'\n")
+        _write(project / ".claude" / "settings.json", '{"note": "docs/settings-doc.md"}\n')
         _write(project / "docs" / "sheet.md", "# sheet\n")
-        _write(project / ".claude" / "worktrees" / "w1" / "hook.sh", "cat docs/copy.md\n")
-        _write(project / "docs" / "copy.md", "# named only from an ignored worktree\n")
+        _write(project / "docs" / "settings-doc.md", "# settings doc\n")
         result = _build(project)
-        assert project / "docs" / "sheet.md" in _paths(result, "audit_project_doc")
-        assert "docs/copy.md" in result["readReach"]["unread"]
+        assert {"docs/sheet.md", "docs/settings-doc.md"} <= set(result["readReach"]["unread"])
+
+    def test_a_doc_cited_only_by_yaml_is_unread(self, project):
+        _write(project / "data" / "budget.yaml", "source: docs/budget.md\nsee: [wiki](docs/wiki.md)\n")
+        _write(project / "docs" / "budget.md", "# budget\n")
+        _write(project / "docs" / "wiki.md", "# wiki\n")
+        result = _build(project)
+        assert {"docs/budget.md", "docs/wiki.md"} <= set(result["readReach"]["unread"])
+
+    def test_a_non_markdown_doc_ends_the_chain(self, project):
+        _write(project / "CLAUDE.md", ROOT_CLAUDE_MD + "Read `docs/plain.txt` first.\n")
+        _write(project / "docs" / "plain.txt", "Then read `docs/beyond.md`.\n")
+        _write(project / "docs" / "beyond.md", "# beyond\n")
+        result = _build(project)
+        assert project / "docs" / "plain.txt" in _paths(result, "audit_project_doc")
+        assert "docs/beyond.md" in result["readReach"]["unread"]
 
     def test_records_carry_their_group(self, project):
         _write(project / "docs" / "notes.md", "# notes\n")
@@ -455,6 +468,7 @@ class TestStandardsAndRunConfig:
             "plain_md": ["/s/plain.md"],
         },
         "audit": {"fix_mode": "propose", "size_violation": "improve"},
+        "exclude_paths": [],
         "lane_models": {
             "detect": {"declared": [], "run": [{"id": "sonnet", "effort": "low"}],
                        "dropped": [{"id": "luna", "effort": "high", "reason": "not runnable"}]},

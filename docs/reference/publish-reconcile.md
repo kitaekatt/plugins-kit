@@ -122,7 +122,8 @@ consumes a shared library another plugin owns (`shared_lib_imports`, or a
 `dependencies` edge) can be shipped ahead of that library's change, and the
 consumer's venv would then resolve the older library. The bare publish is the
 one that cannot do that. Use `--only` for a self-contained change, and read
-the range first as gotcha 1 requires.
+the range first (`git log --oneline $(uv run python scripts/publish.py --print-range-base)..dev`),
+as gotcha 1 requires.
 
 `--only` is also the route when an UNRELATED plugin blocks a bare publish --
 preflight refuses because another plugin changed files without a version
@@ -162,104 +163,19 @@ marketplace listing without changing `dev`.
 
 ### Commit-scoped generated-data checks
 
-The pre-commit check is **index-aware and scoped to the commit**
-(`regen_marketplace.py --check --staged`): it judges the staged blobs and stays
-out of the way when a commit stages neither `marketplace.json` nor any
-`plugin.json`. A worktree-wide check would block every commit over an in-flight
-bump it did not contain, while still passing an inconsistent pair that was
-staged, since history is built from the index. `publish.py` regenerates and
-re-verifies before pushing, so drift cannot reach `master`. A bare `--check`
-(without `--staged`) keeps the full worktree behavior for standalone and CI use.
+The index-aware, commit-scoped convention every pre-commit check follows:
+[commit-scoped-checks.md](commit-scoped-checks.md).
 
-This is the convention for every check in
-`scripts/pre-commit-version-check.sh`, not a quirk of one check. A check must
-judge the commit (the git index) and must return success when the commit stages
-none of its inputs. `scripts/_gitindex.py` is the shared implementation:
-`classify_scope` returns `SCOPE_SKIP`, `SCOPE_INDEX`, or `SCOPE_WORKTREE`; do not
-re-copy its helpers into a check. When the index cannot be read, fall back to
-the worktree loudly -- an unavailable input must never read as a pass.
+### Dev-only plugin hold-back
 
-Two facts are worth not rediscovering:
-
-- **`git commit -- <paths>` is safe under this, and it was established
-  empirically.** That form commits the working-tree contents of the named paths,
-  so a `--cached` check looks as if it would see an empty staged set and skip.
-  It does not: git builds a temporary index holding those paths' contents and
-  exports it to hooks as `GIT_INDEX_FILE`, so the checks see exactly the commit.
-  This matters because `git commit -F <msg> -- <paths>` is the form used in a
-  shared tree.
-- **Test a check against a temporary `GIT_INDEX_FILE`, never the real index** --
-  staging things to prove a hook works is how another session's work gets
-  committed.
-
-**A dev-only plugin's FILES are held back unconditionally.** `_publish_projection`
-derives the dev-only set from the MANIFESTS (`local_plugins()` + `is_published`),
-not from the exclusion set, so the hold-back runs on every projection whether or
-not `--exclude-dev-only` was passed. For each held-back plugin the projection
-removes its prefix from the temporary index and, where `master` carries that
-prefix, reads master's subtree back in (`git read-tree --prefix`). So a file
-`master` already carries is restored to master's content, and a file only
-`dev` has is absent from the projected tree. Both halves of a plugin count --
-`plugins/<name>/` and `tests/<name>/`.
-
-Read that consequence carefully, because it is the opposite of what "ships by
-default" suggests. A dev-only plugin's COMMITS are not excluded from the release
-(they appear in the shipping list), but its FILES do not move. So `master`'s tree
-does NOT match `dev` for such a plugin, and a copy already on `master` is
-re-checked-out on every release -- it can only go stale, never forward. Removing
-it from `master` once is what makes the hold-back start deleting it instead,
-because master then has no subtree to read back in.
-
-`--exclude-dev-only <plugin>` therefore does NOT control the file hold-back. It
-governs commit bookkeeping only: which commits land in `excluded` (hence the
-mixed-commit refusal below), the "Held back on dev" line in the projection commit
-message, and eligibility for the fast-forward shortcut.
-
-With an exclusion in force, one case is still refused: a single commit touching
-**both** that plugin and files that would otherwise ship. Excluding it withholds
-released work, including it defeats the exclusion, and splitting someone else's
-commit is a judgment call. Split it, or drop the plugin from
-`--exclude-dev-only`.
-
-**What the script will NOT do:** decide that a plugin's `published` status has
-changed. That edit is yours.
+How a `published: false` plugin's files are held back on every projection, and
+what `--exclude-dev-only` does and does not control:
+[dev-only-holdback.md](dev-only-holdback.md).
 
 ## dev -> master reconcile: master-only content
 
-A release is a PROJECTION: `publish.py` computes master's next tree from dev's
-committed tree (holding back dev-only plugins) with git plumbing, so it never
-merges and never conflicts. What remains of "reconciling" is the case
-`publish.py` refuses on purpose: master carries content dev lacks
-(`_require_no_master_only_content`, which names the paths). Landing dev's tree
-over it would silently drop that content, so the guard stops the publish
-instead.
-
-The remedy happens entirely in the project folder, on dev -- no merge, no
-second checkout, no branch switch:
-
-- For each path the refusal names, run `git diff dev origin/master -- <path>`
-  and read the `+` lines (content master has that dev LACKS).
-- **Generated / JSON files** (`marketplace.json`, every `plugin.json`,
-  `marketplace.json`): nothing to keep -- dev's versions are >= master's by
-  construction, and the publish regenerates the derived files.
-- **Non-generated text** (`.gitignore`, `CLAUDE.md`, `*.md`, `*.py`, etc.):
-  **back-port** any `+` lines worth keeping to dev and commit them there. If
-  there are none, dev is already a superset. (In practice most of these are
-  textual-only: dev carries master's content via a different commit.)
-- **`published: false` plugins**: their files are held back on every
-  projection, so their divergence never reaches consumers -- take dev and move
-  on. Read the current set from the field rather than from memory.
-
-Then run a normal `publish.py`. The back-port-then-project order is what makes
-"dev wins" safe rather than blind.
-
-A hand merge is exactly how content goes wrong without a conflict: on
-2026-09-07 a merge-based reconcile left
-`llm_scripting_kit/completion/capabilities.py` (in the since-removed llm-scripting-kit plugin)
-with the "canonical guarantee subjects" block landed twice and the `BYPASS`
-docstring stranded between the copies, because the file merged cleanly and was
-never inspected. A projection cannot do that: it takes dev's blobs rather than
-combining two sides.
+Clearing a master-only-content refusal (back-port, then project):
+[master-only-reconcile.md](master-only-reconcile.md).
 
 ## Master infra drift (retired procedure)
 
@@ -277,54 +193,5 @@ untrailered commits do not hide the publish boundary.
 
 ## Publishing rationale
 
-Narrative and rationale behind the root CLAUDE.md's operative publish
-guardrails.
-
-**Publication hold rationale.** A publication hold on ONE plugin belongs in
-root CLAUDE.md, not in a task folder: a release ships the whole range, so a
-hold anywhere a publisher does not read binds nobody. Recorded because it was
-tested and failed: a secrets-kit hold was kept in a task folder through
-2026-09-16 and four separate publishes (0.8.25, 0.8.26, 0.8.27-0.8.29, 0.8.30)
-carried the plugin to `master` anyway, each by a session that had no reason to
-open that folder and did nothing wrong. The hold was later accepted as
-overtaken rather than retracted.
-
-**Safe-publish gotcha explanations.**
-
-- Gotcha 1 (ship the whole range): what the mandatory range check is actually
-  for -- knowing what went out so a bad release can be traced (the main
-  reason, sufficient on its own); catching a plugin that changed without a
-  version bump (preflight also catches this, but seeing it in the range first
-  is cheaper than reading a refusal); and confirming the dev-only hold-back
-  covers what it should. Earlier revisions of this rule told you to STOP when
-  the range held anything beyond your own commits, and to escalate the choice
-  to the user; both are retired, because they made every release wait on a
-  quiet tree, which a shared tree never is, and asked the user to adjudicate
-  readiness the pushing session had already declared.
-- Gotcha 2 (`git add` sweeps pre-existing modifications): the dev tree is a
-  live workspace, so the index may already hold another session's (or your
-  own earlier) staged work before you touch it -- `git add <your files>`
-  followed by `git commit` commits the ENTIRE index, not just the files you
-  named, so a pre-staged rename or WIP rides along under your commit message.
-  This is how a `workflow-glue -> workflow-kit` rename once landed inside an
-  unrelated test-coverage commit. `git diff --staged` is the only guard: run
-  it every time and confirm the staged set is exactly your files.
-- Gotcha 3 (burned version numbers): cache entries on consumer machines key
-  off `(plugin, version)`, so retracting a bad version doesn't evict caches
-  that already pulled it -- same version means same code forever, from the
-  cache's view. The 0.11.1 / "patch-bump 4 plugins to force-refresh
-  post-retraction caches" commits on master are an example of this recovery
-  pattern.
-
-**Submit gate background.** The gate verifies every changed plugin is
-version-bumped since the last publish, each stated pyproject version matches
-plugin.json, and marketplace derived data matches the manifests. This exists
-because the cache keys on version: the same version means the same code
-forever, so a `bootstrap.json` change without a bump is structurally invisible
-to consumers (manifest edits count as code edits), and fresh installs between
-releases copy HEAD code under the old version string (silent divergence).
-`plugin.json` and `marketplace.json` versions must move together, enforced by
-the regenerator plus `scripts/pre-commit-version-check.sh`. Never copy files
-directly into the plugin cache, and do not omit the version field hoping for
-rolling updates -- Claude Code substitutes a git SHA that becomes a static
-cache key anyway.
+Publication hold rationale, safe-publish gotcha explanations and submit gate
+background: [publish-rationale.md](publish-rationale.md).

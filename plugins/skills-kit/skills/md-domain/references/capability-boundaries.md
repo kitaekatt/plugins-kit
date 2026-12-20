@@ -7,8 +7,8 @@ the code is WRONG -- and noticing is not this domain's job.
 
 This document names the capabilities that own the jobs md-domain declines, so
 that declining them is a routing decision with a destination rather than a
-refusal. Two of those capabilities exist; one does not exist yet and is
-described here so that its absence is not mistaken for a gap in md-domain.
+refusal. All three exist; code audit's potential-defect duties (below) are not
+implemented by any capability.
 
 ## The three questions, and who answers each
 
@@ -16,7 +16,7 @@ described here so that its absence is not mistaken for a gap in md-domain.
 |---|---|---|---|---|
 | **md-domain** | a markdown artifact, or one directory's own direct code | is this document right, and what should it say? | a verdict, or a written document | this plugin |
 | **code review** | a CHANGE (a diff, a branch, a changelist) | is what changed correct? | issues raised against the change | `git-kit`, `p4-kit` |
-| **code audit** | a CODEBASE, at rest | what is wrong in here? | a defect inventory | DOES NOT EXIST |
+| **code audit** | a CODEBASE, at rest | what is wrong in here? | a defect inventory | `clean-code-kit:code-audit` (duplication and complexity; does not consume potential-defect records) |
 
 The axis that separates them is the SUBJECT, not the topic. All three may end
 up looking at the same file. They differ in what they are accountable for
@@ -53,8 +53,9 @@ expecting a finding.
 
 ## Code audit
 
-**Does not exist. It should.** This section is a specification for a capability
-to be built, not a description of one that ships.
+Delivered in part by `clean-code-kit:code-audit`, which measures duplication and
+complexity. The duties below that touch potential-defect records are a
+specification it does not implement.
 
 **Would own:** the state of a codebase at rest. Where code review asks "is this
 change correct", an audit asks "what is wrong in this body of code" -- a
@@ -63,7 +64,7 @@ rather than coverage of a change.
 
 **Would be responsible for, at minimum:**
 
-- Finding defects in existing code that no recent change introduced, and that
+- Finding defects in existing code that no reviewed change introduced, and that
   therefore no review was ever accountable for.
 - **Verifying reported possible defects.** md-domain records observations it
   cannot and does not verify (see the hand-off below). Establishing whether
@@ -86,7 +87,7 @@ reason the pointer is a required part of the design rather than a courtesy:
 without it the file is discoverable only by a tool that already knows to look
 for it, which is precisely the coupling the split avoids.
 
-Until it exists, the records described in `deferred-defects.md` accumulate
+While no capability consumes them, the records described in `deferred-defects.md` accumulate
 unread. That is the intended failure mode -- an unread queue is recoverable,
 whereas a fact destroyed at the moment it was noticed is not.
 
@@ -99,8 +100,8 @@ file's contract. What belongs here is narrower: the one admission route this
 capability-boundary discussion produces (a coverage run's `hazard-durability`
 rejection, detailed in `standards/coverage-standards.md`), and the fact that
 **verifying, retiring, or triaging any entry -- from any admission route -- is
-the code-audit capability's job, not md-domain's**, per the table above. Until
-code audit exists, entries accumulate unread by design; an entry is a
+the code-audit capability's job, not md-domain's**, per the table above. While
+no capability consumes them, entries accumulate unread by design; an entry is a
 recorded possibility, never a finding.
 
 ## The test, when it is not obvious

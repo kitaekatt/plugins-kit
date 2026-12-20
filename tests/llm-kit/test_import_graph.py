@@ -1,6 +1,6 @@
 """Import-direction guard for the llm-kit component graph (check C2).
 
-The signed architecture (docs/reference/llm-kit-architecture.md, "Exact
+The signed architecture (docs/reference/llm-kit-architecture/dependency-graph.md, "Exact
 dependency graph") is the complete inter-component import set for the 19 final
 components. This module parses every ``.py`` file under
 ``packages/katsoft-llm-kit/src/llm_kit`` and reports each import whose
@@ -45,7 +45,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 PACKAGE_ROOT = Path(__import__("llm_kit").__file__).resolve().parent
-ARCHITECTURE = REPO / "docs" / "reference" / "llm-kit-architecture.md"
+ARCHITECTURE = REPO / "docs" / "reference" / "llm-kit-architecture" / "dependency-graph.md"
 
 ROOT = "<root>"
 PIPELINE_ROOT = "<pipeline>"

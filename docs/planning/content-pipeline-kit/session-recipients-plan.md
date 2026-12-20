@@ -241,7 +241,7 @@ cheap because fencing exists anyway.
   expiry is only a crash detector.
 - **Background lane (B):** the Python dispatcher is the renewer. It renews a
   worker's lease while `claude agents --json` reports the session `working` or
-  `blocked`; a `failed`/`stopped`/missing session's unit becomes reclaimable
+  `blocked`; a `failed`, `stopped`, or missing session's unit becomes reclaimable
   only after lease expiry. Identity is the Claude session ID, never the PID.
   Per P13 the reading must come from `claude agents --json` and never from
   `~/.claude/jobs/<id>/state.json`, whose own `state` field was observed

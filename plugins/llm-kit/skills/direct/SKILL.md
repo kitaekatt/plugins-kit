@@ -57,8 +57,8 @@ technique_skill:
 The relay is off by default on every machine. `/direct` works only after the
 owner turns it on in their own settings file: `enabled: true` at the top level
 of `$XDG_CONFIG_HOME/llm-kit/relay.yaml` (else `~/.config/llm-kit/relay.yaml`).
-Until then the hook adds a context line that starts `/direct is off on this
-machine`, records nothing, and the gate refuses every relay client call. The
+Until then the hook adds a context line that starts
+`/direct is off on this machine`, records nothing, and the gate refuses every relay client call. The
 relay channel server does not start either.
 
 When you see that line or that refusal, tell the owner which file and key turn

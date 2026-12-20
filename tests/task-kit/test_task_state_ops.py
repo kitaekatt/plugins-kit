@@ -48,6 +48,14 @@ def run_cli(args: list[str], cwd: Path) -> subprocess.CompletedProcess:
     env = os.environ.copy()
     env[_REEXEC_SKIP_ENV] = "1"
     env["PYTHONPATH"] = str(_REPO_ROOT / "plugins" / "skills-kit")
+    data_root = cwd / ".plugin-data"
+    # The test process deliberately skips plugin-venv re-exec; this marker
+    # lets the CLI use a fixture-local redirected data root without claiming
+    # the real machine's task-kit data directory.
+    fake_python = data_root / "plugins-kit" / "task-kit" / ".venv" / "bin" / "python"
+    fake_python.parent.mkdir(parents=True, exist_ok=True)
+    fake_python.write_text("test-only provisioned interpreter marker\n", encoding="utf-8")
+    env["CLAUDE_BOOTSTRAP_DATA_ROOT"] = str(data_root)
     return subprocess.run(
         [sys.executable, str(_TASK_CLI), *args],
         cwd=cwd,
@@ -435,12 +443,20 @@ class TestWorkCLI:
             tmp_path,
         )
         assert proc.returncode == 0, proc.stderr
-        assert proc.stdout.splitlines() == [
+        lines = proc.stdout.splitlines()
+        prefix = [
             "== task init -- invoke each of these now, one Skill call each ==",
             *[f'Skill(skill: "{s}")' for s in state_ops.BASELINE_SKILLS],
             'Skill(skill: "home-domain")',
             'Skill(skill: "md-read")',
-            "agent_hint: backend-developer",
+            "task_ref: tmp/a",
+            f"task_root: {tmp_path}",
+        ]
+        index = len(prefix)
+        assert lines[:index] == prefix
+        assert lines[index].startswith("If this context already holds an orchestrate render for")
+        assert lines[index + 1] == "agent_hint: backend-developer"
+        assert lines[index + 2:] == [
             "== then: start the work now, dispatched per orchestrate -- "
             "do not implement inline in the main context. Before sending a final reply, "
             "check the task's open items. If authorized work can proceed, report the completed phase "

@@ -184,7 +184,7 @@ unconfigurable opinion whose test passes is a finding.
   idempotent. We refuse a mode switch because llm-kit cannot observe what a killed contract
   did, so it cannot make an arbitrary side effect idempotent; it guarantees a stable key
   instead (`JOB_KIT_INTERRUPT_ID` plus a byte-identical resolution document). Exactly-once
-  needs a lease plus fencing, which the entry above refuses. See the README section
+  needs a lease plus fencing, which the entry above refuses. See the section
   "Durable interrupts" in `plugins/llm-kit/references/jobs.md`.
 
 - **A recorded forced worktree removal stays forced.** Once `gc --force` has begun
@@ -273,7 +273,7 @@ unconfigurable opinion whose test passes is a finding.
 
   Personal conventions earn a different boundary. `non_ascii` and `abs_path`
   are optional user selections, with private definitions retained for older
-  consumers. Current lanes receive only the effective coverage for each file.
+  consumers. Lanes receive only the effective coverage for each file.
   The rollout-safe selector and its exact schema are documented in
   [Personal check configuration](../docs/reference/code-review-mechanical-surface.md#personal-check-configuration).
 
@@ -304,7 +304,7 @@ unconfigurable opinion whose test passes is a finding.
   `task move <ref> dev/tasks`. The task CLI (list, review, work) is unaffected and still
   sees `tmp/` tasks. User ruling 2026-10-19: "let's say we don't support tmp/ tasks at all
   in the dashboard I think that's the easiest thing to do" (the task view was task-kit's
-  dashboard when ruled; databench now provides it).
+  dashboard when ruled; databench provides it).
 
 - **task-kit's working-session registration lasts until hand-off or /clear; exiting the
   harness does not release it.** `/task work` registers the Claude Code or Codex session as working a
@@ -317,8 +317,8 @@ unconfigurable opinion whose test passes is a finding.
   that other machines rely on. Such a user releases with `/task hand-off`,
   or `task sessions release <ref> --all-local`, or turns recording
   off with `sessions: {record: false}` in `~/.claude/task.local.yaml`. User ruling
-  2026-10-21: "the /task hand-off procedure should include unregistering that you are
-  working on a task. The /task work procedure should include registering that you are
+  2026-10-21: "the `/task hand-off` procedure should include unregistering that you are
+  working on a task. The `/task work` procedure should include registering that you are
   working on a task. If a human interrupts this, that is on the human. If you exit a harness
   I don't think that should count as interrupting working on a task." User ruling
   2026-11-18: "clear should release task registration".
@@ -335,7 +335,12 @@ unconfigurable opinion whose test passes is a finding.
   history (no force, rebase, reset, stash or branch switch), a merge that stops on
   conflicts is aborted, and only this machine's session file is ever pushed. The seam is
   the machine-wide `sessions: {record: false}` in `~/.claude/task.local.yaml`, which
-  registers and publishes nothing. User rulings 2026-10-21: "if the data isn't in the task
+  registers and publishes nothing. A dismissal (the task manager's `session-dismiss`
+  action) is an authoritative fact, not a local view setting: it is written to the
+  dismissing machine's session file, `<task root>/.sessions/<host>.yaml`, and published
+  like a registration, and the owning machine drops the dismissed record at its next
+  write, so no machine edits another's file. User rulings 2026-10-21: "The human
+  dismissing is contribution of information.", "if the data isn't in the task
   file, wherever it goes still needs to be commited, because we run this dashboard on
   multiple machines" (the dashboard was retired in task-kit 0.16.0) and "No it definitely changes it in git. Why wouldn't it. We need a
   way of reconciling truth that is git."
@@ -351,7 +356,7 @@ unconfigurable opinion whose test passes is a finding.
   away as friction, and every send and answer instead shows its exact target and text in
   the session (the gate's `systemMessage`). Such a user does not type `/direct` in that
   session, where every relay client call stays refused, or runs `/clear` to end it. Owner
-  ruling 2026-11-11: "so i only want to type /direct once" and "sure /clear can turn it
+  ruling 2026-11-11: "so i only want to type `/direct` once" and "sure /clear can turn it
   off. I don't think sending a message should show a permission prompt. I do think
   messages that are sent should be visible in harness." All of this applies only on a
   machine whose user turned the relay on in their own settings file (`enabled: true` in
@@ -396,7 +401,7 @@ unconfigurable opinion whose test passes is a finding.
   "Let remote count as you" (a message the owner sends from claude.ai counts as the
   owner's own words, gated actions included), then "Switch it on now": "Treat claude.ai
   messages as your words today, accepting that a local session could impersonate you."
-  Owner ruling 2026-11-12, "Yes, count it as me": "Any session where you've typed /direct
+  Owner ruling 2026-11-12, "Yes, count it as me": "Any session where you've typed `/direct`
   can send messages that carry your authority. The risk: that session's Claude could send
   one without you writing it." A forwarded `direct:` sender carries the same authority
   (amendment 2). The protocol side is `docs/reference/llm-kit-relay-protocol.md` section 3
@@ -531,9 +536,9 @@ new positional slot), not the version that first exported the symbol.
 
 ### Published-plugin boundaries
 
-**A published plugin ships to other developers -- keep this repo's build machinery out of it.** Everything under `plugins/<name>/` is copied into a consumer's plugin cache, so a file that only makes sense inside plugins-kit is noise at best and misleading at worst: a generated fingerprint or baseline whose header names a `scripts/` tool the consumer does not have, a design doc recording our derivation rounds and remaining work, or generator plumbing embedded in a reference a consumer reads for guidance. Before adding content to a shipped plugin, ask **who reads this on a machine that is not ours** -- if the honest answer is "nobody", it belongs in the repo (`docs/`, `scripts/`, or a task folder), not in the plugin. The trap is incremental: maintainer material rarely arrives as its own file, it accretes inside a reference that already ships, so a file can double in size without anyone deciding to publish the additions. Watch for it particularly when a build step colocates its inputs with the artifact for convenience -- that convenience is a publishing decision.
+**A published plugin ships to other developers -- keep this repo's build machinery out of it.** Everything under `plugins/<name>/` is copied into a consumer's plugin cache, so a file that only makes sense inside plugins-kit is noise at best and misleading at worst: a generated fingerprint or baseline whose header names a `scripts/` tool the consumer does not have, a design doc recording our derivation rounds and remaining work, or generator plumbing embedded in a reference a consumer reads for guidance. The trap is incremental: maintainer material rarely arrives as its own file, it accretes inside a reference that already ships, so a file can double in size without anyone deciding to publish the additions. Watch for it particularly when a build step colocates its inputs with the artifact for convenience -- that convenience is a publishing decision.
 
-**Plugin boundaries are hard boundaries for cohesion work.** Never move content between plugins -- or into another plugin -- to achieve skill cohesion. Plugins are independently versioned, installed, and bootstrapped units; relocating a skill/reference across a plugin boundary to satisfy CCP/CRP/ADP breaks that independence (cross-plugin caches, dependency edges, version coupling) and is never worth the cohesion gain. Cohesion refactors operate *within* a plugin only. When you spot a genuine cohesion opportunity that spans plugins -- two doer-skills in different plugins sharing a subject (e.g. git-kit `git-code-review` + p4-kit `p4-code-review`), a reference duplicated across plugins, a shared substrate two plugins both consume -- **surface it as an insight** (a `claude_md:` insight or a note in the relevant skill), do **not** act on it by relocation or by spawning a unifying plugin. Sharing across plugins is done through a library both depend on (e.g. `bootstrap_lib.code_review`), not by merging the skills.
+**Plugin boundaries are hard boundaries for cohesion work.** Plugins are independently versioned, installed, and bootstrapped units; relocating a skill/reference across a plugin boundary to satisfy CCP/CRP/ADP breaks that independence (cross-plugin caches, dependency edges, version coupling) and is never worth the cohesion gain. Cohesion refactors operate *within* a plugin only. When you spot a genuine cohesion opportunity that spans plugins -- two doer-skills in different plugins sharing a subject (e.g. git-kit `git-code-review` + p4-kit `p4-code-review`), a reference duplicated across plugins, a shared substrate two plugins both consume -- **surface it as an insight** (a `claude_md:` insight or a note in the relevant skill), do **not** act on it by relocation or by spawning a unifying plugin. Sharing across plugins is done through a library both depend on (e.g. `bootstrap_lib.code_review`), not by merging the skills.
 
 **Approved consolidation exception: llm-kit.** The llm-kit merge, signed off in `docs/reference/llm-kit-architecture.md`, copied and restructured behavior from the former llm-scripting-kit, content-pipeline-kit and job-kit plugins into llm-kit; those plugins have since been deleted. This exception does not generalize to other plugin-boundary cohesion work. A renamed or removed public name follows `docs/reference/deprecation-policy.md`.
 
@@ -584,7 +589,8 @@ so a package consumer needs no import probe.
 
 Publish ordering: bootstrap must ship before or with a consumer that needs a
 newer `bootstrap_lib` symbol or the 0.160.0 package handling (every consumer of
-`katsoft-llm-kit` sets `requires_bootstrap` to 0.160.0), because `bootstrap_lib`
+`katsoft-llm-kit` sets `requires_bootstrap` to at least 0.160.0; git-kit and
+p4-kit set 0.182.0 for later call shapes), because `bootstrap_lib`
 resolves to the INSTALLED copy via .pth, not the dev tree. A
 `bootstrap_lib` contract-module import (`execution_event`, `interrupt_contract`,
 `model_declaration`; bootstrap 0.161.0) also needs `katsoft-contracts` in the
@@ -610,11 +616,11 @@ optional-dependency section above defers to it.
 |---|---|---|---|
 | llm-kit (pipeline, jobs) | Its own library, which the plugin venv consumes as the `katsoft-llm-kit` package (`pyproject.toml` pins the release range): `llm_kit.completion` (`capabilities.Capabilities`, `requirements.match_capabilities`, `halt`), `llm_kit.dispatch` (`declaration`, `factory.BackendSelection`, `endpoint_resolver`, `pipeline_backends`, `usage_budget`) | Batch-run policy in `llm_kit.pipeline` (retry, cost accounting, budgeting, concurrency, caching) and run policy in `llm_kit.jobs` over `describe(caller="process")`: halt narrowing, attempts, and the ledger's pace-reading record | Yes |
 | workflow-kit | `llm_kit.dispatch.declaration` (`run`, `RunRequest`, `NoUsableRoutingTarget`), `llm_kit.dispatch.factory.create_transport_backend`, `llm_kit.completion.types.BackendOptions`, and `llm_kit.registry.models.default_declaration` (via `scripts/openrouter_run.py`), where `llm_kit` is the `katsoft-llm-kit` package in workflow-kit's venv and `shared_lib_imports` names `bootstrap_lib` only; `llm_kit.completion.contract` (`OutputContract`) and `llm_kit.schema.json_schema` for typed artifacts (via `workflow_kit_lib/contracts.py` at compile time, lazily and only for a schema artifact, and `scripts/check_artifact.py` and `scripts/openrouter_run.py --provides` at run time); every `model:` declaration is validated with `bootstrap_lib.model_declaration` (via `workflow_kit_lib/declarations.py`), not llm-kit | The `openrouter` node strategy: one non-Claude call per workflow node over a declaration of transport entries, reporting the typed floor; agent-step routing of Claude core ids at compile time; typed node artifacts (compile-time `provides`/`requires` checks with compatibility by `schema_digest` equality, and the per-execution verdict file) | Yes |
-| awesome-kit (orchestrate) | `llm_kit.registry.models.discover_model_entries`, `llm_kit.dispatch.declaration.describe(caller="session")`, `llm_kit.registry.consent.policy` (scope `orchestrate`) and, for codex entries, `llm_kit.adapters.harness_auth.probe_harness_auth` (lazy/optional, via `orchestration_guidance.py` and `dispatch.py`) | Each routing row ranked by `describe(caller="session")` with the `orchestrate` consent policy applied and passed through verbatim (no local ranking; a disallowed entry is shown UNUSABLE with the library's command); native Agent-tool entries are classified from the session environment, not probed; `dispatch.py` resolves `--model` through `discover_model_entries` and prints an absent diagnostic when `llm_kit` (the `katsoft-llm-kit` package in awesome-kit's venv) is not importable | Yes |
-| bootstrap | none directly -- `bootstrap_lib.code_review.review_profiles` and `bootstrap_lib.model_declaration` are stdlib-only and import no llm_kit module | Shape validation of reviewer `model` priority lists (ordered registry ids); ranking and dispatch live in llm-kit and the code-review kits (see the git-kit, p4-kit row) | Yes |
+| awesome-kit (orchestrate) | `llm_kit.registry.models.discover_model_entries`, `llm_kit.dispatch.declaration.describe(caller="session")`, `llm_kit.registry.consent.policy` (scope `orchestrate`), `llm_kit.registry.cost` (`HarnessAuth`, `SUBSCRIPTION`, `METERED`, `billing_diverting_hits`, `classify`) and `llm_kit.adapters.harness_auth.probe_harness_auth` for Codex (lazy imports from the `katsoft-llm-kit` package in awesome-kit's venv) | The renderer applies the `orchestrate` consent scope, shows disallowed entries as unusable, and excludes selection-restricted backends from automatic routing and consult seats. Native Agent-tool entries use the session's auth. `dispatch.py` resolves `--model` through the registry and reports a missing library. | Yes |
+| bootstrap | none directly -- `bootstrap_lib.code_review.review_profiles` and `bootstrap_lib.model_declaration` import no llm_kit module (`model_declaration` is an alias of `katsoft_contracts.model_declaration`, so both need `katsoft-contracts` in the importing venv) | Shape validation of reviewer `model` priority lists (ordered registry ids); ranking and dispatch live in llm-kit and the code-review kits (see the git-kit, p4-kit row) | Yes |
 | git-kit, p4-kit | `llm_kit.dispatch.review_lane.main` via each kit's thin `scripts/run_review_lane.py` wrapper; the `llm-kit completion complete --request-file -` CLI (protocol 1) via `scripts/run_validator_lane.py` and `bootstrap_lib.code_review.validator_lane`, for a codex validator | The code-review skills rank each reviewer and validator declaration through the `llm-kit models describe` CLI (session caller) and dispatch by entry harness; bootstrap setup and an absent diagnostic for `llm_kit` live here (`llm_kit` is the pinned `katsoft-llm-kit` package in each kit's venv, so no version probe runs), and the lane's prompt lives in `bootstrap_lib.code_review.lane_prompts` and its guards in `llm_kit.dispatch.review_lane` | Yes |
 | task-kit | `llm_kit.dispatch.declaration.run(allow=)`, `llm_kit.registry.consent.policy` and `llm_kit.registry.cost.classify` (lazy/optional, via `task_system/answer_chain.py`; the answers engine behind `task-kit answers` and the review verb) | The question catalog, the two-phase allow sets (local first, then the llm-kit consent layer or `--allow`), answer validation and the answer files; when `llm_kit` (the `katsoft-llm-kit` package in the plugin venv) is not importable, model answering refuses with an actionable diagnostic and every other verb works | Yes |
-| skills-kit | none directly -- consumes `bootstrap_lib.skill_material` through `skills_kit_lib/material.py` | Skill-material reading for audits; no `llm_kit` link (`shared_lib_imports` is `bootstrap_lib` only) | Yes |
+| skills-kit | `llm_kit` (the `katsoft-llm-kit[config]` package in its venv) lazily via `skills_kit_lib/lane_bridge.py` (completion, `dispatch.declaration`, `dispatch.factory`, `schema.json_schema`, `dispatch.usage_budget`, `registry.models`) and `skills_kit_lib/lane_models.py` (`dispatch.declaration.describe`, `dispatch.reachability`); `bootstrap_lib.skill_material` through `skills_kit_lib/material.py` | Skill-material reading for audits and audit-lane dispatch; no `llm_kit` link (`shared_lib_imports` is `bootstrap_lib` only) | Yes |
 | yaml-data-editor-kit | `llm_kit.pipeline` (`core.workunit`, `execution`, `runtime.backends`, `runtime.platform`, `artifacts`) and `llm_kit.cli.run.build_commands` | The editor's dispatch planner, not the completion transport | No (`published: false`) |
 
 The code-review kits are the one entry whose consumer is a thin wrapper around a
@@ -644,7 +650,7 @@ imports `llm_kit.adapters.codex_command` directly behind the re-exec guard,
 because launcher resolution (`codex.cmd` via `cmd /c`) and the cmd-metacharacter
 refusal are the injection-and-Windows protections and must not be
 re-implemented; awesome-kit's `pyproject.toml` requires
-`katsoft-llm-kit>=2.0,<3`, which covers that `>=1.3` floor and adds the model-family
+`katsoft-llm-kit[config]>=2.1.0,<3`, which covers the 1.38.0 refusal above and adds the model-family
 resolution `dispatch.py` calls (`llm_kit.dispatch.model_resolution`, first shipped in 2.0.0). The
 POLICY RENDERER does not: `orchestration_guidance.py`'s `detect_backend` stays
 stdlib-only and generic over every backend, duplicating `resolve_cli` (three
@@ -672,8 +678,9 @@ install or update command, and declares no edge to the other plugin.
 (`completion/skill_context.py`) and skills-kit (`skills_kit_lib/material.py`);
 its PyYAML handling and frozen report format are specified in
 `plugins/bootstrap/skills/plugin-dev/references/skill-material.md`. Each
-consumer carries `SKILL_MATERIAL_BOOTSTRAP = "0.138.0"` and pins it with
-`requires_bootstrap` "0.138.0" in its `bootstrap.json`. An installed bootstrap
+consumer carries `SKILL_MATERIAL_BOOTSTRAP = "0.138.0"` and sets
+`requires_bootstrap` in its `bootstrap.json` at or above that floor (both set
+0.160.0, the package-handling floor). An installed bootstrap
 older than that floor refuses both consumers, so bootstrap ships before or with
 llm-kit and skills-kit.
 
@@ -705,7 +712,7 @@ Every plugin in this marketplace rides on **bootstrap** (venv, `bootstrap_lib`, 
    - Declare it on **every** plugin **except** bootstrap itself -- whether or not the plugin ships a `bootstrap.json`. The edge is universal by design, so anything built on "bootstrap is present wherever a plugin is" holds without a per-plugin check; the fleet-wide user posture bootstrap owns ([docs/reference/first-run-experience.md](../docs/reference/first-run-experience.md)) is the load-bearing case. The former carve-out for `bootstrap.json`-less plugins is **retired** -- `agent-glue` was its only occupant when the carve-out was retired, and that plugin has since been pruned from the repo (294bb040). Enforced at pre-commit by `scripts/check_bootstrap_dependency.py` (chained from `pre-commit-version-check.sh`; spec mirrored in `tests/repo-scripts/test_bootstrap_dependency.py`) and again, unbypassably, in `publish.py`'s preflight -- the hook can be skipped with `--no-verify`, a publish cannot.
    - It belongs in **both** `plugin.json` and the generated marketplace entry; `scripts/regen_marketplace.py` propagates it automatically. A `dependencies` edit is a manifest change: it needs a version bump to reach consumers (same rule as any `plugin.json`/`bootstrap.json` edit).
 
-2. **Runtime guard (provision-time).** A declared dependency guarantees bootstrap is *installed*, not that it has *run* -- on first install bootstrap provisions each plugin's venv at the next SessionStart (and the cooldown can defer it). For that "installed-but-not-yet-provisioned" window, plugins that would otherwise crash with a raw `ModuleNotFoundError`/missing-interpreter error use the vendored **`bootstrap_guard.py`** (canonical: `plugins/bootstrap/bootstrap_lib/bootstrap_guard.py`). It is **stdlib-only** and **must never import `bootstrap_lib`** (that's the thing that may be missing); it detects absence via the per-plugin `~/.claude/plugins/data/<marketplace>/<plugin>/bootstrap.log` and exits with one actionable "install/enable plugins-kit:bootstrap" message instead of a raw traceback. It is **vendored** per plugin (copied next to the entry script, or into the plugin's `lib/` import path, and imported as a plain module), exactly like `path_repair.py`, with a drift test asserting copies match the canonical.
+2. **Runtime guard (provision-time).** A declared dependency guarantees bootstrap is *installed*, not that it has *run* -- on first install bootstrap provisions each plugin's venv at the next SessionStart (and the cooldown can defer it). For that "installed-but-not-yet-provisioned" window, plugins that would otherwise crash with a raw `ModuleNotFoundError` or missing-interpreter error use the vendored **`bootstrap_guard.py`** (canonical: `plugins/bootstrap/bootstrap_lib/bootstrap_guard.py`). It is **stdlib-only** and **must never import `bootstrap_lib`** (that's the thing that may be missing); it detects absence via the per-plugin `~/.claude/plugins/data/<marketplace>/<plugin>/bootstrap.log` and exits with one actionable "install/enable plugins-kit:bootstrap" message instead of a raw traceback. It is **vendored** per plugin (copied next to the entry script, or into the plugin's `lib/` import path, and imported as a plain module), exactly like `path_repair.py`, with a drift test asserting copies match the canonical.
 
 ### Shared-lib scripts must re-exec under the plugin venv
 
@@ -744,54 +751,32 @@ discover` reporting `zeroconf` unprovisioned while it sat installed in that
 venv); fixed in bootstrap 0.86.3, pinned by
 `test_reexec_happens_when_venv_python_symlinks_to_the_running_base`.
 
-The SKILL.md-side companion is in the root CLAUDE.md insight
-`host_python_via_plugin_venv`: launch the script under `"$BOOTSTRAP_PYTHON"`
-and let it re-exec; for a script without a re-exec guard, name the venv
-interpreter under `"${CLAUDE_BOOTSTRAP_DATA_ROOT:-$HOME/.claude/plugins/data}"`
-rather than the bare `~/.claude/plugins/data` path (the bare path is the
-installed release inside a claudx session; the expression is bash/zsh syntax);
-never use `uv run python` outside a skill preload.
+SKILL.md-side companion: root CLAUDE.md insight `host_python_via_plugin_venv`
+(the bare path is the installed release inside a claudx session; the
+expression is bash/zsh syntax).
 
-**A launcher shim names its interpreter order, and under claudx it refuses
-rather than substitutes.** The order of each Python-invoking
-`plugins/<name>/bin/` shim (a plugin-venv shim takes its venv first; a shim
-whose CLI needs no venv takes the standalone interpreter first) is stated once,
-in the root CLAUDE.md, "Scoped exception: Python CLI launcher shims". A Python-invoking shim
-also exits 2 when `CLAUDE_BOOTSTRAP_DATA_ROOT` is set and its redirected venv is
-missing (never the production venv), and exits 2 when `CLAUDE_PLUGIN_TEST` is
-set and the shim runs from the plugin cache. Register its order in the allowlist
-of `tests/repo-scripts/test_python_invocation_standard.py`; the refusals are
-pinned by `tests/repo-scripts/test_launcher_shim_data_root_redirect.py`.
+**A launcher shim follows root CLAUDE.md "Scoped exception: Python CLI launcher
+shims"** (interpreter order and claudx refusals); register its order in the
+allowlist of `tests/repo-scripts/test_python_invocation_standard.py`.
 
 **Three surfaces expand `${CLAUDE_PLUGIN_ROOT}`; a shell is not one of them.**
-Claude Code substitutes the variable only where the harness reads the string
-before executing it, and there are exactly three such surfaces:
+The three surfaces and which form goes where: root CLAUDE.md, Plugin System >
+Variable expansion. Details kept here:
 
-- A `hooks/hooks.json` `command:` field. Worked example:
-  `plugins/bootstrap/hooks/hooks.json`, whose SessionStart entry is
-  `bash ${CLAUDE_PLUGIN_ROOT}/hooks/sessionstart/session-bootstrap.sh` -- that
-  hook is the only writer of `BOOTSTRAP_PYTHON`, and the variable is set in a
-  session, so the expansion demonstrably happens.
-- A skill's `!` preload. Claude Code substitutes its own names there
-  (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_SESSION_ID}`, ...) and refuses a preload
-  carrying any other expansion, which is why a preload keeps
-  `uv run --no-project python`
+- The SessionStart entry of `plugins/bootstrap/hooks/hooks.json`,
+  `bash ${CLAUDE_PLUGIN_ROOT}/hooks/sessionstart/session-bootstrap.sh`, is the
+  only writer of `BOOTSTRAP_PYTHON`, and the variable is set in a session, so
+  the expansion demonstrably happens.
+- A skill `!` preload keeps `uv run --no-project python`
   (`plugins/bootstrap/skills/bootstrap/references/python-interpreter.md`,
   "Skill preload commands").
-- A plugin skill's markdown body, and Bash rules in its `allowed-tools`
-  frontmatter. Source: https://code.claude.com/docs/en/skills, "Available
-  string substitutions". `${CLAUDE_SKILL_DIR}` (the skill's own subdirectory,
-  not the plugin root) and `${CLAUDE_PROJECT_DIR}` are substituted in the same
-  two places, as is `${CLAUDE_PLUGIN_DATA}`. A `references/*.md` file, a README,
-  a `CLAUDE.md` and a script are not skill bodies and get no substitution.
-
-**Which form where.** Hooks.json `command:` and a skill `!` preload use
-`${CLAUDE_PLUGIN_ROOT}`. A skill body or `allowed-tools` rule uses the harness
-variable too -- `${CLAUDE_SKILL_DIR}` when the target is inside the skill's own
-directory, `${CLAUDE_PLUGIN_ROOT}` when it is elsewhere in the plugin -- which
-needs no bootstrap pass and is correct under `--plugin-dir`. References,
-READMEs, `CLAUDE.md` and scripts use `"${<PLUGIN>_ROOT:?<msg>}"`, because
-nothing substitutes them. The guard enforces this surface-aware rule.
+- `${CLAUDE_PROJECT_DIR}` and `${CLAUDE_PLUGIN_DATA}` are substituted in the
+  same two places as `${CLAUDE_SKILL_DIR}` (a plugin skill's markdown body and
+  the Bash rules in its `allowed-tools` frontmatter).
+- The harness variable in a skill body needs no bootstrap pass and is correct
+  under `--plugin-dir`.
+- The guard `tests/repo-scripts/test_claude_plugin_root_expansion.py` enforces
+  this surface-aware rule.
 
 **Everywhere else the variable is unset** -- including the Bash tool's
 environment. A command an agent types or copies into a shell therefore resolves
@@ -859,7 +844,7 @@ safe with nothing to remember:
 os.environ.setdefault("_BOOTSTRAP_GUARD_SKIP_REEXEC", "1")
 ```
 
-Current setters: `tests/awesome-kit`, `tests/clean-code-kit`, `tests/git-kit`,
+Setters: `tests/awesome-kit`, `tests/clean-code-kit`, `tests/git-kit`,
 `tests/llm-kit`, `tests/p4-kit`, `tests/pdf-kit`, `tests/skills-kit`, `tests/task-kit`,
 `tests/unreal-kit`, `tests/workflow-kit`. A dir whose tests import a re-execing script and which does
 NOT set this is a latent false green, and the failure hides itself: in a
@@ -1010,7 +995,7 @@ Three rules follow:
   catching only a spawn `OSError`, so an Automation-permission denial read as
   success (fixed for macOS in secrets-kit 0.8.3; its Windows and Linux
   launchers return on a bare `Popen` and are open work, so read this rule as
-  describing the standard rather than the current state of all three).
+  describing the standard rather than the state of all three launchers).
 
 The general rule: **when success and failure are both silent they are
 indistinguishable, and the failure gets attributed to something else.**

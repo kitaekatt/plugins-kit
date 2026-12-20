@@ -131,7 +131,7 @@ domain_skill:
         keywords: [bridge, connect, ip, discovery, application key, link button,
                    clip v2, api, https, self-signed, entity model, light, room,
                    zone, grouped_light, scene, xy, mirek, brightness, definition
-                   vs actuation, credential]
+                   vs actuation, credential, mdns, zeroconf, rate limited 429]
         summary: >-
           General CLIP v2 fundamentals for any bridge -- connecting (IP, app key,
           TLS), the resource model (light/room/zone/grouped_light/scene), why
@@ -141,7 +141,9 @@ domain_skill:
         keywords: [layered model, painter's algorithm, meta-group, layer, layer
                    stack, certified minimum, solver, scene-groups.yaml,
                    scene-designs.yaml, export, validate, apply, template names,
-                   authoring workflow, xy, ct, bri]
+                   authoring workflow, xy, ct, bri, exit codes,
+                   EXIT_DISCREPANCY, bridge-fingerprint.txt, fingerprint, shape
+                   change, backup, revert, templates]
         summary: >-
           The layered scene model + the scene-layers.py solver/sync behind the
           CLI verbs -- the two config files, the report/export/validate/apply
@@ -176,7 +178,7 @@ domain_skill:
         machine-readable `hue-kit-verdict:` line. Read-only except on first run.
       operation: hue-kit start [--no-open] [--accept]
       tool: scripts/hue_kit_cli.py
-      reference_section: scene-layers.md (Sync)
+      reference_section: scene-layers.md (Entry point)
     - id: discover
       keywords: [find bridge, discovery, bridge ip, no ip, locate bridge,
                  meethue, which bridge, network scan]

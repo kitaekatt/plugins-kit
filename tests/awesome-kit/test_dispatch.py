@@ -69,8 +69,6 @@ def _install_model_resolution(monkeypatch) -> ModuleType:
     family entry takes the catalogue's newest member, and an effort the model's
     menu lacks raises ModelResolutionError. Every call is recorded.
     """
-    package = ModuleType("llm_kit.dispatch")
-    package.__path__ = []
     module = ModuleType("llm_kit.dispatch.model_resolution")
     module.calls = []
     module.ModelResolutionError = FakeModelResolutionError
@@ -92,7 +90,6 @@ def _install_model_resolution(monkeypatch) -> ModuleType:
         return SimpleNamespace(model=model, model_family=family, effort=effort, efforts=menu)
 
     module.resolve_entry = resolve_entry
-    monkeypatch.setitem(sys.modules, "llm_kit.dispatch", package)
     monkeypatch.setitem(sys.modules, "llm_kit.dispatch.model_resolution", module)
     return module
 
@@ -104,12 +101,6 @@ def _install_registry(monkeypatch, entries=None, *, omit_discover=False, omit_re
     module without discover_model_entries and `omit_registry` leaves the
     module out, the two shapes of a broken llm-kit install.
     """
-    for name in tuple(sys.modules):
-        if name == "llm_kit" or name.startswith("llm_kit."):
-            monkeypatch.delitem(sys.modules, name, raising=False)
-    root = ModuleType("llm_kit")
-    root.__path__ = []
-    monkeypatch.setitem(sys.modules, "llm_kit", root)
     module = ModuleType("llm_kit.registry.models")
     found = entries if entries is not None else {
         "sol": SimpleNamespace(kind="harness", harness="codex", model="gpt-5.6-sol", effort="high"),
@@ -121,8 +112,7 @@ def _install_registry(monkeypatch, entries=None, *, omit_discover=False, omit_re
         module.discover_model_entries = lambda project_root=None: SimpleNamespace(
             entries=found, notes=[]
         )
-    if not omit_registry:
-        monkeypatch.setitem(sys.modules, "llm_kit.registry.models", module)
+    monkeypatch.setitem(sys.modules, "llm_kit.registry.models", None if omit_registry else module)
     _install_model_resolution(monkeypatch)
 
 
@@ -192,7 +182,8 @@ def test_auto_compact_policy_ignores_disabled_codex_flag(tmp_path, monkeypatch):
         ]
 
     monkeypatch.setattr(guidance, "layer_paths", paths)
-    assert dispatch._auto_compact_policy(tmp_path) == (400000, "body_after_prefix")
+    config, _ = guidance.resolve_config(tmp_path)
+    assert dispatch._auto_compact_policy(config) == (400000, "body_after_prefix")
 
 
 def test_print_only_uses_layered_auto_compact_policy(tmp_path, monkeypatch, capsys):
@@ -467,6 +458,24 @@ def test_print_only_emits_exact_codex_argv_without_launch(tmp_path, monkeypatch,
     assert not Path(entry).exists()
 
 
+def test_print_only_refuses_disallowed_metered_codex(tmp_path, monkeypatch, capsys,
+                                                   consent_file, harness_auth) -> None:
+    brief = _brief(tmp_path)
+    cache = tmp_path / "cache"
+    harness_auth("codex", "metered")
+    monkeypatch.setattr(dispatch.codex_lib, "resolve_cli", lambda name: ("codex",))
+    args = _run_args(tmp_path, brief, cache, "--print-only")
+    consent_file({"scopes": {"orchestrate": {"metered": True}}})
+    assert dispatch.main(args) == 0
+    assert "ARGV codex exec" in capsys.readouterr().out
+
+    consent_file({"scopes": {"orchestrate": {"metered": False}}})
+    assert dispatch.main(args) == dispatch.EXIT_REFUSED
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "orchestrate" in captured.err and "does not allow metered" in captured.err
+
+
 def test_print_only_adds_windows_sandbox_config(tmp_path, monkeypatch):
     monkeypatch.setattr(dispatch.codex_lib, "resolve_cli", lambda name: ("codex",))
     monkeypatch.setattr(
@@ -659,6 +668,57 @@ def test_an_explicit_effort_wins_over_the_entry_default(tmp_path, monkeypatch, c
     code, captured = _print_only(tmp_path, capsys, "--model", "luna", "--effort", "low")
     assert code == 0
     assert "-c model_reasoning_effort=low" in captured.out.splitlines()[1]
+
+
+def test_disabled_backend_refuses_even_explicit_dispatch(tmp_path, monkeypatch, capsys, consent_file, harness_auth):
+    monkeypatch.setattr(dispatch.codex_lib, "resolve_cli", lambda name: ("codex",))
+    harness_auth("codex", "metered")
+    consent_file({"scopes": {"orchestrate": {"metered": True}}})
+    config = tmp_path / ".claude" / "orchestration.yaml"
+    config.parent.mkdir()
+    selection = "backends:\n  - id: codex\n    selection: Only on explicit request.\n"
+    config.write_text(selection, encoding="utf-8")
+    code, captured = _print_only(tmp_path, capsys, "--model", "sol")
+    assert code == 0 and "ARGV" in captured.out
+
+    config.write_text(selection + "    disabled: true\n", encoding="utf-8")
+    code, captured = _print_only(tmp_path, capsys, "--model", "sol")
+    assert code == dispatch.EXIT_REFUSED
+    assert "codex" in captured.err and "disabled" in captured.err
+    assert not captured.out
+
+
+def test_dispatch_policy_uses_git_root_for_nested_cwd_and_falls_back_outside_repo(
+    tmp_path, monkeypatch, capsys, consent_file, harness_auth
+):
+    monkeypatch.setattr(dispatch.codex_lib, "resolve_cli", lambda name: ("codex",))
+    harness_auth("codex", "metered")
+    consent_file({"scopes": {"orchestrate": {"metered": True}}})
+
+    repo = tmp_path / "repo"
+    nested = repo / "src"
+    nested.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    policy = repo / ".claude" / "orchestration.yaml"
+    policy.parent.mkdir()
+    policy.write_text("backends:\n  - id: codex\n    disabled: true\n", encoding="utf-8")
+
+    code = dispatch.main(_run_args(nested, _brief(nested), nested / "cache", "--print-only"))
+    captured = capsys.readouterr()
+    assert code == dispatch.EXIT_REFUSED
+    assert "codex" in captured.err and "disabled" in captured.err
+    assert not captured.out
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    outside_policy = outside / ".claude" / "orchestration.yaml"
+    outside_policy.parent.mkdir()
+    outside_policy.write_text("backends:\n  - id: codex\n    disabled: true\n", encoding="utf-8")
+    code = dispatch.main(_run_args(outside, _brief(outside), outside / "cache", "--print-only"))
+    captured = capsys.readouterr()
+    assert code == dispatch.EXIT_REFUSED
+    assert "codex" in captured.err and "disabled" in captured.err
+    assert not captured.out
 
 
 # --- a family entry resolves to a concrete model when a unit is dispatched ----

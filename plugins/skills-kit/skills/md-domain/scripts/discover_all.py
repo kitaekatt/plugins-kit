@@ -79,6 +79,7 @@ for _p in (_PLUGIN_ROOT, _SCRIPTS_DIR, _PLUGIN_SCRIPTS):
 
 from skills_kit_lib.dirwalk import is_link_dir  # noqa: E402
 from skills_kit_lib.instruction_files import resolve_instruction_file  # noqa: E402
+from skills_kit_lib.path_exclude import REASON as EXCLUDE_REASON, PathExcluder  # noqa: E402
 
 import bootstrap_guard  # noqa: E402  (vendored, stdlib-only)
 import discover_claude_md  # noqa: E402
@@ -346,6 +347,16 @@ def build(
     config = resolve_run_config(workspace)
     standards = config["standards"]
     venv = venv_python(venv_python_override)
+    # exclude_paths (configuring-standards.md): a matching file is no subject
+    # in any lane and no link in a read-reach chain.
+    excluder = PathExcluder(config["exclude_paths"], workspace)
+    excluded: dict[str, str] = {}
+
+    def is_excluded(path) -> bool:
+        if not excluder.excluded(Path(path)):
+            return False
+        excluded.setdefault(_key(path), excluder.relative(Path(path)))
+        return True
 
     skipped: list[dict] = []
     skipped_dirs: list[Path] = []
@@ -356,6 +367,8 @@ def build(
     # --- audit_skill -------------------------------------------------------
     skill_files = []
     for path, name, skill_type, kind in discover_skill_files(root, include_dirs, skipped_dirs):
+        if is_excluded(path):
+            continue
         claims.claim(LANE_SKILL, path)
         record = {"path": str(path), "kind": kind}
         if kind == "skill":
@@ -371,6 +384,8 @@ def build(
     # --- audit_claude_md ---------------------------------------------------
     claude_files = []
     for path, role in discover_claude_md_files(root, include_dirs, skipped_dirs, skipped):
+        if is_excluded(path):
+            continue
         claims.claim(LANE_CLAUDE_MD, path)
         chain = ancestor_chain(path, workspace)
         claude_files.append({
@@ -388,6 +403,8 @@ def build(
     for rec in discover_project_doc_records(root, include_dirs, skipped_dirs, config_dir, skip_plugin_cache):
         path = Path(rec["path"])
         kind = rec["kind"]
+        if is_excluded(path):
+            continue
         owner = claims.owner(path)
         if owner is not None:
             # Ownership rule: a skill's reference documents belong to
@@ -429,7 +446,7 @@ def build(
         (Path(f["path"]) for f in doc_files),
         (Path(f["path"]) for f in skill_files + claude_files),
         workspace,
-        include_dirs,
+        exclude=excluder,
     )
     for f in doc_files:
         f["readReach"] = groups[f["path"]]
@@ -441,7 +458,10 @@ def build(
         doc_files = [f for f in doc_files if f["readReach"] == project_docs]
 
     # --- audit_references --------------------------------------------------
-    findings = run_references_scan(root, user_dir, plugins_dir, scope, sources)
+    findings = [
+        f for f in run_references_scan(root, user_dir, plugins_dir, scope, sources)
+        if not (f.get("file") and is_excluded(f["file"]))
+    ]
     ref_files = group_reference_findings(findings, skipped)
 
     # --- assemble ----------------------------------------------------------
@@ -497,11 +517,16 @@ def build(
         for p in skipped_dirs
     }
     skipped = sorted(dir_records.values(), key=lambda r: r["path"]) + skipped
+    skipped += [
+        {"path": rel, "kind": "file", "reason": EXCLUDE_REASON}
+        for rel in sorted(excluded.values())
+    ]
 
     counts = {lane: len(by_lane[lane]) for lane in LANES}
     counts["skipped"] = len(skipped)
     counts["deduplicated"] = len(deduplicated)
     counts["ownedByOtherLane"] = owned_elsewhere
+    counts["configExcluded"] = len(excluded)
     counts["projectDocAgentRead"] = len(reach_lists[read_reach.AGENT_READ])
     counts["projectDocUnread"] = len(reach_lists[read_reach.UNREAD])
     return {

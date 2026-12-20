@@ -71,7 +71,8 @@ def test_refresh_is_agent_side_keeps_the_registration_and_emits_no_baton():
     assert "Do NOT run `task.py sessions release`" in section
     assert "stays registered" in section
     assert "bring_current" in section
-    assert "bring_current" in ref.split("\n## hand_off\n", 1)[1].split("\n## ", 1)[0]
+    hand_off = (PLUGIN_ROOT / "skills" / "task" / "references" / "hand-off.md").read_text(encoding="utf-8")
+    assert "bring_current" in hand_off
 
 
 def test_refresh_ends_with_compact_guidance_only_when_ready_to_compact():

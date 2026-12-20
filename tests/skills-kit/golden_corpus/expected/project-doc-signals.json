@@ -26,7 +26,8 @@
       "inbound_citations": 1,
       "cited_by": [
         "CLAUDE.md"
-      ]
+      ],
+      "readReach": "unread"
     },
     {
       "index": 3,
@@ -38,7 +39,8 @@
       "lines": 3,
       "approx_tokens": 17,
       "inbound_citations": 0,
-      "cited_by": []
+      "cited_by": [],
+      "readReach": "unread"
     }
   ]
 }

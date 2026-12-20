@@ -69,8 +69,8 @@ describes. Move it there immediately and declare it with repeatable
 authoring time; archive's check is only a backstop. Declaring nothing is valid.
 
 Update never packages a folder for a fresh session and never emits the
-hand-off baton. Only a user invocation of `/task hand-off` or `/restart
-hand-off` enters that capability. A natural stopping point is not an
+hand-off baton. Only a user invocation of `/task hand-off` or
+`/restart hand-off` enters that capability. A natural stopping point is not an
 invocation; finish the turn normally.
 
 ## close
@@ -175,3 +175,16 @@ path across all `*.md` under the project root. Rewrites are span-precise;
 prose mentions and other refs are untouched. It prints
 `moved: <old> -> <new>` plus the rewritten-document count. The stub is
 preserved. It refuses an occupied destination or an absent or remote folder.
+
+## Relocation and removal failures (archive, reopen, move, delete, init cleanup)
+
+Every folder move or removal goes through one helper (`scripts/task_system/relocate.py`): rename, else copy +
+byte-verify + remove source, clearing read-only bits (never `ignore_errors`). A failure leaves
+exactly ONE complete folder and exits non-zero with a plain message naming it (`authoritative
+folder is <path>`); a failed archive move restores the live folder's documents so it does not
+claim `archived`. If the copy verified but the source could not be fully removed, the copy is
+authoritative and the message names the partial source to delete. `archive` (and `reopen`) also
+repair a split state left by an earlier failed archive: when the source and the parked copy both
+exist and every file left in the source is byte-identical in the parked copy, the parked copy is
+authoritative (task.yaml forced to `archived`) and the leftover source is removed; any missing or
+differing file refuses with nothing changed and the differing paths named.

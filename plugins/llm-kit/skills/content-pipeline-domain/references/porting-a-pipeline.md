@@ -39,8 +39,8 @@ capability the library does not cover (flag it).
 
 Config loading itself -- content-root discovery, reading and caching a config
 file -- is the standing example of the first case. The library deliberately
-covers no config subpackage: every consumer so far wanted a different root
-marker, file layout, and merge order, so config loading stays project-side and
+covers no config subpackage: consumers differ in root marker, file layout, and
+merge order, so config loading stays project-side and
 its outputs are passed in through the injection points named below.
 
 ## 1. Port freshness first

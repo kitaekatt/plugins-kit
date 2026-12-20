@@ -9,7 +9,7 @@ Most Claude Code plugins ship prompts and skills, which run anywhere. Almost
 none ship *scripts*, because a script has to run on a machine you have never
 seen -- unknown OS, unknown tools on PATH, no Python venv, no guarantee `uv`
 or `gh` exists. Even the narrow problem of creating a Python venv for a
-plugin automatically has no standard solution in the ecosystem today (the
+plugin automatically has no standard solution in the ecosystem (the
 going practice is a one-off `npm install` in a SessionStart hook).
 
 Bootstrap is that missing layer. A plugin declares what it needs -- tools,
@@ -111,7 +111,7 @@ re-checking for a window. If a plugin misbehaves right after an update, clear
 the cooldown and start a new session:
 
 ```bash
-bash plugins/bootstrap/scripts/bootstrap-reset-cooldown.sh
+bootstrap reset
 ```
 
 If a Python venv itself looks wrong -- uv reports a Python it cannot run, or
@@ -119,7 +119,7 @@ a Windows junction under uv's python directory does not resolve -- diagnose
 it directly:
 
 ```bash
-bash plugins/bootstrap/scripts/diagnose-python-venv.sh
+bash "${BOOTSTRAP_ROOT:?requires bootstrap >= 0.72.0}/scripts/diagnose-python-venv.sh"
 ```
 
 It reports uv's installation and installed Python versions, checks uv's
@@ -158,8 +158,8 @@ bootstrap in automatically. Manual install, if you want it explicitly:
 
 Bootstrap is the substrate for this marketplace's plugins. There is no reason
 to install it standalone -- on its own it provisions nothing you would use
-directly. Pointing bootstrap at a *different* marketplace is not supported
-yet -- its self-setup and discovery are currently wired to plugins-kit. That
-decoupling is a deliberate future step, not a limitation of the approach; the
+directly. Pointing bootstrap at a *different* marketplace is not supported:
+its self-setup and discovery are wired to plugins-kit. Decoupling them is a
+planned step, not a limitation of the approach; the
 problem it solves (above) is the same for any marketplace that wants to ship
 real tools.

@@ -28,8 +28,10 @@ and, for `audit`/`author`, an artifact (`skill`, `claude-md`, `project-doc`, or
   (dangling skill references, broken load-graph edges). It produces a
   reviewable set of findings -- FIX / SERIOUS / IMPROVE. FIX findings are
   applied to your files without a per-finding decision; IMPROVE findings are
-  applied per your decision; SERIOUS findings are never auto-applied. In
-  review mode nothing is applied.
+  applied per your decision; each SERIOUS finding carries the auditor's
+  recommended decision and a one-line reason, and is applied only when your
+  answer takes that decision ("do the defaults" accepts it). In review mode
+  nothing is applied.
 - **author** guides writing an artifact from content you supply: the per-type
   contract for the artifact you are producing, where the content belongs, and
   what shape it takes. "Generate a skill" routes here -- no analysis produces

@@ -145,9 +145,12 @@ sits is COMPLIANT -- reaching the mature home is an opportunity, never a defect.
 
 CRP says: every reader who lands on the doc should need all of it.
 
-PD-3 and PD-7 apply only to agent-read docs: a seed (a SKILL.md, a CLAUDE.md, or
-a repo path named in a non-markdown file under `.claude/`) reaches the doc
-through read links (PD-13; `discover_all.py` field `readReach`). An unread doc
+PD-3 and PD-7 apply only to agent-read docs: a seed (a CLAUDE.md, an AGENTS.md,
+a SKILL.md or a skill's reference doc) reaches the doc through read links in
+markdown files, directly or through a chain of markdown docs (PD-13;
+`discover_all.py` and `discover_project_doc.py` field `readReach`). A
+non-markdown file (YAML, JSON, a script, settings) is never a seed or a link in
+the chain. An unread doc
 is audited only on request, and no size criterion applies to it.
 
 ### PD-3. Unitary reading task

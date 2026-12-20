@@ -16,7 +16,7 @@ The following words are requirements, not prompts for reinterpretation:
 > waste of time.
 > I'm imagining the user launches the dashboard by typing task-kit. See how
 > afterplay launches interfaces i.e. afterplay-web and follow that model.
-> typing /task dashboard in claude should also run 'task-kit' as a
+> typing `/task dashboard` in claude should also run 'task-kit' as a
 > convenient way of launching it
 > the user should be able to continue to use the task system in the claude
 > code harness uninterrupted while you are developing this. This should be

@@ -42,8 +42,8 @@ For fields that can be discovered programmatically (e.g. finding a `.uproject` f
 ```
 
 The function signature is `autodetect(config: dict, config_path: str)` and it can return either:
-- `bool` — True if config was modified
-- `dict` — `{"changed": bool, "actions": [...], "ok": [...]}` for structured logging
+- `bool` -- True if config was modified
+- `dict` -- `{"changed": bool, "actions": [...], "ok": [...]}` for structured logging
 
 ### Reference implementation
 
@@ -51,7 +51,7 @@ See `plugins/test-plugin/bootstrap.json` for a minimal example with two fields a
 
 ## Legacy: `scripts/setup.py` CLI Pattern
 
-Some plugins (e.g. `p4-kit`) still use a `scripts/setup.py` CLI for interactive setup driven by skills. This pattern predates the engine's config support and is being phased out for plugins that can use `bootstrap.json` config sections.
+The `scripts/setup.py` CLI pattern predates the engine's `config` support. Prefer a `bootstrap.json` config section; use this CLI only where a skill drives an interactive setup flow.
 
 The CLI provides four modes:
 

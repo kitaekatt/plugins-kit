@@ -20,6 +20,7 @@ Each recipe below names the goal, lists the tool calls in order, and notes the p
 3. `control_actor` -> `spawn` for placeable actors (player start, geometry primitives, etc.).
 4. `manage_lighting` -> `build` to bake lighting.
 5. `manage_level` -> `save` to write the level. `control_editor` -> `save_all` is the fallback when the level save does not apply.
+6. Verify the level file's modification time or checksum changed since before the edit; existence alone proves nothing.
 
 ## Material setup
 

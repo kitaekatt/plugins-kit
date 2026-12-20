@@ -99,7 +99,7 @@ def _git_toplevel_uncached(start: Path) -> Path | None:
     try:
         proc = subprocess.run(
             ["git", "-C", str(start), "rev-parse", "--show-toplevel"],
-            capture_output=True, text=True, check=False, timeout=_TIMEOUT,
+            capture_output=True, text=True, encoding="utf-8", check=False, timeout=_TIMEOUT,
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -204,7 +204,7 @@ def _git_ignored(items: list[Path], root: Path) -> set[Path]:
         proc = subprocess.run(
             ["git", "-C", str(root), "check-ignore", "--no-index", "--stdin", "-z"],
             input="\0".join(sent),
-            capture_output=True, text=True, check=False, timeout=_TIMEOUT,
+            capture_output=True, text=True, encoding="utf-8", check=False, timeout=_TIMEOUT,
         )
     except (OSError, subprocess.SubprocessError):
         return set()

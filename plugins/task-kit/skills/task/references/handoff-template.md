@@ -235,6 +235,11 @@ template-vs-additional; the consistent seven `##` shape is the contract.
     files"; concurrency settings; tool wrappers).
   - **`### Sub-agent orchestration -- main-context preservation`** -- require
     delegated work-product implementation after orchestrate is invoked.
+    When authoring this section, record the user's routing rulings and include the runtime instruction shown in the worked CLAUDE.md example. Do not copy this authoring direction into the task file. Runtime instruction example:
+
+    ```markdown
+    - Before routing task work, follow `awesome-kit:orchestrate` step 2. Render once for the project and model when you start, resume, or compact the session, and reuse that output across tasks in the same context.
+    ```
     Place planning on the main thread only when its model is best suited
     under rendered policy AND it has sufficient verified, decision-relevant
     context; otherwise delegate planning. Optional coordination or read-only

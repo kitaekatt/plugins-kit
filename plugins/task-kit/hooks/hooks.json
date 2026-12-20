@@ -6,6 +6,11 @@
         "hooks": [
           {
             "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/sessionstart/session-start.sh\"",
+            "timeout": 30
+          },
+          {
+            "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/sessionstart/databench-ensure.sh\"",
             "async": true
           }
@@ -14,6 +19,11 @@
       {
         "matcher": "resume",
         "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/sessionstart/session-start.sh\" --context-only",
+            "timeout": 30
+          },
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/sessionstart/session-start.sh\"",

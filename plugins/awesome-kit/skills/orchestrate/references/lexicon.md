@@ -26,7 +26,7 @@ Describing the work is doing the work. Discovery-shaped.
 **Gloss:** "specifying it would require already having the answer"
 
 *Consequence:* `known` work takes a SPECIFICATION brief; `open` work takes a
-QUESTION brief. This is the only thing shape determines.
+QUESTION brief. This is the only thing shape determines about the brief.
 
 ## Brief sufficiency -- `sufficient`
 
@@ -38,8 +38,6 @@ The one-sentence statement of the task is already an unambiguous brief.
 ### `underspecified` `[skill]` `render: bare`
 The negative pole of `sufficient`: a brief must be authored before dispatch.
 **Test:** the negation of `sufficient`.
-*Why it exists:* announcements are terms-only, so a unit routed by the ABSENCE of
-sufficiency needs a label. Without it that branch cannot be announced.
 
 ---
 
@@ -92,9 +90,6 @@ You could not spot a wrong answer by reading the summary.
 ### `default` `[skill]` `render: bare`
 No earlier routing row matched; the unit reaches the default row by fall-through.
 **Test:** did any routing row above match? If none did, this is the term.
-*Why it exists:* the default row states no shape of its own, so without this term
-the most common dispatch has no legal announcement -- putting the largest hole in
-the usage record at the largest population.
 
 ### `stretch` `[concept]`
 The broader route below would plausibly get this wrong.
@@ -199,7 +194,7 @@ service call, or state outside the tree?
 ## Operating context
 
 ### `user-present` `[concept]`
-The user sent a message this turn or recently and has not dismissed the agent.
+The user sent a message this turn, or has not gone quiet since their last message, and has not dismissed the agent.
 **Test:** would a foreground tool call now be time the user spends waiting?
 
 ### `user-afk` `[concept]`
@@ -216,60 +211,6 @@ not implementation venue or the routed model. A `consult` routes as an `open` +
 already holds an answer -- no new row; the concepts belong to the consumer's own
 instructions where those define them, and this lexicon carries the tests either way.
 
-## Anti-terms `[concept]`
+Must read when a word that feels like a criterion (difficult, important, complex, long, simple, consequence, the user's call) is about to justify a route: [anti-terms.md](anti-terms.md).
 
-Words that feel like criteria and are not. Each has been reached for in practice.
-
-- **`difficult`** -- never a criterion. Hard-but-patterned work belongs on a
-  broader route, not a narrower one. Say `novel` if no pattern applies, or `stretch`
-  if the broader route would plausibly fail.
-- **`important`** -- not `load-bearing`. Importance is about the topic;
-  `load-bearing` is about whether a wrong answer propagates. Important work with a
-  cheap check is not load-bearing in the sense that matters.
-- **`complex`** -- usually means `inference` or `fan-out`. Say which.
-- **`long`** -- replaced by `bulk-output`. Neither evaluable nor the real argument.
-- **`simple`** -- ambiguous between `mechanical` (execution) and `sufficient`
-  (brief). Independent axes: "summarize last week's commits" is `sufficient` and
-  not `mechanical`. Say which.
-- **`consequence`** (low, medium, high) -- names the shape of a call, not a test.
-  Say `load-bearing` if a wrong answer propagates, `unverifiable` if no cheap check
-  would catch it, `novel` if no pattern applies; the rows do the rest. A tier is
-  never chosen first and matched second.
-- **`the user's call`** -- almost never. A call inside sanctioned work routes like
-  any unit, however product-flavoured. The user is reached only at an autonomy
-  edge, and because no row can reach that seat, not because the call is important.
-
----
-
-## Announcement form
-
-One line per dispatch, terms only, no free prose:
-
-```
-delegating <what> to <target> (<the matched row's shape terms>); recipient: agent (<reason>)
-```
-
-The suffix after the semicolon is the answer to step 0 of the rendered tree:
-`recipient: agent (<reason>)` or `recipient: child <name> (<criterion>)`. Every
-announcement line carries it, the `route:` line included.
-
-The first parenthetical carries the terms from the tree node that ACTUALLY fired -- not
-the strongest available justification, not a complete characterisation. Only
-`[skill]` terms are permitted, which is what makes the lines aggregate: the
-transcript becomes the usage record for which routes get chosen and why.
-
-The rendered worked examples are the `announce.examples` records in
-[`../defaults/orchestration.yaml`](../defaults/orchestration.yaml). Keep that
-list as the single source of truth for worked targets and matched shape terms.
-
-The `ex-default` and `ex-migration` records illustrate the collapse test. A
-rename is one `sed`, so it never becomes `fan-out` however many files it
-touches; it is one `mechanical` unit. A migration needing per-file judgment
-resists collapsing, so it is genuinely N units. Scale is not the discriminator
-and must never be read as one.
-
-*High-cost route:* a routing row carries one `shape` list. In the default
-policy, the high-cost row is `shape: [novel, load-bearing]`, so both terms must
-match; its `gate` asks for the reason the broader route is the wrong seat. The
-list does not encode OR'd groups, and `plan-checkpoint` or `authored-here` do
-not add alternate groups to it. Announce only the terms in the matched row.
+Must read when writing a dispatch announcement line or reading the high-cost row: [announcement-form.md](announcement-form.md).

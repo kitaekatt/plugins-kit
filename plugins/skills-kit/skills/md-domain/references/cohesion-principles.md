@@ -28,9 +28,11 @@ content_allocation:
     description: |
       The set of files Claude loads, in load order. Each surface has a defined load
       trigger; the order is what makes the graph a DAG. References between surfaces
-      must run in the load-order direction (later-loaded may cite earlier-loaded;
-      earlier-loaded must not cite later-loaded by name, since the later surface
-      may not load).
+      follow the declared edges below: a file may name a later-loaded file only when
+      that citation is what loads it (SKILL.md -> references/, CLAUDE.md -> project
+      reference); a file must not depend on content of a surface that may not load
+      (parent -> child); and a loaded-on-demand file must not cite back into the
+      sections of the file that loaded it.
     surfaces:
       - id: root_claude_md
         path_pattern: "<project>/CLAUDE.md"
@@ -67,7 +69,7 @@ content_allocation:
         path_pattern: "<skill-dir>/references/*.md"
         load_trigger: SKILL.md instructs the agent to load this file by name
         load_level: L3 (loaded on demand from SKILL.md; one hop deep)
-        notes: A reference document scoped to one skill, owned by that skill. Default home for reference content.
+        notes: A reference document scoped to one skill, owned by that skill. Default home for task-shaped reference content; location-shaped content homes to its directory CLAUDE.md (see placement_follows_trigger_shape).
       - id: project_reference_md
         path_pattern: "<project>/docs/*.md, <project>/.claude/docs/*.md, <subsystem>/docs/*.md (any markdown doc NOT inside a <skill-dir>/references/ folder)"
         load_trigger: a CLAUDE.md (or another project reference doc) instructs the agent to load this file by name
@@ -83,8 +85,9 @@ content_allocation:
               concept that is not yet structured enough to ship as a skill. Project references
               may graduate into skills as the concept matures (see "Skill-maturation pipeline"
               below).
-          Default preference: put reference content in a skill (skill_reference_md), not as a
-          project_reference_md. Project references are the escape hatch / nursery, not the
+          Default preference: put task-shaped reference content in a skill (skill_reference_md),
+          not as a project_reference_md; location-shaped content homes to its directory
+          CLAUDE.md (see placement_follows_trigger_shape). Project references are the escape hatch / nursery, not the
           primary mode.
       - id: script_or_asset
         path_pattern: "<skill-dir>/scripts/*.py, <skill-dir>/templates/*, <skill-dir>/*.js"
@@ -165,7 +168,7 @@ content_allocation:
       - prohibited:
           - from: parent_claude_md
             to: child_claude_md
-            why: child loads conditionally on cwd; the parent is loaded for sessions outside the child's directory and would dangle.
+            why: child loads conditionally (on cwd descent or file access beneath it); the parent is loaded for sessions that never touch the child's directory and would dangle.
           - from: skill_reference_md
             to: skill_md
             why: SKILL.md is upstream in load order; the reference runs after SKILL.md loads, so citing SKILL.md sections from the reference reverses the load direction.
@@ -238,11 +241,11 @@ content_allocation:
     - id: adp_load_order
       principle: ADP (Acyclic Dependencies Principle) -- link-forward-only
       placement_question: "Where does this file sit in the load graph, and what does this fact reference?"
-      placement_rule: "Files reference downward in load order (later-loaded may cite earlier-loaded). A file must not depend on content that loads after it, because the dependency may dangle."
+      placement_rule: "A file may name a later-loaded file only when that citation is what loads it (SKILL.md -> references/, CLAUDE.md -> project reference). A file must not depend on content of a surface that may not load (parent -> child), because the dependency may dangle. A loaded-on-demand file must not cite back into the sections of the file that loaded it."
       operational_rules:
         - id: no_parent_to_child_citation
           rule: Parent CLAUDE.md must not cite a child CLAUDE.md by name as a load dependency.
-          why: child loads conditionally on cwd; the parent is loaded for sessions where the child does not load.
+          why: child loads conditionally (on cwd descent or file access beneath it); the parent is loaded for sessions where the child does not load.
           permitted: parent may say "for X-specific work, see <X>/CLAUDE.md" as a content pointer. The parent's correctness must not depend on the child being loaded.
           test: scan parent CLAUDE.md for `see <subdir>/CLAUDE.md`-style references; for each, check whether the parent's instruction is incomplete without the child. If yes, ADP-fail.
         - id: skill_to_reference_one_hop
@@ -724,7 +727,7 @@ content_allocation:
       name: parent CLAUDE.md depending on child CLAUDE.md content
       keywords: [adp violation, dangling load, child not loaded, parent incomplete]
       why_it_seems_right: "structuring 'see child for details' looks like clean delegation."
-      why_it_is_wrong: "the child loads conditionally on cwd; sessions where the child does not load see an incomplete parent. The parent's correctness depends on a downstream load that may not fire."
+      why_it_is_wrong: "the child loads conditionally (on cwd descent or file access beneath it); sessions where the child does not load see an incomplete parent. The parent's correctness depends on a downstream load that may not fire."
       alternative: inline the load-bearing fact at the parent. Keep child-CLAUDE.md citations as orientation pointers only, never as content delegation.
 
     - id: ccp_fail_skill_md_carrying_decision_history

@@ -8,8 +8,8 @@ The one user decision in this plan is:
 
 - `[USER: delete]`: choose when to delete the three legacy plugins.
 
-llm-kit may be published at any time without another decision, and M2-M9 are
-proceeding with no further decision. Each consumer migration ships as soon as
+llm-kit may be published at any time without another decision, and M2-M9 shipped
+between 2026-10-17 and 2026-10-19 with no further decision. Each consumer migration ships as soon as
 its increment passes. Each consumer
 increment is self-contained and includes its own version bump.
 
@@ -43,91 +43,9 @@ These checks protect those records and make consumer rollback safe.
 Each added guard must be shown to fail with a planted prohibited reference, then
 pass after restoration.
 
-## 2. Consumer inventory and contracts
+## 2-3. Consumer contracts and install edges
 
-### awesome-kit
-
-- Move orchestration model discovery, declaration, seat, and harness imports to
-  `llm_kit.registry`, `llm_kit.dispatch`, and `llm_kit.adapters`.
-- Point orchestration defaults at the llm-kit venv and grouped CLI, including
-  `llm-kit models describe` and OpenCode's `llm-kit models resolve` preflight.
-- Change the optional shared import and owner/API/CLI wording to llm-kit; update
-  fixtures, patch targets, command expectations, and absence/too-old tests.
-- Contract: guidance is `DEGRADE`; a requested endpoint dispatch is `REFUSE`
-  without a sufficient llm-kit. No legacy backend is selected silently.
-
-### task-kit
-
-- Move `CodexCliBackend` and `BackendOptions` to
-  `llm_kit.adapters.codex_backend` and `llm_kit.completion.types`.
-- Change the optional shared import, comments, task-review tests, diagnostics,
-  packaging, and CI to llm-kit and Python 3.12.
-- Contract: the task-review summary-repair unit is `REFUSE`. Absence names the
-  llm-kit install command; an insufficient or stale library names the update
-  command and minimum owner version. Each affected task is reported failed.
-
-### git-kit and p4-kit
-
-- Move both review runners to `llm_kit.dispatch.review_lane`; change optional
-  shared imports and diagnostics.
-- Make the shared generator emit the llm-kit venv and
-  `llm-kit models describe`, regenerate both review skills and configuration
-  references, and align both packages with Python 3.12.
-- Update runner, generator-drift, lane-prompt, retry-prose, and runner-drift tests.
-- Contract: agent review is `DEGRADE`; an endpoint lane without a sufficient
-  llm-kit is `REFUSE`.
-
-### skills-kit
-
-- Change the md-domain job emitter from the job-kit manifest, executable, probe,
-  and command to llm-kit and `llm-kit jobs run`.
-- Update lane defaults, owner wording, manifest, packaging, CI, and emitter tests.
-- Contract: ordinary md-domain use is `DEGRADE`; unattended job emission is
-  `REFUSE` without a sufficient, provisioned llm-kit.
-
-### workflow-kit
-
-- Move declaration, completion, registry, schema, and dispatch imports to final
-  llm-kit components.
-- Point the automatic provider, shared import, probes, examples, docs, generated
-  material, and tests at llm-kit; align packaging and CI with Python 3.12.
-- Contract: llm-kit is `REQUIRED` and automatically installed for endpoint/model declarations and schema-typed artifacts. A provisioning gap or insufficient version is `REFUSE` at that boundary.
-
-### yaml-data-editor-kit
-
-- Move dispatch modules to final `llm_kit.pipeline`, `llm_kit.scaffold`,
-  registry, and dispatch components.
-- Point the automatic provider and both legacy shared imports at llm-kit; update
-  probes, description, docs, generated HTML, tests, packaging, and CI.
-- Contract: dispatch is `REQUIRED`; absence, insufficient version, or provisioning failure is `REFUSE`. The plugin stays dev-only absent separate publication authority.
-
-### Bootstrap ownership and non-consumers
-
-- Keep both libraries in `bootstrap_lib.engine._FIRST_PARTY_LIBS` through
-  coexistence. Remove `llm_scripting_kit` only at deletion.
-- Preserve interrupt validator and schema-subset protocol identities while old
-  persisted records can exist; final code uses `llm_kit.schema.json_schema`.
-- bootstrap owns provisioning contracts and allowlists, not a runtime consumer
-  migration.
-- secrets-kit, claude-ui-kit, and `p4kit_vcs` contain comments, docstrings, or
-  examples only. Update standing ownership wording where needed.
-
-## 3. Install edges and dependency declarations
-
-| Consumer | Existing policy kept | Migration |
-|---|---|---|
-| awesome-kit | Optional | Optional shared import becomes `llm_kit`. |
-| task-kit | Optional | Optional shared import and comment become `llm_kit`. |
-| git-kit, p4-kit | Optional | Optional shared import becomes `llm_kit`. |
-| skills-kit | Optional | Optional job capability points at llm-kit. |
-| workflow-kit | Automatic, REQUIRED | Automatic provider and shared import become llm-kit/`llm_kit`; align probes. |
-| yaml-data-editor-kit | Automatic, REQUIRED | Automatic provider becomes llm-kit; legacy imports collapse to `llm_kit`; align probes. |
-
-Preserve existing `.claude-plugin/plugin.json` dependency arrays. awesome-kit
-keeps bootstrap plus skills-kit, task-kit keeps bootstrap plus skills-kit plus
-awesome-kit, and the other inventoried consumers keep bootstrap.
-
-Run `tests/bootstrap/test_dependency_completeness.py` in every consumer increment.
+Per-consumer moves, REQUIRED/DEGRADE/REFUSE contracts, install policies and dependency declarations: [migration-consumer-contracts.md](migration-consumer-contracts.md). Must read when migrating or rolling back a consumer.
 
 ## 4. Persistent state and launcher paths
 
@@ -221,7 +139,7 @@ explicit allowlist reason.
 
 1. **M1 - llm-kit publication (DONE).** llm-kit 0.1.9 was published on 2026-10-17.
    Any llm-kit release needs no user decision.
-2. **M2 - Pointer-only freeze releases (proceeding).** Apply
+2. **M2 - Pointer-only freeze releases (DONE, 2026-10-17, 4b4b1ef3).** Apply
    section 5, bump and test each provider, then publish all three.
 3. **M3 - Activation checks (DONE).** The maintained-reference scan is
    `tests/repo-scripts/test_maintained_references.py`; its `ALLOWLIST` names the
@@ -232,22 +150,22 @@ explicit allowlist reason.
    tripwire and rollback guard in `tests/llm-kit/test_activation_checks.py`
    (finding and evidence in its docstring). Each guard was shown red and green.
    Consumer increments extend these fixtures before their own release.
-4. **M4 - workflow-kit migration and release (proceeding).** Migrate runtime, manifest,
+4. **M4 - workflow-kit migration and release (DONE, 2026-10-17, d6d37e72).** Migrate runtime, manifest,
    generated material, docs, tests, dependencies, Python floor, and version;
    run its suite and dependency completeness, then publish.
-5. **M5 - yaml-data-editor-kit migration (proceeding).** Migrate dispatch, manifest, docs,
+5. **M5 - yaml-data-editor-kit migration (DONE, 2026-10-17, a4040ebd).** Migrate dispatch, manifest, docs,
    generated HTML, tests, dependencies, Python floor, and version; test it and
    keep it dev-only while `published: false`.
-6. **M6 - skills-kit migration and release (proceeding).** Migrate the emitter, defaults,
+6. **M6 - skills-kit migration and release (DONE, 2026-10-17, 60f10b42).** Migrate the emitter, defaults,
    manifest, docs, tests, dependencies, Python floor, and version; test and publish.
-7. **M7 - git-kit and p4-kit migration and release (proceeding).** Migrate the shared
+7. **M7 - git-kit and p4-kit migration and release (DONE, 2026-10-17, 12f45e09).** Migrate the shared
    generator, both runners, manifests, generated skills/references, tests,
    dependencies, Python floor, and both versions; run targeted suites and
    dependency completeness, then publish both together.
-8. **M8 - task-kit migration and release (proceeding).** Migrate summary repair, manifest,
+8. **M8 - task-kit migration and release (DONE, 2026-10-17, 7584eae2).** Migrate summary repair, manifest,
    diagnostics, tests, dependencies, Python floor, and version; run task-review
    tests and dependency completeness, then publish.
-9. **M9 - awesome-kit migration and release (proceeding).** Migrate orchestration runtime,
+9. **M9 - awesome-kit migration and release (DONE, 2026-10-19, fe8177a3).** Migrate orchestration runtime,
    defaults, manifest, references, tests, dependencies, Python floor, and version;
    run its suite and dependency completeness, then publish.
 10. **M10 - Legacy deletion.** After `[USER: delete]` and the section 7 repo

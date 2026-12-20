@@ -30,12 +30,8 @@ agent definition was loaded.
 The procedure is stated as **enumerated invocations** -- exact command
 strings, computed by the library before the worker ever runs -- never as an
 outcome description a worker is free to satisfy however it likes. That
-framing is load-bearing: a
-2026-08-17 probe stalled forever on a shell redirect (`echo ... > file`) a
-worker composed itself to satisfy an instruction phrased as a desired outcome;
-no allowlist author would have enumerated that construct in advance, so
-nothing authorized it and nothing could complete it. Every invocation below
-must therefore be run **exactly as written**, never approximated,
+framing is load-bearing (the 2026-08-17 stall it prevents is recorded in
+`agents/pipeline-worker.md`): every invocation below must therefore be run **exactly as written**, never approximated,
 paraphrased, or reconstructed via a different shell mechanism.
 
 ## Contract
@@ -128,17 +124,13 @@ project's own `WorkerCommand` -- never this example's literal values.
 
 ### Generated invocation strings
 
-The fenced block below, wrapped in a pair of HTML comment markers naming
-"ENUMERATED-INVOCATIONS" (`BEGIN`/`END`, visible in the raw source of this
-file just above the block), is generated from
-`enumerate_worker_invocations`'s actual output for the example inputs above.
-These strings are generated, not hand-composed -- do not edit them by hand.
+The block below is `enumerate_worker_invocations`'s output for the example
+inputs above, generated between the ENUMERATED-INVOCATIONS markers; do not
+edit it by hand.
 
-`answer_path_for` (and so `enumerate_worker_invocations`'s `submit`/`write`
-strings) builds its path with a native path separator -- backslash on
-Windows, forward slash on macOS/Linux. The block below is written with
-forward slashes, the more readable spelling for a consumer doc and the one a
-Windows path also satisfies once compared separator-insensitively.
+The function builds native paths, so on Windows your launch
+prompt shows backslashes (and quoted tokens) where this block shows forward
+slashes; run the strings your prompt gives.
 
 <!-- BEGIN ENUMERATED-INVOCATIONS -->
 ```text

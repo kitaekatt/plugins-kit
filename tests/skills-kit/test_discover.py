@@ -510,6 +510,16 @@ class TestVcsIgnoredResultsAreDropped:
 
         assert paths == {tmp_path / "keep" / "CLAUDE.md"}
 
+    def test_a_non_ascii_path_is_checked_not_crashed_on(self, tmp_path):
+        # git check-ignore reads its stdin as UTF-8; a locale-encoded pipe
+        # (cp1252 on Windows) raised UnicodeEncodeError on such a name.
+        name = "\u65e5\u672c\u8a9e"
+        _git_init(tmp_path, f"{name}/\n")
+        _write(tmp_path / name / "CLAUDE.md")
+        _write(tmp_path / "keep" / "CLAUDE.md")
+
+        assert _paths(discover.discover(tmp_path)) == {tmp_path / "keep" / "CLAUDE.md"}
+
     def test_a_gitignored_claude_md_file_is_dropped(self, tmp_path):
         _git_init(tmp_path, "sub/CLAUDE.md\n")
         _write(tmp_path / "sub" / "CLAUDE.md")

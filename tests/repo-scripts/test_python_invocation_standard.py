@@ -900,12 +900,6 @@ def test_tracked_python_outside_tests_bare_python_is_allowlisted_or_pending():
 # --- markdown, plugins/** strict lane ---------------------------------------
 
 _MD_PLUGINS_ALLOWLIST: dict[str, AllowlistEntry] = {
-    "plugins/awesome-kit/skills/orchestrate/SKILL.md": AllowlistEntry(
-        "not `uv run python`, which resolves the",
-        "anti-pattern warning prose, not an instruction"),
-    "plugins/task-kit/skills/task/SKILL.md": AllowlistEntry(
-        "Python explicitly -- not `uv run python`, which resolves the wrong environment",
-        "anti-pattern warning prose + gold-standard-form description"),
     "plugins/bootstrap-stuck-fix/README.md": AllowlistEntry(
         "python plugins/bootstrap-stuck-fix/scripts/repair_registry.py --dry-run",
         "stuck-fix producer; provisions no venv by design, no plugin-venv "
@@ -1093,13 +1087,13 @@ _MD_DOCS_ALLOWLIST: dict[str, AllowlistEntry] = {
         "front-door",
         "prose describing a prior/inherited system's directory layout, "
         "not an instruction"),
-    "docs/reference/plugin-opinion-razor.md": AllowlistEntry(
+    "docs/reference/plugin-opinion-razor-findings.md": AllowlistEntry(
         "a bare `python`/`python3`/`py` command word in a shipped plugin manifest",
         "register row naming the bare forms the bootstrap manifest lint flags"),
     "docs/planning/bootstrap/MILESTONES.md": AllowlistEntry(
         "command -v python3",
         "prose describing detection-script behavior for a milestone record"),
-    "docs/reference/shared-lib-architecture.md": AllowlistEntry(
+    "docs/reference/shared-lib-findings/finding-6-duplicated-standalone-path.md": AllowlistEntry(
         "## Finding 6: `find_standalone_python` duplicates",
         "Finding 6 quotes two engine functions' source verbatim in code "
         "fences and names the interpreter file names (python.exe, python3) "

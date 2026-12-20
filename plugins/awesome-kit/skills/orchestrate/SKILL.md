@@ -32,8 +32,8 @@ procedure and the anti-pattern catalogue.
 **Policy is configuration, and it is rendered, not remembered.** Which routing row suits a
 unit, which model entries and Agent-tool models are available, which dispatch backends exist
 on this machine and how to drive them, and how much usage capacity is left all vary by user
-and by machine. Step 2 runs a script that prints the resolved policy. Do not answer those
-questions from this file or from memory. Users tune the policy by overriding
+and by machine. Use the current task notice or the renderer as described in step 2; do not
+answer those questions from this file or from memory. Users tune the policy by overriding
 [defaults/orchestration.yaml](defaults/orchestration.yaml); see
 [references/configuration.md](references/configuration.md) for the schema and layering,
 and [references/tuning-selection.md](references/tuning-selection.md) when a routing row is
@@ -69,14 +69,12 @@ technique_skill:
     render: |
       In the Claude desktop app, if `get_usage` is available, call it before this render and
       save its complete JSON result as `claude-usage.json` in the session scratchpad. Add
-      `--claude-usage <scratchpad path>/claude-usage.json` to the command below. If the tool
+      `--claude-usage <scratchpad path>/claude-usage.json` to the render command. If the tool
       is unavailable, omit the flag; the process reads usage from its own login.
 
-      Use the plugin venv's Python explicitly -- not `uv run python`, which resolves the
-      venv from the cwd and misses this plugin's dependencies when run from another project
-      (macOS/Linux path shown; Windows uses .venv/Scripts/python.exe):
+      For an inline render when Task Kit supplies no command, use bootstrap's exported interpreter:
 
-        "${CLAUDE_BOOTSTRAP_DATA_ROOT:-$HOME/.claude/plugins/data}"/plugins-kit/awesome-kit/.venv/bin/python \
+        "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" \
           "${CLAUDE_SKILL_DIR}/scripts/orchestration_guidance.py" \
           --self <your endpoint alias>
 
@@ -90,9 +88,7 @@ technique_skill:
       the user configured -- with its exact mechanics, capabilities and gotchas, and (c)
       best-effort usage capacity.
     when: |
-      Once per orchestration, at step 2, BEFORE decomposing or planning anything -- the
-      policy's shaping tests govern the plan itself, so rendering after the plan exists
-      arrives too late to route its creation. Run it inline, not as a delegable unit.
+      Follow step 2 before decomposition or planning. Render inline in the main context.
       Budget a few thousand tokens for its output; it grows with each installed backend.
     reading_it: |
       Treat the rendered block as authoritative over anything you believe about model
@@ -167,18 +163,22 @@ technique_skill:
             instance of it when eligible; otherwise choose the best eligible worker and make the
             brief and verification proportionate.
         - n: 2
-          action: Render the orchestration policy by running the script in the policy block above.
-          detail: >-
-            Run it once, inline, BEFORE decomposing -- its shaping tests govern the plan
-            itself, and rendering after the plan exists can only trigger a retrospective
-            review, never route the plan's creation. Keep the output in view for steps 3-5;
-            it is the source of truth for routing, backends and capacity on this machine.
+          action: Use one policy render per project, model alias, and context generation before planning or routing.
+          detail: |
+            Reuse an orchestrate render for the same project, model alias, and context generation.
+            Otherwise render inline with Task Kit's command if supplied, or the inline command
+            in policy.render. Supply Desktop usage before rendering as described there.
+            Startup, resume, and compaction each advance the context generation.
+            If Task Kit supplies a command from `work --refresh-policy`, render again with it.
+            Keep the output for steps 3-5.
 
             Then, in the same step, run the presence probe once, inline:
             `"${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${CLAUDE_SKILL_DIR}/scripts/presence_probe.py"`.
-            It prints one to three lines when the sibling plugin presence-kit is installed and
-            current, and nothing otherwise. Keep any stdout beside the rendered policy for steps
-            3-5; when it prints nothing, carry on, since orchestration is complete without it.
+            It prints the waiting-rule disclosure when the sibling plugin presence-kit is installed and
+            its `references/presence.md` has a `## Waiting rule` section. It prints nothing otherwise.
+            Keep any stdout beside the rendered policy for steps 3-5. Continue if the probe prints
+            nothing, since orchestration is complete without it.
+
         - n: 3
           action: Place planning by model fit and context, then decompose and apply the rendered parallel-development razor.
           detail: |
@@ -241,8 +241,9 @@ technique_skill:
             launch-correction rule in references/configuration.md first; any failure it does
             not explain is handled by re-selection as the `Re-select:` line says -- another
             usable entry of the same row, announced with the entry that failed and how. A
-            declared model the menu leaves out is not a routing target on this machine. A row
-            that shows the floor has no usable model here: the unit stops, and the floor goes
+            declared model the menu leaves out is not a routing target on this machine. A saved
+            row whose entry is `unavailable`, or a rendered row that shows the floor, has no
+            usable model here: the unit stops, and the floor goes
             to the user. When the
             render prints no `Rule:` line (its Degraded render note says why), take the entry
             marked `[default]`, and after a failed dispatch choose the next listed entry and

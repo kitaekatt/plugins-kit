@@ -63,7 +63,7 @@ Durability rationale, one line each:
 
 ## `config.yaml` format
 
-A layer's `config.yaml` (and its `config.local.yaml` overlay) carries five
+A layer's `config.yaml` (and its `config.local.yaml` overlay) carries six
 optional top-level keys:
 
 ```yaml
@@ -79,6 +79,8 @@ audit:
   size_violation: fail  # fail | improve (see Size violations)
 lane_models:
   detect: [{id: sonnet, effort: low}]   # per lane family, in preference order
+exclude_paths:
+  - Docs/ClaudeDocumentation/**   # never audit these files (see Excluded paths)
 ```
 
 `lane_models` sets the model and effort of each md-domain lane family
@@ -89,7 +91,7 @@ are dropped from the agent families and reported, not rejected. Run
 `skills_kit_tool.py lane-models --check` to validate; the full contract is in
 `references/lanes/audit-lane.md`, "Lane models".
 
-All five keys are optional. An absent file is skipped silently; a present file with
+All six keys are optional. An absent file is skipped silently; a present file with
 a malformed root, an un-tunable rule id, or an unknown threshold is a loud error
 (see Troubleshooting).
 
@@ -321,6 +323,37 @@ audit:
 
 The setting layers with the rest of `audit:` and appears in resolved config so
 detect workflows and the audit lane apply the same choice.
+
+## Excluded paths (`exclude_paths:`)
+
+`exclude_paths` is a list of globs for files that the audit never touches. A
+file that matches is never an audit subject and never a link in a read-reach
+chain, so a file it links to is not agent-read through it.
+
+```yaml
+exclude_paths:
+  - Docs/ClaudeDocumentation/**
+  - notes/scratch-*.md
+```
+
+- Each glob matches the path relative to the project root, with `/` as the
+  separator. Matching is case-sensitive. A glob that matches a parent
+  directory excludes every file under it.
+- `*` matches within one path segment, `?` matches one character, and `**`
+  matches across directories. `dir/**` matches everything under `dir`.
+- The list is the union of every layer that sets it (user, then project, each
+  with its `config.local.yaml`). A higher layer cannot remove a lower layer's
+  glob.
+- A value that is not a list, an entry that is not a non-empty string, or an
+  absolute path is a loud error: `resolve_standards.py` and the discover
+  scripts exit 1 and name the file.
+- `discover_all.py` lists each excluded file in `skipped` with reason
+  `config-exclude` and counts them in `counts.configExcluded`. The per-lane
+  discover scripts print the excluded files.
+
+An excluded file still counts as a citer when the project-doc lane counts the
+inbound links of other docs. Coverage and composition discovery do not read
+`exclude_paths`.
 
 ## Adapters
 

@@ -6,7 +6,8 @@ user-invocation gate in the capability record passes.
 
 ## work
 
-Operation signature: `task.py work <ref> [--init] [--root PATH]`.
+Operation signature: `task.py work <ref> --self ALIAS [--init] [--refresh-policy] [--root PATH]`.
+Use your registry alias for `--self` or set `ORCHESTRATE_SELF` to the alias.
 
 ### Step 1: validate and register
 
@@ -29,21 +30,7 @@ It pushes only when the net upstream change is session files. It never
 force-pushes, rebases, stashes, or switches branches. The setting
 `sessions: {record: false}` in `~/.claude/task.local.yaml` disables recording.
 
-## Statusline cell
-
-When claude-ui-kit is installed, task-kit adds a cell at the far right of its status bar naming the task the session
-works: the task folder name plus its status, for example `better-statusbar [active]`. `task.py work` writes a pointer
-file `<task-kit data dir>/statusline/<session id>`; `sessions release` removes it. A bootstrap script copies
-`statusline/segment.sh` to claude-ui-kit's `segments/99-task.sh` (the `99-` prefix sorts it last). The segment needs
-`jq` (`BOOTSTRAP_BIN_JQ` overrides the probe; set but empty declares no jq) and shows nothing for a session with no
-pointer. Compaction keeps the cell and the registration, because the session still works the task; the SessionStart
-`compact` hook gives the compacted conversation one line naming each task folder it holds. `/clear` drops it: the SessionStart `clear` hook
-releases every registration of the cleared session's process and removes its pointer, since the agent is no longer
-working the task. `/task work` again registers it and restores the cell.
-
-The setting `statusline: {cell: false}` in `~/.claude/task.local.yaml` turns the cell off (default true). On the next
-bootstrap pass the installer removes a `99-task.sh` it installed and logs the removal; a `99-task.sh` it did not
-install is left alone. An unknown key or a non-boolean value is a logged FAILED and changes nothing.
+Statusline behavior: [statusline-cell.md](statusline-cell.md).
 
 Registration adds `session:` lines on stderr without changing stdout or exit
 status. Relay every line in one sentence. A `session: kept:` line names another
@@ -53,9 +40,10 @@ until hand-off or a /clear releases it. Harness exit or crash does not end it; i
 
 ### Step 2: invoke and dispatch immediately
 
-On success the script prints ONE initialization block: a
-`== task init ... ==` header, one `Skill(skill: "<name>")` line per required
-skill, optional `agent_hint: <type>`, and a closing
+On success the script prints one initialization block with these exact lines,
+in order: `== task init ... ==`; one `Skill(skill: "<name>")` line per
+required skill; `task_ref: <project-relative task path>`; `task_root: <project root>`;
+an optional orchestrate render notice; optional `agent_hint: <type>`; and the closing
 `== then: start ... ==` directive.
 
 Invoke EVERY emitted Skill line via the Skill tool immediately, in printed
@@ -80,6 +68,19 @@ unblocked task.
 The failure pattern is treating the initialization block as informational:
 invoking only task-declared skills, skipping orchestrate, and implementing
 inline. Invoke every line, then follow the dispatch directive.
+
+### Orchestrate policy
+
+Follow `awesome-kit:orchestrate` step 2 before routing work. Reuse an orchestrate
+render for the same project, model alias, and context generation. Otherwise
+render inline with Task Kit's command if supplied, or the skill's inline command.
+
+Claude Code startup, resume, and compaction each advance the context generation.
+For each recorded project, the hook restores a render notice with the hook's
+model alias if supplied, or one notice per saved alias. Task Kit tracks delivery
+by session, project, model alias, and context generation. If the policy changes
+during a generation, run
+`task.py work <ref> --self ALIAS --refresh-policy` and render again with its command.
 
 ### Step 3: finish and close
 
@@ -164,67 +165,7 @@ no hand-off gate beyond that invocation: it is safe whenever the user asks.
 
 ## hand_off
 
-The capability record checks for the user's request before it loads this
-reference. The script operations are `update`, `sessions handoff`, and
-`sessions publish` when hand-off reports `not published`.
-
-### Step 2: rotate and update
-
-Run `bring_current`, "Rotate and update".
-
-### Step 3: self-verify
-
-Run `bring_current`, "Self-verify".
-
-### Step 4: publish task state and release
-
-First run `bring_current`, "Commit and push the task folder". Include all
-facts the next session needs to continue. If `.claude/bootstrap.json` sets
-`task_kit.pre_handoff` to `"git-kit"`, use a published `dev/tasks` folder and
-record the published continuation branch and exact commit in it. Record how
-to recreate any required local setup. Run the command from the stable
-project checkout and use it as `<root>`. Move other terminal sessions out
-of the worktrees before running hand-off.
-
-Then run the hand-off operation:
-
-```bash
-"${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" \
-  "${TASK_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}/skills/task/scripts/task.py" \
-  sessions handoff <ref> --root <root>
-```
-
-For a project with the Git Kit check, add `--handoff-ref <remote/branch>
---handoff-sha <published commit>`. Use network remotes that the next
-machine can reach for the task folder and the continuation branch. Task Kit
-checks the task folder against its current remote branch. Git Kit then checks
-the published work and releases the checkouts associated with the canonical
-task path. Pass that path as `--task` when you take Git Kit worktrees for the task.
-
-If the operation fails, report the blocker. Keep the current session and
-stop before restart or the baton. If it reports `not published`, run
-`sessions publish` and check the result. Push the task folder first if needed
-and authorized. Continue to the baton only after the hand-off steps succeed.
-
-When relaunch-kit:restart invoked hand-off, its restart request runs after
-this step and before the baton.
-
-### Step 5: baton
-
-End the turn with exactly two lines:
-
-```text
-CWD: <project root>
-Continue: /task work <CWD-relative task-folder path>
-```
-
-The script emits neither line. They belong only to the user-invoked hand-off
-turn. The baton contract is defined by the communication framework at
-`../../../../awesome-kit/skills/verbose-updates/references/communication-framework.md`.
-
-Never hand off without being asked. A natural stopping point, long turn, or
-update that looks final does not authorize packaging, self-verification, an
-offer to hand off, or a baton. Finish normally unless the user invoked it.
+Hand-off procedure: [hand-off.md](hand-off.md).
 
 ## Orchestration boundary
 

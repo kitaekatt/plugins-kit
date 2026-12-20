@@ -452,7 +452,7 @@ class TestCiterRootFallback:
 
         monkeypatch.setattr(
             sys, "argv",
-            ["discover_project_doc.py", "--root", str(target), "--json", "--skip-plugin-cache"],
+            ["discover_project_doc.py", "--root", str(target), "--json", "--skip-plugin-cache", "--project-docs", "all"],
         )
         rc = pd.main()
         assert rc == 0
@@ -810,7 +810,8 @@ class TestSkippedDirsReporting:
         if env:
             full_env.update(env)
         return subprocess.run(
-            [sys.executable, str(DISCOVER_PATH), "--json", "--root", str(cwd), *extra_args],
+            [sys.executable, str(DISCOVER_PATH), "--json", "--root", str(cwd),
+             "--project-docs", "all", *extra_args],
             capture_output=True, text=True, timeout=60, env=full_env,
         )
 
@@ -904,7 +905,7 @@ class TestLinkedDirectoriesAreNotWalked:
 
         monkeypatch.setattr(
             sys, "argv",
-            ["discover_project_doc.py", "--root", str(project), "--json", "--skip-plugin-cache"],
+            ["discover_project_doc.py", "--root", str(project), "--json", "--skip-plugin-cache", "--project-docs", "all"],
         )
         assert pd.main() == 0
 
@@ -912,3 +913,48 @@ class TestLinkedDirectoriesAreNotWalked:
         assert {r["path"] for r in payload if "path" in r} == {str(project / "docs" / "real.md")}
         skips = {r["skipped_dir"]: r["reason"] for r in payload if "skipped_dir" in r}
         assert skips == {"linked": "link"}
+
+
+class TestReadReachDefault:
+    """The single-lane walk has the same default as discover_all.py: only the
+    agent-read project docs (read_reach.py), the unread group only on request.
+    Each project-doc record carries readReach, so the detect lane applies size
+    criteria only to a doc known to be agent-read (PD-3, PD-7)."""
+
+    def _project(self, tmp_path: Path) -> Path:
+        project = tmp_path / "proj"
+        (project / ".git").mkdir(parents=True)
+        _write(project / "CLAUDE.md", "Read [the guide](docs/read.md) first.\n")
+        _write(project / "docs" / "read.md", "See `docs/chained.md` too.\n")
+        _write(project / "docs" / "chained.md")
+        _write(project / "docs" / "unread.md")
+        pd._WALK_CACHE.clear()
+        return project
+
+    def _docs(self, monkeypatch, capsys, project: Path, *extra) -> dict[str, str]:
+        monkeypatch.setattr(sys, "argv", [
+            "discover_project_doc.py", "--root", str(project), "--json",
+            "--skip-plugin-cache", *extra,
+        ])
+        assert pd.main() == 0
+        payload = json.loads(capsys.readouterr().out)
+        return {Path(r["path"]).name: r.get("readReach")
+                for r in payload if r.get("kind") == "project_doc"}
+
+    def test_default_is_the_agent_read_docs_only(self, tmp_path, monkeypatch, capsys):
+        project = self._project(tmp_path)
+        assert self._docs(monkeypatch, capsys, project) == {
+            "read.md": "agent-read", "chained.md": "agent-read"}
+
+    def test_unread_and_all_on_request(self, tmp_path, monkeypatch, capsys):
+        project = self._project(tmp_path)
+        assert self._docs(monkeypatch, capsys, project, "--project-docs", "unread") == {
+            "unread.md": "unread"}
+        assert self._docs(monkeypatch, capsys, project, "--project-docs", "all") == {
+            "read.md": "agent-read", "chained.md": "agent-read", "unread.md": "unread"}
+
+    def test_a_named_path_is_kept_and_classified(self, tmp_path, monkeypatch, capsys):
+        project = self._project(tmp_path)
+        named = str(project / "docs" / "unread.md")
+        assert self._docs(monkeypatch, capsys, project, "--path", named) == {
+            "unread.md": "unread"}

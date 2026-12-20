@@ -472,13 +472,13 @@ wheels = [
 
 [[package]]
 name = "katsoft-llm-kit"
-version = "2.0.1"
+version = "2.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "katsoft-contracts" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/82/3e/ef89485bb0a4481161f1dc3811142e2a282708ab22d5089ed86fd0df625e/katsoft_llm_kit-2.0.1-py3-none-any.whl", hash = "sha256:a131f85834691b83612dd0bdeb5b0a4c73d8e420189c27ef6c2273210b9f4fe3", size = 2100412, upload-time = "2026-12-17T23:02:17.004Z" },
+    { url = "https://files.pythonhosted.org/packages/78/4e/900d03f169557c4b8ae290ef022eb3713c78f1016ad0aa8d7a7411b59933/katsoft_llm_kit-2.1.0-py3-none-any.whl", hash = "sha256:cf13a930bde296c86ec91b6a44d21ab01aba2502cb40770609b80cbaf08c231a", size = 2100804, upload-time = "2026-12-18T18:27:00.96Z" },
 ]
 
 [package.optional-dependencies]

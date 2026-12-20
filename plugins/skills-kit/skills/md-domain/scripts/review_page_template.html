@@ -48,6 +48,7 @@ input[type=search]{flex:1 1 200px}
 .meta{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:14px;color:var(--mute);margin-bottom:6px}
 .tag{font-weight:700;color:var(--ink)}
 .f.serious .tag{color:var(--red)}
+.f .why{margin:6px 0 0}
 .f.size .tag{color:var(--blue)}
 .f p{font-size:15px;max-width:none}
 .fxh{font-size:14px;font-weight:700;margin:8px 0 4px}
@@ -76,7 +77,7 @@ input[type=search]{flex:1 1 200px}
 </div>
 <div class="defaults"><p><b>Every finding has a recommended decision.</b> To take all of them, reply <b>"do the defaults"</b> in the chat. To change some, choose below, then copy your decisions back to Claude.</p></div>
 <div class="steps">
- <div><strong>Serious: a person decides</strong>Never applied unless you choose it. Each one shows the recommended decision.</div>
+ <div><strong>Serious: look at each one</strong>Each one shows the recommended decision and why. "Do the defaults" takes it; change the ones you disagree with.</div>
  <div><strong>Content fix</strong>Wrong counts, stale paths and anchors, text repeated from a parent. Recommended: apply.</div>
  <div><strong>Size relocation</strong>Content moves into new files, leaving a pointer behind, down to 80% of the limit. A plan that can't reach the target is never applied.</div>
  <div><strong>Improvement</strong>Suggestions that aren't failures. Each one shows the recommended decision.</div>
@@ -141,6 +142,7 @@ function card(r){
  <div class="meta"><span class="tag">${esc(r.kind)}</span><span>${loc}</span><span>${esc(r.crit)}</span>${tgt?`<span>target ${esc(tgt)}</span>`:''}</div>
  <p>${esc(r.msg)}</p>
  ${r.fix?`<p class="fxh">${r.kind==='Serious'?'What the audit suggests':'Proposed change'}</p><div class="fx">${esc(r.fix)}</div>${(r.dest||[]).length?`<p class="dest">New or changed files: ${r.dest.map(x=>`<code>${esc(x)}</code>`).join(' ')}</p>`:''}`:''}
+ ${r.why?`<p class="why"><b>Why ${esc((o.find(([v])=>v===rec(r))||[,rec(r)])[1].toLowerCase())}:</b> ${esc(r.why)}</p>`:''}
  <div class="dec">${decide}<textarea class="note" id="n${esc(r.id)}" rows="1" placeholder="Note for Claude (optional)" aria-label="Note">${esc(state.note[r.id]||'')}</textarea></div>
  </article>`;
 }
@@ -175,7 +177,7 @@ $('q').addEventListener('input',filter);$('lane').addEventListener('change',filt
 $('relAll').addEventListener('click',()=>bulk('apply'));$('relSkip').addEventListener('click',()=>bulk('skip'));$('relProp').addEventListener('click',()=>bulk('propose'));
 $('reset').addEventListener('click',()=>{state={dec:{},note:{}};save();render()});
 $('copy').addEventListener('click',async()=>{out();try{await navigator.clipboard.writeText($('json').value);$('copied').textContent='Copied.'}catch(e){$('json').select();$('copied').textContent='Select the text below and copy it.'}});
-addEventListener('claude:export',e=>e.detail.setRows('#list',rows.map(r=>({File:r.file,Line:r.line??'',Kind:r.kind,Criterion:r.crit,Finding:r.msg,'Proposed change':r.fix||'',Recommended:r.short?'not executable':rec(r),Decision:r.short?'not executable':(state.dec[r.id]||rec(r)),Note:state.note[r.id]||''}))));
+addEventListener('claude:export',e=>e.detail.setRows('#list',rows.map(r=>({File:r.file,Line:r.line??'',Kind:r.kind,Criterion:r.crit,Finding:r.msg,'Proposed change':r.fix||'',Recommended:r.short?'not executable':rec(r),Why:r.why||'',Decision:r.short?'not executable':(state.dec[r.id]||rec(r)),Note:state.note[r.id]||''}))));
 [...new Set(rows.map(r=>r.lane))].sort().forEach(l=>{const o=document.createElement('option');o.textContent=l;$('lane').append(o)});
 const c={};rows.forEach(r=>c[r.kind]=(c[r.kind]||0)+1);const mx=Math.max(1,...Object.values(c));
 $('nTotal').textContent=rows.length;

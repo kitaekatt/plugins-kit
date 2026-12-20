@@ -53,6 +53,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
 from skills_kit_lib.dirwalk import is_link_dir, iter_dirs  # noqa: E402
 from skills_kit_lib.instruction_files import resolve_instruction_file  # noqa: E402
 
+import config_exclude  # noqa: E402
 import vcs_ignore  # noqa: E402
 
 
@@ -317,7 +318,12 @@ def main() -> int:
     cwd = Path(args.cwd).resolve() if args.cwd else Path.cwd().resolve()
     include_dirs = _resolve_include_dirs(args.include_dir)
     skipped_dirs: list[Path] = []
+    excluder = config_exclude.load(find_project_root(cwd) or cwd, "discover_claude_md")
+    if excluder is None:
+        return 1
     results = discover(cwd, include_dirs=include_dirs, skipped_out=skipped_dirs)
+    excluded = [p for p, _ in results if excluder.excluded(p)]
+    results = [(p, role) for p, role in results if not excluder.excluded(p)]
     skipped = sorted(
         (str(_relative_or_self(p, cwd)), _skip_reason(p)) for p in skipped_dirs
     )
@@ -340,9 +346,15 @@ def main() -> int:
             for i, (p, role) in enumerate(results)
         ]
         payload.extend({"skipped_dir": rel, "reason": reason} for rel, reason in skipped)
+        payload.extend(config_exclude.record(excluder, p) for p in excluded)
         print(json.dumps(payload, indent=2))
         return 0
 
+    if excluded:
+        print(f"excluded {len(excluded)} file(s) by the exclude_paths config:")
+        for p in excluded:
+            print(f"  - {excluder.relative(p)}")
+        print()
     if not results:
         print(f"No CLAUDE.md, AGENTS.md or CLAUDE.local.md files found at or near {cwd}.")
     else:
@@ -377,4 +389,12 @@ def _relative_or_self(path: Path, root: Path) -> Path:
 
 
 if __name__ == "__main__":
+    # A config file needs pyyaml to read `exclude_paths:`; the vendored guard
+    # (stdlib-only) re-execs under the skills-kit venv, a no-op when already there.
+    _PLUGIN_SCRIPTS = _PLUGIN_ROOT / "scripts"
+    if str(_PLUGIN_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(_PLUGIN_SCRIPTS))
+    import bootstrap_guard
+
+    bootstrap_guard.reexec_under_plugin_venv("skills-kit")
     sys.exit(main())

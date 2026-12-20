@@ -106,6 +106,13 @@ Whichever form, the failure message must name the plugin that provides the
 capability -- "install llm-kit" is actionable; "No module named
 llm_kit" is not.
 
+Neither form proves the library is current. A directory that exists or an
+import that succeeds can still be an older or stale copy that lacks the symbol
+the action needs, so probe that symbol as well, and on a miss name
+`claude plugin update` rather than `install` (see
+[library-consumption.md](library-consumption.md), "version declaration is
+unsupported everywhere").
+
 ### Asking
 
 The install is a user decision, so ask explicitly rather than inferring
@@ -136,7 +143,7 @@ and publishes its shared libs. So the correct advice after installing is
 The one caveat is a race, not a restart requirement: an action fired
 immediately after the install can beat the detached pass. Retry a prompt or two
 later. Full mechanics: `update_lifecycle` in SKILL.md and
-[plugin-reload-lifecycle.md](plugin-reload-lifecycle.md).
+[plugin-reload-lifecycle.md](plugin-reload-lifecycle.md), "Mid-session install relaunch".
 
 ### What `install: "manual"` costs you
 

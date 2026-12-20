@@ -150,6 +150,8 @@ Standing principles, rules, and gates that apply continuously regardless of whic
 
 ### Sub-agent orchestration -- main-context preservation
 
+- Before routing task work, follow `awesome-kit:orchestrate` step 2. Render once for the project and model when you start, resume, or compact the session, and reuse that output across tasks in the same context.
+
 Once orchestrate is invoked through task, its contract is the same as direct invocation. Main coordinates, checks results, and stays available for user steering. Every work-product implementation unit -- code, tests, scripts, configuration, or documentation -- runs through a delegated worker, even when the unit is small or cannot be split. Running task CLI verbs, read-only listings, or other existing scripts for coordination or verification is not by itself implementation.
 
 Four concrete rules:

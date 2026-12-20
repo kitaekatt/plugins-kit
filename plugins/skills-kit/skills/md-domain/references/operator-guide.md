@@ -278,8 +278,9 @@ AGENTS.md and SKILL.md stay with their own lanes), resolves standards and each
 file's ancestor chain, and prints `lanes.<lane id>`: the exact `args` of that
 lane's detect script, `workflow/references-classify.js` for `audit_references`. A
 lane with no subjects is absent from `lanes` and named in `skipped`. By default
-the project-document lane gets only the agent-read group (documents a skill,
-CLAUDE.md or `.claude/` file reaches through read links); the unread group is
+the project-document lane gets only the agent-read group (documents that a
+CLAUDE.md, AGENTS.md, SKILL.md or skill reference reaches through markdown read
+links, directly or through a chain of markdown documents); the unread group is
 audited only when the user asks (`--project-docs unread`), and size is not a
 criterion for it. Announce the per-lane counts, both read-reach groups with
 their counts (`counts.projectDocAgentRead`, `counts.projectDocUnread`) and the
@@ -582,7 +583,7 @@ ambiguous, ask rather than guessing.
   `defaults: depth=basic`.
 - **`fast` / `--fast` / `--yes` / `-y`** -- non-interactive: skip the Q&A round
   and infer every IMPROVE/SPECIAL decision. FIX applies by definition, SERIOUS is
-  surfaced. Prose intent ("just apply everything, don't ask me") sets the same flag.
+  surfaced with its recommended decision and left open. Prose intent ("just apply everything, don't ask me") sets the same flag.
 - **`review` / `--review`** -- review mode (audit lanes on skill / claude-md /
   project-doc only). Prose intent ("review my changes before I submit", "audit
   the diff") sets the same flag. Mutually exclusive with `fast`. Off by default.

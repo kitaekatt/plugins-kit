@@ -52,7 +52,7 @@ The exact mode names are domain-specific. The convention is the shape: a single 
 
 ## Did-you-mean on miss
 
-When a lookup misses, the script returns a `did_you_mean:` list with 5-10 close suggestions ranked by edit distance, substring overlap, or some other proximity heuristic. The script does NOT silently resolve misspellings -- it surfaces the suggestions and lets the agent or user pick.
+When a lookup misses, the script returns a `did_you_mean:` list of up to 10 close suggestions (typically 5-10 when that many are close), ranked by edit distance, substring overlap, or some other proximity heuristic. The script does NOT silently resolve misspellings -- it surfaces the suggestions and lets the agent or user pick.
 
 This rule pays off in two ways:
 

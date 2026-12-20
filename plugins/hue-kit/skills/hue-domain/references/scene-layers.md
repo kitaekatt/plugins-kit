@@ -63,7 +63,9 @@ Solver (read-only) -- `hue-kit report`:
 Sync (over the two files above):
 
 - `hue-kit groups [PATH]` (`--export-groups`) -- write a starter registry with
-  placeholder group names for you to rename. Refuses to overwrite an existing
+  placeholder group names for you to rename (suggested names are zone-derived
+  where a group maps onto whole zones, else `G1..`; the whole home is `ALL`).
+  Refuses to overwrite an existing
   registry -- pass `--force` to overwrite; an agent does not pass `--force` on
   the user's behalf.
 - `hue-kit export` (`--export-designs`) -- materialise `scene-designs.yaml` from
@@ -140,7 +142,9 @@ To re-capture the live bridge into the design (e.g. after ad-hoc scene edits):
 - **Template names** live in the `templates:` block of scene-groups.yaml, each a
   `name` + the exact layer-stack `stack` (group sequence). The report labels
   each scene group by its stack. The solver orders a scene's layers by
-  brightness (brighter layer on top), so changing a layer's brightness can FLIP
-  the stack order; when a template shows unnamed, update its `stack` to the new
+  containment first (a group that overpaints another layer's cell sits below
+  it) and breaks the remaining ties by brightness (brighter layer on top), so
+  changing a layer's brightness can FLIP the order of layers that containment
+  does not fix; when a template shows unnamed, update its `stack` to the new
   order. Order matters: two scenes on the same two groups but in opposite layer
   order are distinct templates.

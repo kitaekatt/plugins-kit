@@ -40,7 +40,7 @@ provisioning pass and brings three categories into the declared state:
 Checks that fail and can be fixed automatically are; those needing your
 authorization are queued and surfaced as a single "fix-all" prompt. Plugin
 locations resolve from `installed_plugins.json`, with a cache-scan fallback for
-newer Claude Code registries that leave that file empty. Platform differences
+Claude Code registry v2, which leaves that file empty for marketplace installs. Platform differences
 (Windows vs. Unix) are handled centrally.
 
 Healthy bootstrap is silent: no output at session start means every check
@@ -81,13 +81,18 @@ rest declare it as a dependency, so installing any of them pulls it in.
 | **skills-kit** | Authoring | Authoring/auditing skills and `CLAUDE.md` -- verb x artifact matrix (`/md-domain`). |
 | **unreal-kit** | Automation | Unreal Engine automation -- Python asset API, MCP editor control, redirector cleanup. |
 | **hue-kit** | Automation | Philips Hue layered-scene framework -- bridge sync, YAML scenes, meta-group solver. |
-| **awesome-kit** | Utility | Cross-domain skills -- communication framework, `/plugin-ecosystem`, background-agent orchestration, task tracking. |
+| **clean-code-kit** | Code review | Which code in a git repository is duplicated or most complex: runs pinned metric tools over a snapshot of the repository and writes a ranked findings report. |
+| **awesome-kit** | Utility | Cross-domain skills -- plugin-ecosystem, orchestrate, debug-context, verbose-updates, arewedone. |
 | **pdf-kit** | Utility | Convert an HTML file to a PDF via headless Chromium (`/html-pdf`). |
 | **llm-kit** | Utility | LLM access (key resolution, model registry, named OpenAI-compatible endpoints), durable agent jobs, and batch content pipelines. |
 | **claude-ui-kit** | Utility | Status line with context-window and rate-limit threshold colors, plus `/statusline`. |
 | **cache-kit** | Utility | Cache-usage reporting from transcripts -- per-request and session-level hit analysis. |
+| **presence-kit** | Utility | Is the user at the keyboard, away, or has the work been handed over, and how should Claude wait, ask and recap in each case. |
+| **relaunch-kit** | Utility | Restart Claude Code for real: the `clauder` launcher resumes the session or starts a hand-off session in the same terminal. |
+| **task-kit** | Utility | File-backed task folders: the `task` skill and its CLI for creating, listing, working, closing, archiving, and moving task folders. |
+| **workflow-kit** | Automation | A declarative `.workflow.yaml` compiler plus node strategies for the native Workflow tool. Experimental. |
+| **secrets-kit** | Provisioning | Fleet secrets provisioning: materialize age-encrypted credentials from a private repo onto each machine, declaratively. |
 | **bootstrap-stuck-fix** | Maintenance | Temporary shim repairing a wedged bootstrap registry record. |
-| **prototypes** | Incubation | Experimental skills awaiting graduation into their own plugins. |
 
 Three of these form one authoring -> auditing -> review path over the same
 standards: **skills-kit** authors and audits the `CLAUDE.md` and `SKILL.md`

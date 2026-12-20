@@ -57,7 +57,7 @@ per-verb operation contracts (§7), discovery algorithm (§8), and validation ru
 audited consistent with the five approved diagrams. This document is the **implementation contract**.
 
 **Next (per the agreed plan):** a **hand-off** of this design to a fresh session, then the post-hand-off
-steps — the B/C/D decisions above, then phased implementation (schemas + validate → `init`/scaffolding →
+steps -- the B/C/D decisions above, then phased implementation (schemas + validate -> `init` and scaffolding ->
 read ops → state ops → destructive/location ops → skill wiring), tests throughout. Implementation
 dependencies to confirm: `pyyaml`/`ruamel` in awesome-kit's `pyproject.toml` + `bootstrap.json`
 `check_imports`; host detection via `hostname -s`.

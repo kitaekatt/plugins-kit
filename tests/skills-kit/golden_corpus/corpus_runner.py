@@ -110,7 +110,7 @@ def _project_doc_case(staged: Path, case: str) -> dict:
     root = staged / "project-doc"
     discovered = _run_json(
         [
-            str(PROJECT_DOC_DISCOVER), "--json",
+            str(PROJECT_DOC_DISCOVER), "--json", "--project-docs", "all",
             "--root", str(root),
             "--citer-root", str(root),
             "--skip-plugin-cache",

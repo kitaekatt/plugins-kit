@@ -57,11 +57,7 @@ technique_skill:
 
 ## Instructions
 
-Run `scripts/cache_report.py` as the contract above specifies, then display its
-output verbatim. Do not summarize, paraphrase, or omit any lines. Show the
-complete report exactly as produced by the script.
-
----
+Follow the `show_cache_report` technique's steps in the contract above.
 
 To see all sessions: run `"${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${CLAUDE_PLUGIN_ROOT}/scripts/cache_report.py" --all`
 

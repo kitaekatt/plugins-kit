@@ -2,8 +2,8 @@
 
 A stepped procedure for building a NEW pipeline on `llm_kit.pipeline`. Each
 step names the sub-package it composes from, states the decision it forces,
-and shows the real API. Steps 1-6 plus the tracked run loop (see "The tracked
-path" in step 10) build a minimal working pipeline; the rest of steps 7-11
+and shows the real API. Steps 1-7 plus the tracked run loop (see "The tracked
+path" in step 10) build a minimal working pipeline; the rest of steps 8-11
 add the opt-in guardrails (each is a component you register only when you
 want its signal -- a minimal pipeline needs none of them).
 
@@ -19,11 +19,11 @@ live at these paths:
 | Label | Module path |
 |---|---|
 | `pipeline` (work units, convergence loop) and `validate` | `llm_kit.pipeline.core` (`.workunit`, `.convergence_loop`, `.validate`) |
-| `store`, `freshness`, `providers`, `deliver`, `vcs`, `roundtrip` | `llm_kit.pipeline.artifacts.<label>` |
+| `store`, `freshness`, `providers`, `deliver`, `vcs`, `roundtrip`, `cli` (`unsupported`) | `llm_kit.pipeline.artifacts.<label>` |
 | `llm` (backends, platform, spend ledger, budget) | `llm_kit.pipeline.runtime` |
 | `execution` | `llm_kit.pipeline.execution` |
 | `provenance`, `audit` | `llm_kit.pipeline.analysis.<label>` |
-| `cli` scaffold | `llm_kit.scaffold` |
+| `cli` scaffold (`dispatch`, `Command`) | `llm_kit.scaffold` |
 
 The packages re-export nothing eagerly -- import the submodule you need.
 
@@ -308,9 +308,12 @@ discover what to read, verify its own output, iterate, edit in place across
 files, or honour instruction files it was not handed. If you can hand the unit
 everything it needs, keep it a completion.
 
-If you do use a headless harness call, strip it to the task prompt. A harness
-call inherits the operator's and the project's agent context (user and project
-instruction files, settings, memory) unless you turn that off. The harness
+If you do use a headless harness call that inherits agent context -- a
+`CodexCliBackend` or `OpencodeCliBackend` call, or a `ClaudeCliBackend` call
+with a tool grant -- strip it to the task prompt. Such a call inherits the
+operator's and the project's agent context (user and project instruction
+files, settings, memory) unless you turn that off; a default
+`ClaudeCliBackend` call (no tool grant) is already stripped. The harness
 places that context after the system-prompt cache breakpoint, so every call
 re-writes it to the prompt cache and never reads it back: one measured
 pipeline paid about 30k cache-write tokens per call for context unrelated to
@@ -707,7 +710,7 @@ raise SystemExit(scaffold.dispatch(sys.argv[1:], commands))
 
 Add, as needed:
 
-- **`cli.budget`** -- the preflight / hard-stop guard. `preflight_check(probe)`
+- **`llm.budget`** -- the preflight / hard-stop guard. `preflight_check(probe)`
   re-raises an auth/credit halt as `BudgetStop` before any unit runs;
   `check_response` raises `PipelineHaltError` on a hard-stop response text;
   `spend_stop(...)` is a context manager that turns a spend-ledger verdict into
@@ -893,7 +896,7 @@ exists because a measured run paid for ignoring it.
 ### The tracked path
 
 The untracked loop helpers `single_pass.run_single_pass`,
-`cli.budget.guarded_sweep` and `cli.bulk.run_bulk` are not part of
+`llm.budget.guarded_sweep` and `cli.bulk.run_bulk` are not part of
 llm-kit. A caller migrating off them uses the tracked path:
 
 1. `ExecutionStore.create_run`, then `ExecutionStore.register_units(run_id,

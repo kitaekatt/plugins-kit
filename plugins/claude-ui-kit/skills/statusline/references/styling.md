@@ -51,17 +51,17 @@ Filled-block bar (10 cells, percentage 0-100):
 ```bash
 filled=$(( PCT / 10 ))
 empty=$(( 10 - filled ))
-bar="$(printf '%0.s█' $(seq 1 $filled))$(printf '%0.s░' $(seq 1 $empty))"
+bar=""; for ((i=0;i<filled;i++)); do bar+=$'\xe2\x96\x88'; done; for ((i=0;i<empty;i++)); do bar+=$'\xe2\x96\x91'; done  # U+2588 full block, U+2591 light shade
 ```
 
 Other styles:
 
 | Style | Filled | Empty | Notes |
 |-------|--------|-------|-------|
-| Solid blocks | `█` | `░` | Default |
-| Heavy/light | `▰` | `▱` | Sparser |
+| Solid blocks | `\u2588` (U+2588) | `\u2591` (U+2591) | Default |
+| Heavy/light | `\u25B0` (U+25B0) | `\u25B1` (U+25B1) | Sparser |
 | Brackets | `=` | `-` | ASCII fallback |
-| Dots | `●` | `○` | Round |
+| Dots | `\u25CF` (U+25CF) | `\u25CB` (U+25CB) | Round |
 
 Color the whole bar one color, OR color filled vs empty separately, OR use a gradient (see below).
 
@@ -76,9 +76,9 @@ colors=(196 202 208 214 220 226 190 154 118 46)
 bar=""
 for i in $(seq 0 9); do
     if [ $i -lt $filled ]; then
-        bar="$bar\033[38;5;${colors[i]}m█"
+        bar="$bar\033[38;5;${colors[i]}m\xe2\x96\x88"  # U+2588
     else
-        bar="$bar\033[38;5;238m░"
+        bar="$bar\033[38;5;238m\xe2\x96\x91"  # U+2591
     fi
 done
 bar="$bar\033[0m"
@@ -88,11 +88,11 @@ bar="$bar\033[0m"
 
 | Char | Name | Notes |
 |------|------|-------|
-| ` │ ` | Light vertical (U+2502) | Plugin default |
-| ` ▸ ` | Black right-pointing small triangle | |
-| ` › ` | Single right chevron | |
-| `  ` | Powerline right arrow (U+E0B0) | Requires nerd-font |
-| ` • ` | Bullet | |
+| ` \u2502 ` | Light vertical (U+2502) | Plugin default |
+| ` \u25B8 ` | Black right-pointing small triangle (U+25B8) | |
+| ` \u203A ` | Single right chevron (U+203A) | |
+| `\uE0B0` (bash: `$'\uE0B0'`) | Powerline right arrow (U+E0B0) | Requires nerd-font |
+| ` \u2022 ` | Bullet (U+2022) | |
 | ` / ` | Slash | ASCII fallback |
 | ` | ` | Pipe | ASCII fallback |
 
@@ -103,8 +103,10 @@ Wrap separators in a dim color (`\033[2m\033[38;5;238m ... \033[0m`) so segments
 Powerline replaces space-padded segments with arrow-capped colored rectangles. It requires a nerd-font in the user's terminal. If the user asks for powerline:
 
 1. Confirm they have a nerd-font installed.
-2. Each segment renders as: `\033[48;5;<bg>m\033[38;5;<fg>m TEXT \033[0m\033[38;5;<bg>m\033[48;5;<next-bg>m\033[0m`
-3. Last segment ends with `\033[38;5;<bg>m\033[0m` (no next-bg).
+2. Each segment renders as: `\033[48;5;<bg>m\033[38;5;<fg>m TEXT \033[0m\033[38;5;<bg>m\033[48;5;<next-bg>m\uE0B0\033[0m`
+3. Last segment ends with `\033[38;5;<bg>m\uE0B0\033[0m` (no next-bg).
+
+Use these templates with `printf`, or inside `$'...'` when the shell is bash 4.2 or later, so the `\uE0B0` escape expands to the arrow glyph (or write it as the UTF-8 bytes `\xee\x82\xb0`).
 
 Don't volunteer powerline. Mention it only if the user names it.
 

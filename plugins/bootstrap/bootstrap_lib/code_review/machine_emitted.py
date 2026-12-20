@@ -79,14 +79,23 @@ def detect_signature(text: str) -> Optional[str]:
     return None
 
 
-def detect_signature_bytes(data: bytes) -> Optional[str]:
-    """Bytes counterpart of `detect_signature` (for a VCS blob).
+def detect_signature_bytes(
+    data: bytes,
+    max_lines: int = DEFAULT_HEAD_LINES,
+    max_bytes: int = LOCAL_HEAD_BYTES,
+) -> Optional[str]:
+    """Bytes counterpart of `detect_machine_emitted` for a whole VCS blob.
 
-    Kept as a separate compiled set rather than decoding the input: the callers
-    that hold bytes hold whole files, which may be large or not valid UTF-8.
+    Scans only the blob's head -- the first `max_lines` lines within
+    `max_bytes` -- because a banner sits at the top of the file; the same
+    window `local_head` gives the code review. A banner-shaped line further
+    down is a quotation (a detector describing what it matches), not a banner.
+    Kept as a separate compiled set rather than decoding the input: the blob
+    may be large or not valid UTF-8.
     """
+    head = b"\n".join(data[:max_bytes].split(b"\n")[:max_lines])
     for label, pattern in _COMPILED_BYTES:
-        if pattern.search(data):
+        if pattern.search(head):
             return label
     return None
 
