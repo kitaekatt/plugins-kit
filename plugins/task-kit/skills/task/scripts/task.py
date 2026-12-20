@@ -133,7 +133,7 @@ Usage:
     task.py show <ref> [--root PATH]
     task.py items <ref> [--state S] [--priority P] [--root PATH]
     task.py status <ref> [--root PATH]
-    task.py work <ref> [--root PATH]
+    task.py work <ref> [--self MODEL_ALIAS] [--refresh-policy] [--root PATH]
     task.py update <ref> [--status S] [--priority P] [--description D]
                    [--depends-on PATH ...] [--blocked-by PATH ...]
                    [--agent-hint H] [--skill-to-invoke NAME ...]
@@ -173,6 +173,7 @@ reexec_under_plugin_venv("task-kit")
 try:
     from task_system import hidden  # noqa: E402
     from task_system import location_ops  # noqa: E402
+    from task_system import orchestrate_policy  # noqa: E402
     from task_system import reference_rewrite  # noqa: E402
     from task_system import resolve  # noqa: E402
     from task_system import list_table  # noqa: E402
@@ -553,7 +554,7 @@ def _print_state_op_error(exc: StateOpError) -> None:
         print(f"warning: {msg}", file=sys.stderr)
 
 
-def _emit_work(result) -> None:
+def _emit_work(result, project_root: Path, policy_notice: str | None) -> None:
     """The spec 7.1 work output, framed as ONE initialization block: every
     skill the task needs (baseline + declared, merged by state_ops) as
     Skill(...) lines, the dispatch hint, and the closing directive. The
@@ -570,12 +571,15 @@ def _emit_work(result) -> None:
     "go". The final-reply check keeps the same round trip from recurring
     at each phase boundary. The directive keeps task closure and the
     allowed stopping conditions explicit."""
-    print("== task init -- invoke each of these now, one Skill call each ==")
-    for skill in result.skills_to_invoke:
-        print(f'Skill(skill: "{skill}")')
+    lines = ["== task init -- invoke each of these now, one Skill call each =="]
+    lines.extend(f'Skill(skill: "{skill}")' for skill in result.skills_to_invoke)
+    lines.append(f"task_ref: {result.canonical}")
+    lines.append(f"task_root: {project_root}")
+    if policy_notice:
+        lines.append(policy_notice)
     if result.agent_hint is not None:
-        print(f"agent_hint: {result.agent_hint}")
-    print(
+        lines.append(f"agent_hint: {result.agent_hint}")
+    lines.append(
         "== then: start the work now, dispatched per orchestrate -- "
         "do not implement inline in the main context. Before sending a final reply, "
         "check the task's open items. If authorized work can proceed, report the completed phase "
@@ -583,6 +587,7 @@ def _emit_work(result) -> None:
         "(task.py close), the user asks you to pause or redirect, or all remaining "
         "in-scope work is blocked. See references/work-and-hand-off.md Step 3. =="
     )
+    print("\n".join(lines), flush=True)
 
 
 def _cmd_work(args: argparse.Namespace) -> int:
@@ -598,7 +603,18 @@ def _cmd_work(args: argparse.Namespace) -> int:
     for line in sessions_cli.register_for_work(root, result.canonical):
         print(line, file=sys.stderr)
     sys.stderr.flush()
-    _emit_work(result)
+    try:
+        session_id = sessions_cli.harness.resolve_identity().session_id
+    except sessions_cli.harness.IdentityError:
+        session_id = None
+    orchestrate_policy.deliver_notice(
+        lambda notice: _emit_work(result, root, notice),
+        project_root=root,
+        session_id=session_id,
+        self_ref=orchestrate_policy.model_alias(args.self_ref or os.environ.get(orchestrate_policy.SELF_ENV)),
+        report_error=lambda message: print(f"warning: {message}", file=sys.stderr),
+        refresh=args.refresh_policy,
+    )
     return 0
 
 
@@ -1041,6 +1057,14 @@ def main(argv: list[str] | None = None) -> int:
         "work",
         "Prepare an EXISTING task for work (a missing folder is an error; "
         "gated by validate -- errors AND warnings block).",
+    )
+    p_work.add_argument(
+        "--self", dest="self_ref", metavar="MODEL_ALIAS",
+        help=f"Your model alias for policy notice delivery (defaults to {orchestrate_policy.SELF_ENV}).",
+    )
+    p_work.add_argument(
+        "--refresh-policy", action="store_true",
+        help="Request a fresh orchestrate policy render after policy changes.",
     )
     p_work.add_argument(
         "--init",

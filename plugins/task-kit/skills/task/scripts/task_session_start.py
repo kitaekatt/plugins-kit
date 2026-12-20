@@ -1,4 +1,4 @@
-"""task_session_start.py -- the SessionStart hook entry (matchers ``resume``, ``clear`` and ``compact``).
+"""task_session_start.py -- the SessionStart hook entry (matchers ``startup``, ``resume``, ``clear`` and ``compact``).
 
 ``hooks/sessionstart/session-start.sh`` pipes the hook input (JSON) to this script after its fast path
 saw a session file in the project that the event can affect. The input's ``source`` selects the work. The
@@ -8,22 +8,22 @@ project than that one is not refreshed or released (its registration is then cor
 ``/task work`` there).
 
 * ``resume`` -- the session id is kept and the process is new: ``sessions.refresh`` gives every record of this
-  machine carrying that id the new process stamp and the transcript path.
+  machine carrying that id the new process stamp and the transcript path in the async hook. The separate
+  synchronous context-only hook reports held tasks and the policy notice before work resumes.
 * ``clear`` -- the session id changes and the process stays, but the cleared conversation no longer works the
   tasks: ``sessions.release_after_clear`` removes every record of the calling process (compaction, which keeps
   the session id, keeps the registration) and the old session id's statusline pointers are removed with them.
-* ``compact`` -- the session id and the process stay, so the registration is kept as it is and nothing is
-  written. The compacted conversation, though, may no longer know that it holds it: :func:`compact_context`
-  prints SessionStart hook JSON to stdout whose ``additionalContext`` names each open task folder
-  (:func:`held_folders`) this machine's records hold for the session id, and the shell script passes it to
-  Claude Code (the ``compact`` entry is synchronous). A session that holds nothing prints nothing.
-* anything else (``fork``, ``startup``) does nothing: a fork has a fresh id and registers through ``/task work``.
+* ``compact`` -- the session id and the process stay, so the registration is kept as it is. The synchronous
+  hook prints SessionStart context naming held task folders and restores policy notices from the session marker.
+* ``startup`` prints task context if this session already has registrations; normally a fresh session has none
+  until ``/task work`` registers it.
+* anything else (``fork``) does nothing: a fork has a fresh id and registers through ``/task work``.
 
 Changed session files are then published, one publication per repository, through ``session_publish``.
 
-The hook never fails the session: :func:`main` returns 0 on every path. On ``resume`` and ``clear`` it runs
-asynchronously, so nothing it prints reaches anyone, and on ``compact`` stdout carries only the context; a
-failure (an error, a note, a publication that did not complete) is therefore appended to ``<data dir>/sessions/session-start-hook.log``
+The hook never fails the session: :func:`main` returns 0 on every path. The publication hooks run
+asynchronously. The synchronous hooks use stdout for context. Failures (errors, notes and incomplete
+publications) are appended to ``<data dir>/sessions/session-start-hook.log``
 (stderr when the data directory cannot be resolved). That file is a diagnostic of failures only, never a record of registrations or of successful runs. The library is
 imported inside :func:`run`, after the venv re-exec in :func:`main`, as ``task.py`` orders it.
 """
@@ -42,6 +42,7 @@ LOG_NAME = "session-start-hook.log"
 SOURCE_RESUME = "resume"
 SOURCE_CLEAR = "clear"
 SOURCE_COMPACT = "compact"
+SOURCE_STARTUP = "startup"
 PROJECT_DIR_ENV = "CLAUDE_PROJECT_DIR"
 _COMPLETE = ("published", "nothing-pending", "disabled")  # session_publish statuses that need no diagnostic
 
@@ -103,34 +104,53 @@ def held_folders(project_root: Path, machine, session_id: str) -> list[str]:
     """The task folders this machine's records (its own file) hold for ``session_id`` on open tasks; never writes."""
     from task_system import sessions
 
-    return [str(record.root / record.task) for view in sessions.read_project(project_root, machine)
-            for record in view.records
-            if record.owned and record.session_id == session_id and not record.dropped_on_next_write]
+    project_root = Path(project_root)
+    result = []
+    for view in sessions.read_project(project_root, machine):
+        for record in view.records:
+            if not record.owned or record.session_id != session_id or record.dropped_on_next_write:
+                continue
+            # Session registration stores the physical root. Hook notices must
+            # use the project-visible path (commonly dev/tasks -> a private repo).
+            logical = next(
+                (project_root / location for location in sessions.resolve.KNOWN_ROOTS
+                 if (project_root / location).is_dir()
+                 and (project_root / location).resolve() == Path(record.root).resolve()),
+                None,
+            )
+            result.append(str((logical or Path(record.root)) / record.task))
+    return result
 
 
-def compact_context(folders: list[str]) -> str:
-    """The SessionStart hook JSON that tells a compacted conversation which task folders it still works."""
-    text = (f"task-kit: this session is still registered as working {', '.join(folders)} (the registration "
-            "carried over the compaction; do not register again). Re-read each task folder's CLAUDE.md and "
-            "plan.md before you continue its work.")
-    return json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}})
+def session_context(folders: list[str], source: str, notice: str | None) -> str:
+    """Return one SessionStart message with held task folders and policy notices."""
+    lines = []
+    if folders:
+        text = f"task-kit: this session is registered as working {', '.join(folders)}. Do not register again."
+        if source != SOURCE_STARTUP:
+            text += " Re-read each task folder's CLAUDE.md and plan.md before you continue its work."
+        lines.append(text)
+    if notice:
+        lines.append(notice)
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(lines)}})
 
 
 def run(raw: str, env: Mapping[str, str] | None = None, *, data_dir: Path | None = None, machine=None,
         identity=None, publish: Callable[..., None] | None = None, log: Callable[[str], None] | None = None,
-        project_root: Path | None = None, emit: Callable[[str], None] | None = None) -> str:
+        project_root: Path | None = None, emit: Callable[[str], None] | None = None,
+        context_only: bool = False) -> str:
     """Do the work for one hook input and return a one-line outcome. Raises on any failure (see :func:`main`).
 
     ``data_dir``, ``machine``, ``identity``, ``publish``, ``log``, ``project_root`` and ``emit`` (where the
-    compact context goes: stdout) default to the real ones (the project is ``$CLAUDE_PROJECT_DIR``, else the
+    session context goes: stdout) default to the real ones (the project is ``$CLAUDE_PROJECT_DIR``, else the
     input's ``cwd``); tests inject them.
     """
-    from task_system import datadir, harness, machine as machine_module, sessions, statusline_pointer
+    from task_system import datadir, harness, machine as machine_module, orchestrate_policy, sessions, statusline_pointer
 
     env = os.environ if env is None else env
     data = parse_input(raw)
     source = data.get("source")
-    if source not in (SOURCE_RESUME, SOURCE_CLEAR, SOURCE_COMPACT):
+    if source not in (SOURCE_RESUME, SOURCE_CLEAR, SOURCE_COMPACT, SOURCE_STARTUP):
         return f"ignored source {source!r}"
     if harness.in_dashboard_run(env):
         return "ignored: this is a dashboard run"
@@ -144,16 +164,33 @@ def run(raw: str, env: Mapping[str, str] | None = None, *, data_dir: Path | None
         project_root = Path(project)
     if machine is None:
         machine = machine_module.current()
-    if source == SOURCE_COMPACT:
-        folders = held_folders(project_root, machine, session_id)
-        if folders:
-            (emit or print)(compact_context(folders))
-        return f"compact {session_id[:8]}: holds {len(folders)}"
     if data_dir is None:
         data_dir = datadir.resolve_data_dir()
     if log is None:
         def log(text: str) -> None:
             log_line(data_dir, text)
+    if source in (SOURCE_COMPACT, SOURCE_STARTUP) or (source == SOURCE_RESUME and context_only):
+        folders = held_folders(project_root, machine, session_id)
+
+        def emit_context(notice: str | None) -> None:
+            if folders or notice:
+                output = session_context(folders, source, notice)
+                if emit is None:
+                    print(output, flush=True)
+                else:
+                    emit(output)
+
+        orchestrate_policy.deliver_notice(
+            emit_context,
+            project_root=project_root,
+            session_id=session_id,
+            self_ref=orchestrate_policy.model_alias(data.get("model")),
+            report_error=log,
+            data_dir=data_dir,
+            new_context=True,
+            has_work=bool(folders),
+        )
+        return f"{source} {session_id[:8]}: holds {len(folders)}"
     if identity is None:
         identity = harness.resolve_identity({**env, harness.SESSION_ID_ENV: session_id})
     transcript = data.get("transcript_path")
@@ -174,7 +211,7 @@ def run(raw: str, env: Mapping[str, str] | None = None, *, data_dir: Path | None
     return outcome
 
 
-def main() -> int:
+def main(*, context_only: bool = False) -> int:
     """Re-exec under the task-kit venv, run, and exit 0 whatever happens (the hook never fails the session)."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     data_dir = None
@@ -185,7 +222,7 @@ def main() -> int:
         from task_system import datadir
 
         data_dir = datadir.resolve_data_dir()
-        run(sys.stdin.read(), data_dir=data_dir)  # the outcome is not logged: the log holds failures only
+        run(sys.stdin.read(), data_dir=data_dir, context_only=context_only)
     except SystemExit as exc:
         if exc.code not in (0, None):
             log_line(data_dir, f"stopped with exit code {exc.code}")
@@ -195,4 +232,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(context_only=sys.argv[1:] == ["--context-only"]))

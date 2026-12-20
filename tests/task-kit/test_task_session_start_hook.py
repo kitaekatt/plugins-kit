@@ -2,8 +2,8 @@
 
 Three layers, each with its own tests:
 
-* ``hooks.json`` keeps the async session-registration command on ``resume`` and ``clear``, and runs the same
-  command synchronously on ``compact`` (its output is the context the compacted conversation gets).
+* ``hooks.json`` keeps async registration on ``resume`` and ``clear`` and adds synchronous context on
+  ``startup``, ``resume`` and ``compact``.
 * The real shell script, run with a fake interpreter planted where the forced interpreter chain looks first
   (``$HOME/.local/share/python-standalone/python/bin/python3``). The fake writes a marker, so "Python was never
   started" is a file that does not exist. The data root is redirected to a temporary directory.
@@ -26,7 +26,7 @@ import pytest
 
 import task_session_start as hook
 from git_remote_support import clone, commit_all, git, isolate_git_environment, make_remote
-from task_system import harness, procstamp, sessions
+from task_system import harness, orchestrate_policy, procstamp, sessions
 from task_system.machine import Machine
 
 REPO = Path(__file__).resolve().parents[2]
@@ -40,25 +40,34 @@ SHELLS = [pytest.param(["bash"], id="bash"), pytest.param(["sh"], id="sh")]
 posix_only = pytest.mark.skipif(os.name == "nt", reason="the fake interpreter is a POSIX shell script")
 
 
-def hook_input(source: str, session_id: str, transcript: str | None = None, cwd: str | Path = "/nowhere") -> str:
+def hook_input(source: str, session_id: str, transcript: str | None = None, cwd: str | Path = "/nowhere",
+               **fields: str) -> str:
     data = {"session_id": session_id, "transcript_path": transcript or f"/nowhere/{session_id}.jsonl",
-            "cwd": str(cwd), "hook_event_name": "SessionStart", "source": source}
+            "cwd": str(cwd), "hook_event_name": "SessionStart", "source": source, **fields}
     return json.dumps(data)
 
 
 # -- hooks.json ------------------------------------------------------------------------------------------------
 
 
-def test_hooks_json_keeps_the_async_session_script_on_resume_and_clear():
+def test_hooks_json_splits_synchronous_context_from_async_registration():
     document = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))
     assert list(document["hooks"]) == ["SessionStart"], "task-kit ships no other hook"
     groups = {group["matcher"]: group["hooks"] for group in document["hooks"]["SessionStart"]}
+    startup = [entry for entry in groups["startup"]
+               if entry["command"] == 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/sessionstart/session-start.sh"']
+    (entry,) = startup
+    assert entry["type"] == "command"
+    assert not entry.get("async"), "startup policy context must reach the new session"
     for matcher in ("resume", "clear"):
         entries = [entry for entry in groups[matcher]
                    if entry["command"] == 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/sessionstart/session-start.sh"']
         (entry,) = entries
         assert entry["type"] == "command"
         assert entry["async"] is True
+    (entry,) = [entry for entry in groups["resume"] if entry["command"].endswith(" --context-only")]
+    assert entry["type"] == "command"
+    assert not entry.get("async") and entry["timeout"] == 30
     (entry,) = [entry for entry in groups["compact"]
                 if entry["command"] == 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/sessionstart/session-start.sh"']
     assert entry["type"] == "command"
@@ -122,14 +131,17 @@ class Rig:
     def payload(self, source: str, session_id: str) -> str:
         return hook_input(source, session_id, cwd=self.project)
 
-    def run(self, shell: list[str], payload: str, *, project_dir: Path | None = None) -> subprocess.CompletedProcess:
+    def run(self, shell: list[str], payload: str, *, project_dir: Path | None = None,
+            context_only: bool = False) -> subprocess.CompletedProcess:
         env = {k: v for k, v in os.environ.items()
                if k not in ("BOOTSTRAP_PYTHON", "CLAUDE_BOOTSTRAP_DATA_ROOT", "CLAUDE_PROJECT_DIR")}
         env.update(HOME=str(self.home), CLAUDE_BOOTSTRAP_DATA_ROOT=str(self.data_root))
         if project_dir is not None:
             env["CLAUDE_PROJECT_DIR"] = str(project_dir)
-        return subprocess.run([*shell, str(SCRIPT)], input=payload, capture_output=True, text=True, env=env,
-                              timeout=60)
+        command = [*shell, str(SCRIPT)]
+        if context_only:
+            command.append("--context-only")
+        return subprocess.run(command, input=payload, capture_output=True, text=True, env=env, timeout=60)
 
     @property
     def local_files(self) -> list[Path]:
@@ -247,7 +259,19 @@ def test_compact_without_a_file_naming_the_session_never_starts_python(rig, shel
 
 
 @posix_only
-@pytest.mark.parametrize("source", ["fork", "startup", ""])
+def test_resume_context_reaches_python_when_only_a_policy_marker_remains(rig):
+    marker = rig.data_dir / "policy-notices/context-sess-one.json"
+    marker.parent.mkdir(parents=True)
+    marker.touch()
+
+    assert rig.run(["sh"], rig.payload("resume", "sess-one")).returncode == 0
+    assert not rig.marker.exists(), "no registrations need an asynchronous refresh"
+    assert rig.run(["sh"], rig.payload("resume", "sess-one"), context_only=True).returncode == 0
+    assert rig.marker.read_text(encoding="utf-8").strip() == f"{ENTRY} --context-only"
+
+
+@posix_only
+@pytest.mark.parametrize("source", ["fork", ""])
 def test_other_sources_do_nothing_even_when_registrations_exist(rig, source):
     rig.session_file("sess-one")
     assert rig.run(["bash"], rig.payload(source, "sess-one")).returncode == 0
@@ -456,9 +480,28 @@ def test_a_resume_from_a_project_holding_no_registration_of_the_session_does_not
 
 def compact_context(world, session_id, *, project=None) -> tuple[str, list[str]]:
     emitted: list[str] = []
-    outcome = hook.run(hook_input("compact", session_id, cwd=project or world.project), {}, data_dir=world.data,
+    outcome = hook.run(hook_input("compact", session_id, cwd=project or world.project), os.environ, data_dir=world.data,
                        machine=HOST, publish=world.record_publish, emit=emitted.append)
     return outcome, emitted
+
+
+def test_startup_context_requests_a_render_for_an_already_registered_task(world):
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
+    world.procs.append(proc)
+    world.register(world.ident("sess-one", proc), "alpha")
+    emitted: list[str] = []
+
+    outcome = hook.run(
+        hook_input("startup", "sess-one", cwd=world.project, model="sonnet"), os.environ, data_dir=world.data,
+        machine=HOST, publish=world.record_publish, emit=emitted.append,
+    )
+
+    context = json.loads(emitted[0])["hookSpecificOutput"]["additionalContext"]
+    assert str(world.project / "dev" / "tasks" / "alpha") in context
+    assert orchestrate_policy.NOTICE in context
+    assert "awesome-kit:orchestrate`, step 2" in context
+    assert "orchestration_guidance.py" in context
+    assert outcome == "startup sess-one: holds 1"
 
 
 def test_compact_tells_the_compacted_conversation_which_tasks_it_still_holds(world):
@@ -478,8 +521,30 @@ def test_compact_tells_the_compacted_conversation_which_tasks_it_still_holds(wor
     assert str(world.root / "alpha") in context and str(world.root / "beta") in context
     assert "registered" in context and "CLAUDE.md" in context
     assert "sess-bystander" not in context
+    assert context.count(orchestrate_policy.NOTICE) == 1
     assert outcome == "compact sess-one: holds 2"
     assert world.snapshot() == before and world.publishes == [], "the registration is kept as it is"
+
+
+@posix_only
+def test_startup_notice_uses_the_project_visible_symlinked_dev_tasks_root(world, tmp_path):
+    physical = tmp_path / "private-tasks"
+    (world.project / "dev" / "tasks").rename(physical)
+    (world.project / "dev" / "tasks").symlink_to(physical, target_is_directory=True)
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
+    world.procs.append(proc)
+    world.register(world.ident("sess-linked", proc), "alpha")
+    emitted: list[str] = []
+
+    hook.run(
+        hook_input("startup", "sess-linked", cwd=world.project, model="sonnet"), os.environ, data_dir=world.data,
+        machine=HOST, publish=world.record_publish, emit=emitted.append,
+    )
+
+    context = json.loads(emitted[0])["hookSpecificOutput"]["additionalContext"]
+    assert str(world.project / "dev" / "tasks" / "alpha") in context
+    assert str(physical) not in context
+    assert f"--project-root {world.project.as_posix()}" in context
 
 
 def test_compact_for_a_session_without_a_registration_emits_nothing(world):

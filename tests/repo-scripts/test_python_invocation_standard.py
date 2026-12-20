@@ -900,12 +900,6 @@ def test_tracked_python_outside_tests_bare_python_is_allowlisted_or_pending():
 # --- markdown, plugins/** strict lane ---------------------------------------
 
 _MD_PLUGINS_ALLOWLIST: dict[str, AllowlistEntry] = {
-    "plugins/awesome-kit/skills/orchestrate/SKILL.md": AllowlistEntry(
-        "not `uv run python`, which resolves the",
-        "anti-pattern warning prose, not an instruction"),
-    "plugins/task-kit/skills/task/SKILL.md": AllowlistEntry(
-        "Python explicitly -- not `uv run python`, which resolves the wrong environment",
-        "anti-pattern warning prose + gold-standard-form description"),
     "plugins/bootstrap-stuck-fix/README.md": AllowlistEntry(
         "python plugins/bootstrap-stuck-fix/scripts/repair_registry.py --dry-run",
         "stuck-fix producer; provisions no venv by design, no plugin-venv "

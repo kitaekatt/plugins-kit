@@ -8,7 +8,7 @@ description: Use when creating, listing, working, queueing, closing, archiving o
 
 # Task
 
-Routes 16 task.py verbs plus queue, status, dashboard, triage, refresh, and hand-off.
+Routes task-folder operations and the agent workflows that accompany them.
 
 ## Data model and CLI
 
@@ -17,11 +17,10 @@ plan.md's `task_items:` block, inert pointers in `task_list:` blocks, and id as
 the `tmp/<stub>` or `dev/tasks/<stub>` path. Every operation names its task.
 Expanded contracts: `references/core-contracts.md`.
 
-Run from the project root. Use the plugin venv's Python explicitly -- not `uv run python`, which resolves the wrong environment from a foreign cwd:
+Run from the project root with the bootstrap interpreter. The script selects its plugin venv.
 
 ```bash
-# macOS/Linux (Windows: .venv/Scripts/python.exe instead of .venv/bin/python)
-"${CLAUDE_BOOTSTRAP_DATA_ROOT:-$HOME/.claude/plugins/data}"/plugins-kit/task-kit/.venv/bin/python \
+"${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" \
   "${CLAUDE_SKILL_DIR}/scripts/task.py" <verb> [args]
 ```
 
@@ -41,7 +40,7 @@ capability_skill:
     description: "CLI over task folders, records, items, answers, and sessions."
   layering:
     claude_md: []
-    skill_md: [data model, CLI invocation, 21 capability routes, immediate agent gates]
+    skill_md: [data model, CLI invocation, capability routes, immediate agent gates]
     references: [procedures, edge cases, authoring and review protocols]
   capabilities:
     - id: init
@@ -57,13 +56,13 @@ capability_skill:
     - id: work
       keywords: [work on task, start task, dispatch]
       user_objective: "Work an explicitly named task and load its working context."
-      operation: task.py work <ref> [--init] [--root PATH]
+      operation: task.py work <ref> --self ALIAS [--init] [--refresh-policy] [--root PATH]
       details: references/work-and-hand-off.md#work
       steps:
         - n: 1
-          action: "Run the work verb. Any validation error or warning blocks. On success it registers this session (Claude Code or Codex) when enabled and prints the `session:` lines before the init block; relay each in one sentence. A `session: not registered:` line means this session has not claimed the task: tell the user before starting."
+          action: "Run the work verb with your model alias. Any validation error or warning blocks. On success it registers this session (Claude Code or Codex) when enabled and prints the `session:` lines before the init block; relay each in one sentence. A `session: not registered:` line means this session has not claimed the task: tell the user before starting."
         - n: 2
-          action: "Immediately invoke EVERY emitted Skill(...) line via the Skill tool in printed order, before other tools. Obey the closing directive and START through orchestrate in this turn, honoring eligible agent_hint."
+          action: "Immediately invoke EVERY emitted Skill(...) line via the Skill tool in printed order, before other tools. Follow awesome-kit:orchestrate step 2 for the policy render and see references/work-and-hand-off.md#orchestrate-policy for refresh. Obey the closing directive and START through orchestrate in this turn, honoring eligible agent_hint."
         - n: 3
           action: "Before a final reply, check the open items and start the next authorized action if work can proceed. When the last open item is finished, close the task without being asked (reopen undoes it), per references/work-and-hand-off.md#step-3-finish-and-close."
     - id: update
@@ -85,7 +84,7 @@ capability_skill:
       keywords: [hand-off, hand off, package for a fresh session, resume in a new session, baton, continue in a new session]
       user_objective: "Package the folder so a fresh session resumes with one paste -- ONLY when the user invokes /task hand-off or /restart hand-off."
       operation: "/task hand-off <ref> or /restart hand-off [<ref>] -- user-invoked. Dispatches onto task.py update <ref> and task.py sessions handoff <ref> plus the agent-side packaging in the steps."
-      details: references/work-and-hand-off.md#hand_off
+      details: references/hand-off.md#hand-off
       steps:
         - n: 1
           action: "GATE: proceed only if the user's own message invoked /task hand-off <ref> or /restart hand-off [<ref>], or said in plain words to hand off / package the task for a new session. Nothing else qualifies: not an update that looks like the session's last, not a stopping point you judge natural, not the end of a long turn, and not the template's 'end the turn with the baton' (that instruction is scoped to THIS capability). Without the invocation there is no hand-off -- finish the turn normally and do not raise the idea yourself. When relaunch-kit:restart invoked this capability, its request_restart call comes after step 4 and before the step-5 baton."

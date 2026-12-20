@@ -27,7 +27,7 @@ os.environ.setdefault("_BOOTSTRAP_GUARD_SKIP_REEXEC", "1")
 # variables are removed at import (a Codex session's CODEX_THREAD_ID too). CLAUDE_BOOTSTRAP_DATA_ROOT is NOT redirected here: bootstrap_guard refuses to run
 # task.py under a redirected data root without a provisioned venv there, which fails every CLI test.
 # Guard: test_task_env_sanitized.py runs a child pytest with both set.
-for _name in ("CLAUDE_PID", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"):
+for _name in ("CLAUDE_PID", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "ORCHESTRATE_SELF"):
     os.environ.pop(_name, None)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]

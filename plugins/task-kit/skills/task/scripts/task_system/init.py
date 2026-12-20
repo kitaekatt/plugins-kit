@@ -188,6 +188,8 @@ decision for the user -- those checkpoints stand.
 
 ### Sub-agent orchestration -- main-context preservation
 
+- Before routing task work, follow `awesome-kit:orchestrate` step 2. Render once for the project and model when you start, resume, or compact the session, and reuse that output across tasks in the same context.
+
 - Push bounded heavy work to sub-agents; main reads reports, not inputs.
 - <fill: project-specific orchestration rules>
 

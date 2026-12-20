@@ -284,9 +284,8 @@ def _argv(
     )
 
 
-def _auto_compact_policy(project_root: Path) -> tuple[int | None, str | None]:
+def _auto_compact_policy(config: dict[str, Any]) -> tuple[int | None, str | None]:
     """Read the merged Codex auto-compaction settings validated by the loader."""
-    config, _provenance = orchestration_guidance.resolve_config(project_root)
     backend = next(
         (record for record in config.get("backends") or []
          if isinstance(record, dict) and record.get("id") == "codex"),
@@ -659,6 +658,18 @@ def _resolve_codex_entry(
             f"--model {entry_id!r} is not a codex model entry; codex entries here: "
             + (", ".join(codex_ids) if codex_ids else "none")
         )
+    scope = orchestration_guidance.CONSENT_SCOPE
+    try:
+        consent = orchestration_guidance.OrchestrateConsent(orchestration_guidance.load_consent_api(), cwd)
+        refusal = consent.refusal(entry_id, entries)
+    except (ImportError, AttributeError, OSError, ValueError) as exc:
+        raise RefusedError(
+            f"[awesome-kit] codex dispatch of {entry_id!r} refused: "
+            f"cannot apply consent scope {scope!r}: {exc}"
+        ) from exc
+    if refusal is not None:
+        _, reason = refusal
+        raise RefusedError(f"[awesome-kit] codex dispatch of {entry_id!r} refused: {reason}")
     entry_effort = getattr(entry, "effort", None)
     effort = cli_effort or (str(entry_effort) if entry_effort else None) or DEFAULT_EFFORT
     resolution = _model_resolution()
@@ -733,15 +744,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error(f"could not read brief: {exc}")
 
     try:
+        policy_root = orchestration_guidance.resolve_project_root(cwd)
+        config, _provenance = orchestration_guidance.resolve_config(policy_root)
+        compact_limit, compact_scope = _auto_compact_policy(config)
+    except ValueError as exc:
+        parser.error(str(exc))
+
+    try:
+        if "codex" in orchestration_guidance.disabled_harnesses(config):
+            raise RefusedError(f"[awesome-kit] codex dispatch of {args.model!r} refused: backend is disabled")
         model, effort = _resolve_codex_entry(parser, args.model, cwd, args.effort)
     except RefusedError as exc:
         print(str(exc), file=sys.stderr)
         return EXIT_REFUSED
-
-    try:
-        compact_limit, compact_scope = _auto_compact_policy(cwd)
-    except ValueError as exc:
-        parser.error(str(exc))
 
     cache_dir, cache_source = _cache_location(cwd, args.cache_dir)
     _ensure_cache(cache_dir)

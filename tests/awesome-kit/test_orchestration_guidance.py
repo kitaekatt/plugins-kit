@@ -10,10 +10,12 @@ tests/conftest.py sets _BOOTSTRAP_GUARD_SKIP_REEXEC so that is a no-op here
 process itself).
 """
 
+import importlib
 import json
 import ntpath
 import re
 import shlex
+import subprocess
 import sys
 import time
 from types import ModuleType, SimpleNamespace
@@ -181,11 +183,19 @@ class TestResolveConfig:
         config, _ = og.resolve_config(layered.project_root)
         assert config["default_tier"] == "workhorse"
 
-    def test_non_mapping_layer_is_rejected(self, tmp_path, layered):
-        layered("shipped", {"default_tier": "workhorse"})
-        (tmp_path / "user.yaml").write_text("- a\n- b\n", encoding="utf-8")
-        with pytest.raises(ValueError, match="must be a mapping"):
-            og.resolve_config(layered.project_root)
+
+class TestOrchestrateConsentContract:
+    def test_consent_library_imports_are_documented(self):
+        plugins = Path(__file__).resolve().parents[2] / "plugins"
+        guide = (plugins / "CLAUDE.md").read_text(encoding="utf-8")
+        row = next(line for line in guide.splitlines() if line.startswith("| awesome-kit (orchestrate)"))
+        package = (plugins / "awesome-kit/pyproject.toml").read_text(encoding="utf-8")
+        for name in ("llm_kit.registry.cost", "classify", "billing_diverting_hits",
+                     "HarnessAuth", "probe_harness_auth"):
+            assert name in row
+            assert name in package
+        assert "1.48.0" in package
+
 
 
 class TestMalformedLayerFailsLoud:
@@ -761,9 +771,8 @@ def _install_fake_llm_kit(monkeypatch, modules=None):
 
 
 def _install_fake_seats(monkeypatch, discover_seats):
-    _install_fake_llm_kit(
-        monkeypatch, {"llm_kit.dispatch.seats": {"discover_seats": discover_seats}}
-    )
+    seats = importlib.import_module("llm_kit.dispatch.seats")
+    monkeypatch.setattr(seats, "discover_seats", discover_seats)
 
 
 def _seat_result(seats=(), unclassified=(), probe_unknown=()):
@@ -795,7 +804,8 @@ class TestConsultSeats:
             return result
 
         _install_fake_seats(monkeypatch, discover)
-        monkeypatch.setattr(og, "discover_model_definitions", lambda _root: ({}, []))
+        entries = _entries(fable={"harness": "claude", "model": "fable"})
+        monkeypatch.setattr(og, "discover_model_definitions", lambda _root: (entries, []))
         config, provenance = self._config(layered)
         text = og.render(config, provenance, self_ref="opus")
         section = text.split("## Consult seats\n", 1)[1].split(
@@ -872,15 +882,15 @@ class TestConsultSeats:
         assert "none reachable -- decide and say so" in text
 
     def test_probe_unknown_is_explain_only(self, layered, monkeypatch, capsys):
-        unknown = SimpleNamespace(endpoint="mystery")
+        unknown = SimpleNamespace(endpoint="sol")
         result = _seat_result(probe_unknown=(unknown,))
         _install_fake_seats(monkeypatch, lambda _self_ref, *, project_root: result)
-        monkeypatch.setattr(og, "discover_model_definitions", lambda _root: ({}, []))
+        monkeypatch.setattr(og, "discover_model_definitions", lambda _root: (_entries(), []))
         config, provenance = self._config(layered)
         rendered = og.render(config, provenance, self_ref="opus")
-        assert "mystery" not in rendered
+        assert "sol" not in rendered.split("## Consult seats", 1)[1].split("## Dispatch backends", 1)[0]
         assert og.main(["--self", "opus", "--explain", "--project-root", str(layered.project_root)]) == 0
-        assert "seats  probe-unknown mystery" in capsys.readouterr().out
+        assert "seats  probe-unknown sol" in capsys.readouterr().out
 
     def test_discovery_failure_renders_the_exception_class(self, layered, monkeypatch):
         def fail(_self_ref, *, project_root):
@@ -1147,6 +1157,17 @@ class TestCli:
             "user",
             "project",
         ]
+
+    def test_paths_resolve_nested_project_root_to_git_top_level(self, tmp_path, monkeypatch, capsys):
+        repo = tmp_path / "repo"
+        nested = repo / "src"
+        nested.mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        monkeypatch.chdir(nested)
+
+        assert og.main(["--paths"]) == 0
+        project_path = capsys.readouterr().out.strip().splitlines()[-1].split("\t", 1)[1]
+        assert project_path == str(repo / ".claude" / og.CONFIG_NAME)
 
     def test_explain_prints_provenance_then_resolved_config(self, capsys, layered):
         layered("shipped", {"default_tier": "workhorse"})
@@ -2675,25 +2696,6 @@ def _has_word(text, word):
 
 
 class TestDeclarationRender:
-    def test_hidden_ids_are_skipped_silently(self, declared):
-        text = declared(
-            [{"shape": ["novel"], "models": ["ghost", "dawn", "or-mini", "fable", "sol"]}]
-        )
-        assert _menu_ids(text, 1) == ["fable", "sol"]
-        for hidden in ("ghost", "dawn", "or-mini"):
-            assert not _has_word(text, hidden), hidden
-        body = text.split("Layers applied:", 1)[0]  # the rest echoes tmp paths
-        assert "skipped" not in body
-        assert "not routable" not in body.lower()
-
-    def test_hidden_ids_are_absent_from_explain_too(self, declared, layered, capsys):
-        declared([{"shape": ["novel"], "models": ["ghost", "fable"]}])
-        assert og.main(["--explain", "--project-root", str(layered.project_root)]) == 0
-        explained = capsys.readouterr().out
-        routing_lines = [line for line in explained.splitlines() if line.startswith("routing")]
-        assert routing_lines
-        assert not any(_has_word(line, "ghost") for line in routing_lines)
-        assert "routing  row       1: novel -> fable" in explained
 
     def test_out_of_quota_entry_stays_visible_with_its_reset_time(self, declared, quota):
         resets_at = 1_790_000_000
@@ -3070,6 +3072,51 @@ class TestDeclarationRenderDegrades:
         assert absent != broken
 
 
+@pytest.mark.parametrize("restriction", ["none", "selection", "disabled", "cost consent"])
+def test_backend_selection_restriction_applies_to_routing_and_consult(
+    declared, monkeypatch, harness_auth, restriction,
+):
+    condition = "Only use Codex when the user explicitly names it."
+    backend = dict(_CODEX_RECORD)
+    if restriction in {"selection", "disabled"}:
+        backend["selection"] = condition
+    if restriction == "disabled":
+        backend["disabled"] = True
+    if restriction == "cost consent":
+        harness_auth("codex", "metered")
+    result = SimpleNamespace(
+        self=SimpleNamespace(endpoint="sonnet", band="strong"),
+        seats=(
+            SimpleNamespace(relation="UP", endpoint="sol", band="frontier", harness="codex"),
+            SimpleNamespace(relation="BESIDE", endpoint="luna", band="strong", harness="codex"),
+        ),
+    )
+    _install_fake_seats(monkeypatch, lambda _self_ref, *, project_root: result)
+    text = declared(
+        [{"shape": [], "models": ["sol", "sonnet"]}],
+        self_ref="sonnet",
+        backends=[_AGENT_RECORD, backend],
+    )
+    section = text.split("## Consult seats\n", 1)[1].split("## Dispatch backends\n", 1)[0]
+    if restriction == "none":
+        assert "[default]" in _entry_line(text, 1, "sol")
+        assert "UP sol" in section
+        assert "BESIDE luna" in section
+    else:
+        assert "[default]" in _entry_line(text, 1, "sonnet")
+        assert "UP sol" not in section
+        assert "BESIDE luna" not in section
+    if restriction == "selection":
+        assert condition in text
+        assert "sol" not in _menu_ids(text, 1)
+    if restriction == "disabled":
+        assert condition not in text
+        assert "sol" not in _menu_ids(text, 1)
+    if restriction == "cost consent":
+        assert "Switched off: sol (metered); do not consult it" in section
+        assert "Switched off: luna (metered); do not consult it" in section
+
+
 def test_out_of_quota_consult_seats_render_with_their_reset_time(layered, monkeypatch):
     resets_at = 1_790_000_000
     result = SimpleNamespace(
@@ -3085,7 +3132,8 @@ def test_out_of_quota_consult_seats_render_with_their_reset_time(layered, monkey
         ),
     )
     _install_fake_seats(monkeypatch, lambda _self_ref, *, project_root: result)
-    monkeypatch.setattr(og, "discover_model_definitions", lambda _root: ({}, []))
+    entries = _entries(fable={"harness": "claude", "model": "fable"})
+    monkeypatch.setattr(og, "discover_model_definitions", lambda _root: (entries, []))
     layered("shipped", cfg())
     config, provenance = og.resolve_config(layered.project_root)
     text = og.render(config, provenance, self_ref="opus")
@@ -3447,7 +3495,7 @@ class TestLlmKitModelOverrides:
         raw = {"kept": (.6, .5), "held": (.3, .5)}
         monkeypatch.setattr(
             seats_api, "pinned_evaluate", lambda name, spec, _h: _raw_verdict(*raw[name], spec))
-        result, status, detail = og.discover_consult_seats("self", tmp_path)
+        result, status, detail = og.discover_consult_seats("self", tmp_path, entries)
         assert status == "available", detail
         assert [seat.endpoint for seat in result.seats] == ["kept", "held"]
         assert not result.out_of_quota

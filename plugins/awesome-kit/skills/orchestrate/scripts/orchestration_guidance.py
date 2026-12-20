@@ -27,7 +27,7 @@ Usage:
 
 import argparse
 import dataclasses
-from functools import partial
+from functools import cached_property, partial
 import importlib
 import json
 import os
@@ -39,7 +39,7 @@ import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, NamedTuple, Optional, Tuple
 
 # Re-exec under awesome-kit's bootstrap-provisioned venv before importing
 # pyyaml: a bare `python` / `uv run python` invocation builds a different
@@ -248,6 +248,29 @@ def machine_layer_status(data: Mapping[str, Any]) -> str:
 
 def project_config_path(project_root: Path) -> Path:
     return project_root / ".claude" / CONFIG_NAME
+
+
+def resolve_project_root(path: Path) -> Path:
+    """Return the containing Git repository root, or the supplied directory.
+
+    Project policy is scoped to a repository, so callers running from a
+    subdirectory must resolve the same project layer as callers at its root.
+    Non-repository directories retain the direct-directory behavior.
+    """
+    directory = Path(path).resolve()
+    try:
+        process = subprocess.Popen(
+            ["git", "-C", str(directory), "rev-parse", "--show-toplevel"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        output, _ = process.communicate()
+    except OSError:
+        return directory
+    if process.returncode != 0:
+        return directory
+    return Path(output.strip()).resolve()
 
 
 def layer_paths(project_root: Path) -> List[Tuple[str, Path]]:
@@ -631,9 +654,43 @@ def _llm_kit_member(module: str, name: str) -> Any:
     return getattr(importlib.import_module(module), name)
 
 
+def load_consent_api() -> SimpleNamespace:
+    return SimpleNamespace(
+        consent_policy=_llm_kit_member("llm_kit.registry.consent", "policy"),
+        consent_error=_llm_kit_member("llm_kit.registry.consent", "ConsentConfigError"),
+        probe_harness_auth=_llm_kit_member("llm_kit.adapters.harness_auth", "probe_harness_auth"),
+        harness_auth_type=_llm_kit_member("llm_kit.registry.cost", "HarnessAuth"),
+        billing_diverting_hits=_llm_kit_member("llm_kit.registry.cost", "billing_diverting_hits"),
+        classify_cost=_llm_kit_member("llm_kit.registry.cost", "classify"),
+        subscription=_llm_kit_member("llm_kit.registry.cost", "SUBSCRIPTION"),
+        metered=_llm_kit_member("llm_kit.registry.cost", "METERED"),
+    )
+
+
 def _backend_id(backend: Mapping[str, Any]) -> str:
     """Return the display and routing id used for a backend record."""
     return str(backend.get("id", "?"))
+
+
+def _backend_harness(backend: Mapping[str, Any]) -> str:
+    """The Agent tool is named agent in policy and claude in the model registry."""
+    backend_id = _backend_id(backend).lower()
+    return CLAUDE_HARNESS if backend_id == "agent" else backend_id
+
+
+def disabled_harnesses(config: Mapping[str, Any]) -> set[str]:
+    return {
+        _backend_harness(backend) for backend in config.get("backends") or []
+        if isinstance(backend, dict) and backend.get("disabled")
+    }
+
+
+def _excluded_harnesses(config: Mapping[str, Any]) -> set[str]:
+    """Harnesses excluded from automatic routing and consultation."""
+    return disabled_harnesses(config) | {
+        _backend_harness(backend) for backend in active(config.get("backends") or [])
+        if fold(backend.get("selection"))
+    }
 
 
 def _backend_has_dispatch_mechanics(
@@ -875,17 +932,7 @@ def load_declaration_api() -> Tuple[Optional[SimpleNamespace], Optional[str]]:
             resolve_error=_llm_kit_member("llm_kit.registry.models", "EndpointResolveError"),
             reachable=_llm_kit_member("llm_kit.dispatch.reachability", "STATUS_REACHABLE"),
             unreachable=_llm_kit_member("llm_kit.dispatch.reachability", "STATUS_UNREACHABLE"),
-            consent_policy=_llm_kit_member("llm_kit.registry.consent", "policy"),
-            consent_error=_llm_kit_member("llm_kit.registry.consent", "ConsentConfigError"),
-            probe_harness_auth=_llm_kit_member(
-                "llm_kit.adapters.harness_auth", "probe_harness_auth"
-            ),
-            harness_auth_type=_llm_kit_member("llm_kit.registry.cost", "HarnessAuth"),
-            billing_diverting_hits=_llm_kit_member(
-                "llm_kit.registry.cost", "billing_diverting_hits"
-            ),
-            subscription=_llm_kit_member("llm_kit.registry.cost", "SUBSCRIPTION"),
-            metered=_llm_kit_member("llm_kit.registry.cost", "METERED"),
+            **vars(load_consent_api()),
         )
     except Exception as exc:  # noqa: BLE001 -- a broken llm_kit import degrades, disclosed
         return None, (
@@ -912,7 +959,8 @@ def _quota_reads_enabled() -> bool:
 # that this renderer never displays.
 _ENTRY_FIELDS = (
     "id", "base_url", "model", "model_family", "kind", "harness", "effort", "tier", "family",
-    "conserve_usage", "routing", "frontdoor", "billing_mode", "billing_owner", "endpoint",
+    "conserve_usage", "conserve_usage_omitted", "routing", "frontdoor", "billing_mode",
+    "billing_owner", "endpoint",
 )
 _ENTRY_DEFAULTS = {"frontdoor": False}
 
@@ -936,6 +984,7 @@ def _entry_for_describe(raw_id: str, record: Any, *, quota: bool) -> Any:
     }
     if not quota:
         stated["conserve_usage"] = None
+        stated["conserve_usage_omitted"] = False
     if source is not None and dataclasses.is_dataclass(source) and not isinstance(source, type):
         known = {field.name for field in dataclasses.fields(source)}
         overrides = {name: value for name, value in stated.items() if name in known}
@@ -985,7 +1034,7 @@ def _declaration_entries(
 
 
 def _session_backend_factory(
-    entries: Mapping[str, Any], drivable: set, error_type: type
+    entries: Mapping[str, Any], drivable: set, excluded_harnesses: set[str], error_type: type
 ) -> Callable[..., Any]:
     """Resolve an id the way THIS policy can drive it in-session.
 
@@ -1003,6 +1052,8 @@ def _session_backend_factory(
             raise error_type(f"no model entry named {name!r}")
         harness = str(getattr(entry, "harness", None) or "").lower()
         kind = getattr(entry, "kind", None)
+        if kind == "harness" and harness in excluded_harnesses:
+            raise error_type(f"harness {harness!r} is excluded from automatic routing")
         if kind == "harness" and harness != CLAUDE_HARNESS and harness not in drivable:
             raise error_type(
                 f"harness {harness!r} has no backends[] record with dispatch mechanics"
@@ -1108,27 +1159,41 @@ def probe_session_auth(api: SimpleNamespace, harnesses: Iterable[str], cwd: Path
     return dict(api.probe_harness_auth(list(harnesses), cwd=cwd))
 
 
-def _ensure_harness_auth(
-    api: SimpleNamespace, ids: Iterable[str], context: Dict[str, Any]
-) -> None:
-    """Settle, once per render, the authentication of each claude/codex harness a row uses."""
-    needed = set()
-    for entry_id in ids:
-        entry = context["entries"].get(entry_id)
-        harness = str(getattr(entry, "harness", None) or "").lower()
-        if (
-            entry is not None
-            and getattr(entry, "kind", None) == "harness"
-            and harness in ("claude", "codex")
-            and harness not in context["harness_auth"]
-        ):
-            needed.add(harness)
-    if CLAUDE_HARNESS in needed:
-        context["harness_auth"][CLAUDE_HARNESS] = session_claude_auth(api)
-        needed.discard(CLAUDE_HARNESS)
-    if needed:
-        cwd = Path(context["project_root"]) if context["project_root"] else Path.cwd()
-        context["harness_auth"].update(probe_session_auth(api, sorted(needed), cwd))
+class OrchestrateConsent:
+    """One scope and auth snapshot per render or dispatch."""
+
+    def __init__(self, api: SimpleNamespace, cwd: Path) -> None:
+        self.api = api
+        self.cwd = cwd
+        self.harness_auth: dict[str, Any] = {}
+
+    @cached_property
+    def policy(self) -> Any:
+        return self.api.consent_policy(CONSENT_SCOPE)
+
+    def auth_for(self, entries: Iterable[Any]) -> dict[str, Any]:
+        needed = {
+            str(getattr(entry, "harness", None) or "").lower()
+            for entry in entries if getattr(entry, "kind", None) == "harness"
+        }
+        needed = (needed & {CLAUDE_HARNESS, "codex"}) - self.harness_auth.keys()
+        if CLAUDE_HARNESS in needed:
+            self.harness_auth[CLAUDE_HARNESS] = session_claude_auth(self.api)
+            needed.remove(CLAUDE_HARNESS)
+        if needed:
+            self.harness_auth.update(probe_session_auth(self.api, sorted(needed), self.cwd))
+        return self.harness_auth
+
+    def refusal(self, entry_id: str, entries: Mapping[str, Any]) -> tuple[str, str] | None:
+        """Apply the same scope and cost classifier as llm-kit's describe() in _describe_ranking."""
+        policy = self.policy
+        entry = entries.get(entry_id)
+        verdict = self.api.classify_cost(
+            entry, entries=entries, harness_auth=self.auth_for([entry]),
+        )
+        if not policy.allows(verdict.cost_class):
+            return verdict.cost_class, policy.refusal(verdict.cost_class)
+        return None
 
 
 def _consent_line(policy: Any) -> str:
@@ -1167,40 +1232,39 @@ def _switched_off_model(
     }
 
 
-def _describe_row(
-    api: SimpleNamespace,
-    ids: List[str],
-    context: Dict[str, Any],
-    efforts: Optional[Mapping[str, Optional[str]]] = None,
-) -> Dict[str, Any]:
-    """One row's menu from ``describe``: rendered entries, header, rule, or floor.
-
-    ``describe`` receives ids only; each entry's declared effort and registry
-    cost class are returned by ``ranking.render`` alongside the state. The
-    library applies the ``orchestrate`` consent scope, excludes switched-off
-    entries from the menu, and returns its switched-off, disabled, and rule lines.
-    """
-    _seed_reachability(
-        api, ids, context["entries"], context["harness_status"], context["cache"]
-    )
-    _ensure_harness_auth(api, ids, context)
+def _describe_ranking(
+    api: SimpleNamespace, ids: List[str], context: Dict[str, Any], entries: Mapping[str, Any],
+) -> Any:
+    """Classify a routing row with the session's orchestrate consent and auth."""
+    _seed_reachability(api, ids, entries, context["harness_status"], context["cache"])
+    consent = context["consent"]
     try:
-        ranking = api.describe(
+        return api.describe(
             ids,
             project_root=context["project_root"],
             caller="session",
             self_ref=context["self_ref"],
             backend_factory=context["factory"],
             reachability_cache=context["cache"],
-            entries=context["entries"],
-            consent_policy=context["policy"],
+            entries=entries,
+            consent_policy=consent.policy,
             discovery=True,
-            harness_auth=context["harness_auth"],
+            harness_auth=consent.auth_for(entries.get(name) for name in ids),
         )
-    except api.no_usable as exc:  # the floor: the only surface naming hidden ids
+    except api.no_usable as floor:
+        return floor
+
+
+def _describe_row(
+    api: SimpleNamespace, ids: List[str], context: Dict[str, Any],
+    efforts: Mapping[str, Optional[str]],
+) -> Dict[str, Any]:
+    """Render the routing menu using llm-kit's session ranking."""
+    ranking = _describe_ranking(api, ids, context, context["entries"])
+    if isinstance(ranking, api.no_usable):
         return {
-            "models": [], "header": None, "tail": [], "floor": str(exc),
-            "consent": _consent_line(context["policy"]),
+            "models": [], "header": None, "tail": [], "floor": str(ranking),
+            "consent": _consent_line(context["consent"].policy),
         }
     lines = ranking.render().split("\n")
     entries = list(ranking.rendered_entries)
@@ -1232,7 +1296,7 @@ def _describe_row(
         "header": lines[0],
         "tail": lines[1 + len(entries):],
         "floor": None,
-        "consent": _consent_line(context["policy"]),
+        "consent": _consent_line(context["consent"].policy),
     }
 
 
@@ -1248,7 +1312,6 @@ def _reduced_row(
     self_ref: Optional[str],
     reason: str,
     efforts: Optional[Mapping[str, Optional[str]]] = None,
-    config: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """One row's menu without llm-kit: its core ids, in declared order.
 
@@ -1305,6 +1368,7 @@ def resolve_routing_models(
     routable_ids: Optional[set] = None,
     *,
     api: Optional[SimpleNamespace] = None,
+    consent: OrchestrateConsent | None = None,
     self_ref: Optional[str] = None,
     project_root: Optional[Path] = None,
     degraded: Optional[List[str]] = None,
@@ -1347,12 +1411,14 @@ def resolve_routing_models(
         rendered_commands = _rendered_backend_command_texts(
             detected, command_text_provider
         )
-        routable_ids = _routable_backend_ids(detected, rendered_commands)
+        routable_ids = _routable_backend_ids(_backend_routing_decisions(detected, rendered_commands))
 
+    excluded_harnesses = _excluded_harnesses(config)
     context: Optional[Dict[str, Any]] = None
     if api is not None:
+        consent = consent or OrchestrateConsent(api, project_root or Path.cwd())
         try:
-            policy = api.consent_policy(CONSENT_SCOPE)
+            _ = consent.policy
         except (api.consent_error, ValueError) as exc:
             # Fail closed and loud: a menu rendered without the policy it was
             # promised to apply could offer a class the user switched off.
@@ -1367,18 +1433,17 @@ def resolve_routing_models(
         entries = _declaration_entries(model_entries, core_ids, quota=_quota_reads_enabled())
         context = {
             "config": config,
-            "policy": policy,
-            "harness_auth": {},
+            "consent": consent,
             "entries": entries,
             "harness_status": harness_status,
             "cache": {},
             "project_root": str(project_root) if project_root is not None else None,
             "self_ref": self_ref,
             "factory": _session_backend_factory(
-                entries, _drivable_harnesses(config, routable_ids), api.resolve_error
+                entries, _drivable_harnesses(config, routable_ids), excluded_harnesses,
+                api.resolve_error,
             ),
         }
-
     terms = Terms(config.get("lexicon"))
     routes: List[Dict[str, Any]] = []
     raw_rows = config.get("routing") or []
@@ -1434,7 +1499,12 @@ def resolve_routing_models(
                 if api is None
                 else "llm_kit describe() failed here"
             )
-            row = _reduced_row(ids, core_ids, self_ref, reason, efforts, config)
+            if CLAUDE_HARNESS in excluded_harnesses:
+                reason = "the Agent tool is excluded from automatic routing"
+            row = _reduced_row(
+                ids, frozenset() if CLAUDE_HARNESS in excluded_harnesses else core_ids,
+                self_ref, reason, efforts,
+            )
 
         routes.append(
             {
@@ -1855,19 +1925,29 @@ def _rendered_backend_command_texts(
     }
 
 
-def _routable_backend_ids(
+class BackendRoutingDecision(NamedTuple):
+    detected: bool
+    eligible: bool
+    selection: str
+
+
+def _backend_routing_decisions(
     detected: List[Tuple[Dict[str, Any], bool, str]],
     rendered_commands: Mapping[str, Optional[str]],
-) -> set:
-    """Return available backends with a command or dispatch prose."""
-    return {
-        _backend_id(backend)
-        for backend, available, _reason in detected
-        if available
-        and _backend_has_dispatch_mechanics(
-            backend, rendered_commands.get(_backend_id(backend))
+) -> dict[str, BackendRoutingDecision]:
+    decisions = {}
+    for backend, available, _reason in detected:
+        backend_id = _backend_id(backend)
+        selection = fold(backend.get("selection")) if available and backend.get("selection") else ""
+        eligible = available and not selection and _backend_has_dispatch_mechanics(
+            backend, rendered_commands.get(backend_id)
         )
-    }
+        decisions[backend_id] = BackendRoutingDecision(available, eligible, selection)
+    return decisions
+
+
+def _routable_backend_ids(decisions: Mapping[str, BackendRoutingDecision]) -> set[str]:
+    return {name for name, decision in decisions.items() if decision.eligible}
 
 
 def _placeholder_path(label: str) -> str:
@@ -2084,12 +2164,17 @@ def adapter_command_text_provider(
         )
 
 
+def _backend_models(entries: Mapping[str, Mapping[str, str]],
+                    harness: str) -> List[Mapping[str, str]]:
+    return [entry for entry in entries.values() if entry.get("harness") == harness]
+
+
 def _render_model_entries(
     entries: Mapping[str, Mapping[str, str]],
     harness: str,
     out: List[str],
 ) -> None:
-    models = [entry for entry in entries.values() if entry.get("harness") == harness]
+    models = _backend_models(entries, harness)
     if not models:
         return
     out.append("**Models.**")
@@ -2111,6 +2196,8 @@ def render_backends(
     model_entries: Optional[Mapping[str, Mapping[str, str]]] = None,
     harness_status: Optional[Mapping[str, Tuple[bool, str]]] = None,
     command_text_provider: Callable[[Dict[str, Any]], Optional[str]] = adapter_command_text_provider,
+    rendered_commands: Mapping[str, str | None] | None = None,
+    decisions: Mapping[str, BackendRoutingDecision] | None = None,
 ) -> None:
     model_entries = model_entries or {}
     out.append("## Dispatch backends")
@@ -2126,14 +2213,18 @@ def render_backends(
     # explained. Its mechanics are unusable here, and mentioning it invites
     # dispatch to something that is not installed. `--explain` reports the
     # detection status for anyone who wants to know why a backend is missing.
-    available = [(b, reason) for b, ok, reason in detected if ok]
+    if rendered_commands is None:
+        rendered_commands = _rendered_backend_command_texts(detected, command_text_provider)
+    if decisions is None:
+        decisions = _backend_routing_decisions(detected, rendered_commands)
+    available = [(b, reason) for b, _, reason in detected if decisions[_backend_id(b)].detected]
 
     if not available:
         out.append("None of the configured backends detected on this machine.")
         out.append("")
 
     for backend, reason in available:
-        bid = str(backend.get("id", "?"))
+        bid = _backend_id(backend)
         title = f"### {backend.get('name', bid)} (`{bid}`)"
         out.append(title)
         out.append("")
@@ -2154,8 +2245,8 @@ def render_backends(
         # must not be chosen by the decision tree has no other way to say so:
         # every other field here describes HOW to drive it, and a reader who
         # has reached the command has already decided to.
-        if backend.get("selection"):
-            out.append(f"**Selection.** {fold(backend['selection'])}")
+        if selection := decisions[bid].selection:
+            out.append(f"**Selection.** {selection}")
             out.append("")
         if backend.get("prefer_for"):
             out.append(f"**Prefer for.** {fold(backend['prefer_for'])}")
@@ -2167,7 +2258,7 @@ def render_backends(
                     out.append(f"- {key}: {fold(caps[key])}")
             out.append("")
         _render_model_entries(model_entries, bid, out)
-        command_text = command_text_provider(backend)
+        command_text = rendered_commands.get(bid)
         if command_text:
             out.append("```")
             out.append(fold(command_text))
@@ -2223,7 +2314,11 @@ def render_capacity(config: Dict[str, Any], out: List[str]) -> None:
 
 
 def discover_consult_seats(
-    self_ref: Optional[str], project_root: Path
+    self_ref: Optional[str], project_root: Path,
+    model_entries: Mapping[str, Any] | None = None,
+    consent: OrchestrateConsent | None = None,
+    *,
+    excluded_harnesses: set[str] | None = None,
 ) -> Tuple[Optional[Any], str, Optional[str]]:
     """Discover seats when llm_kit is importable.
 
@@ -2242,17 +2337,31 @@ def discover_consult_seats(
 
     try:
         discover = _llm_kit_member("llm_kit.dispatch.seats", "discover_seats")
-    except Exception as exc:  # noqa: BLE001 -- discovery errors are rendered
-        return None, "discovery_failed", f"{type(exc).__name__}: {exc}"
-
-    try:
-        return discover(self_ref, project_root=str(project_root)), "available", None
+        consent = consent or OrchestrateConsent(load_consent_api(), project_root)
+        if model_entries is None:
+            model_entries, _ = discover_model_definitions(project_root)
+        entries = _declaration_entries(model_entries, (), quota=False)
+        result = discover(self_ref, project_root=str(project_root))
+        seats = SimpleNamespace(**vars(result))
+        seats.switched_off = {}
+        excluded = excluded_harnesses or set()
+        for category in ("seats", "out_of_quota", "probe_unknown", "disabled"):
+            allowed = []
+            for seat in getattr(result, category, ()):
+                if str(getattr(seat, "harness", None) or "").lower() in excluded:
+                    continue
+                if refusal := consent.refusal(seat.endpoint, entries):
+                    seats.switched_off[seat.endpoint] = refusal
+                else:
+                    allowed.append(seat)
+            setattr(seats, category, tuple(allowed))
+        return seats, "available", None
     except Exception as exc:  # noqa: BLE001 -- discovery errors are rendered
         return None, "discovery_failed", f"{type(exc).__name__}: {exc}"
 
 
 def render_consult_seats(
-    result: Optional[Any], status: str, detail: Optional[str], out: List[str]
+    result: Optional[Any], status: str, detail: Optional[str], out: List[str],
 ) -> None:
     """Render the requested consult seats result, including explicit failures."""
     if status in {"self_not_provided", "library_absent"}:
@@ -2303,6 +2412,8 @@ def render_consult_seats(
             f"{seat.relation} {seat.endpoint} ({seat.band}, {harness}) "
             "disabled by config; do not consult it"
         )
+    for name, (cost_class, reason) in getattr(result, "switched_off", {}).items():
+        out.append(f"Switched off: {name} ({cost_class}); do not consult it -- {reason}")
     self_seat = result.self
     out.append(f"self: {self_seat.endpoint} ({self_seat.band})")
 
@@ -2431,8 +2542,10 @@ def render(
         notes=degradation_notes,
     )
     rendered_commands = _rendered_backend_command_texts(detected, command_text_provider)
-    routable_backend_ids = _routable_backend_ids(detected, rendered_commands)
+    backends = _backend_routing_decisions(detected, rendered_commands)
+    routable_backend_ids = _routable_backend_ids(backends)
     declaration_api, declaration_note = load_declaration_api()
+    consent = OrchestrateConsent(declaration_api, project_root) if declaration_api is not None else None
     # Same rule as the degradation notes above: a menu reduced to the Claude
     # core ids looks like a complete one, so the reduction has to say so. The
     # note names the library, never a declared id -- a skipped id is silent.
@@ -2444,12 +2557,14 @@ def render(
         harness_status,
         routable_backend_ids,
         api=declaration_api,
+        consent=consent,
         self_ref=self_ref,
         project_root=project_root,
         degraded=degradation_notes,
     )
     seat_result, seat_status, seat_detail = discover_consult_seats(
-        self_ref, project_root
+        self_ref, project_root, model_entries, consent,
+        excluded_harnesses=_excluded_harnesses(config),
     )
     visible_seats = (
         seat_result
@@ -2472,14 +2587,15 @@ def render(
         degradation_notes.append(
             f"consult seats unavailable: llm_kit is absent; {LLM_KIT_ABSENT_REMEDY}"
         )
-    render_consult_seats(seat_result, seat_status, seat_detail, out)
+    render_consult_seats(visible_seats, seat_status, seat_detail, out)
     render_backends(
         config,
         detected,
         out,
         model_entries=model_entries,
         harness_status=harness_status,
-        command_text_provider=lambda backend: rendered_commands.get(_backend_id(backend)),
+        rendered_commands=rendered_commands,
+        decisions=backends,
     )
     render_capacity(config, out)
     out.append("---")
@@ -2562,7 +2678,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="JSON file containing a Claude get_usage result or its plan object",
     )
     args = parser.parse_args(argv)
-    project_root = Path(args.project_root).resolve()
+    project_root = resolve_project_root(Path(args.project_root))
 
     if args.claude_usage is not None:
         usage_error = _use_host_claude_usage(args.claude_usage)
@@ -2602,13 +2718,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
         rendered_commands = _rendered_backend_command_texts(detected, command_text_provider)
         explain_api, explain_api_note = load_declaration_api()
+        consent = OrchestrateConsent(explain_api, project_root) if explain_api is not None else None
         explain_degraded: List[str] = []
         routes, routing_notes = resolve_routing_models(
             config,
             model_entries,
             harness_status,
-            _routable_backend_ids(detected, rendered_commands),
+            _routable_backend_ids(_backend_routing_decisions(detected, rendered_commands)),
             api=explain_api,
+            consent=consent,
             self_ref=args.self_ref,
             project_root=project_root,
             degraded=explain_degraded,
@@ -2624,7 +2742,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         for note in routing_notes:
             print(f"routing  note      {note}")
         seat_result, seat_status, seat_detail = discover_consult_seats(
-            args.self_ref, project_root
+            args.self_ref, project_root, model_entries, consent,
+            excluded_harnesses=_excluded_harnesses(config),
         )
         explain_consult_seats(seat_result, seat_status, seat_detail)
         for route in routes:
@@ -2651,8 +2770,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(yaml.safe_dump(config, sort_keys=False, allow_unicode=False, width=100))
         return 0
 
-    text = render(config, provenance, self_ref=args.self_ref)
-    print(text)
+    print(render(config, provenance, self_ref=args.self_ref))
     return 0
 
 

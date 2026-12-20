@@ -9,16 +9,19 @@ revert is named in the test's docstring.
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 import yaml
 from git_remote_support import git
 from sessions_cli_support import HOST, TASK_CLI, Rig, codex_wrap, tree_digest
 
-from task_system import session_publish, sessions_cli
+import task_session_start as hook
+from task_system import orchestrate_policy, session_publish, sessions_cli
 from task_system.sessions_config import SessionsConfigError, load_sessions_config
 
 SID_A = "aaaaaaaa-0000-4000-8000-000000000001"
@@ -101,6 +104,122 @@ def test_work_registers_the_session_and_publishes_the_record(alpha):
     assert rig.local_files() == [], "the registration lives in git alone; the data directory holds locks only"
 
 
+def test_work_and_session_start_deliver_policy_notice_once_per_context(alpha):
+    rig = alpha
+    rig.add_task("beta")
+    harness = rig.harness(SID_A)
+    notice = orchestrate_policy.NOTICE
+
+    def work_as(ref, *flags):
+        result = rig.cli(harness, ["work", f"dev/tasks/{ref}", *flags])
+        assert result.returncode == 0, result.stderr
+        return result.stdout
+
+    def context(source):
+        emitted: list[str] = []
+        hook.run(json.dumps({"source": source, "session_id": SID_A, "cwd": str(rig.project),
+                             "model": "claude-sonnet-4-6"}), rig.env(), data_dir=rig.data_dir,
+                 emit=emitted.append, context_only=source == "resume")
+        (raw,) = emitted
+        return json.loads(raw)["hookSpecificOutput"]["additionalContext"]
+
+    assert work_as("alpha", "--self", "sonnet").count(notice) == 1
+    assert notice not in work_as("beta", "--self", "sonnet")
+    for source in ("startup", "compact", "resume"):
+        text = context(source)
+        assert text.count(notice) == 1
+        assert "dev/tasks/alpha" in text and "dev/tasks/beta" in text
+        assert notice not in work_as("beta", "--self", "sonnet")
+    assert notice in work_as("beta", "--self", "opus")
+    refresh = work_as("beta", "--self", "sonnet", "--refresh-policy")
+    assert orchestrate_policy.REFRESH_NOTICE in refresh and notice not in refresh
+    assert notice not in work_as("beta", "--self", "sonnet")
+    assert notice not in work_as("beta", "--self", "opus")
+
+
+def _run_policy_hook(rig: Rig, source: str, cwd: Path, **fields: str) -> str:
+    standalone = rig.home / ".local/share/python-standalone/python/bin/python3"
+    standalone.parent.mkdir(parents=True, exist_ok=True)
+    if not standalone.exists():
+        standalone.symlink_to(rig.python)
+    script = TASK_CLI.parents[3] / "hooks/sessionstart/session-start.sh"
+    args = ["bash", str(script)]
+    if source == "resume":
+        args.append("--context-only")
+    payload = {"source": source, "session_id": SID_A, "cwd": str(cwd), **fields}
+    env = rig.env({"CLAUDE_PROJECT_DIR": str(rig.project)})
+    env.pop("_BOOTSTRAP_GUARD_SKIP_REEXEC", None)
+    env.pop("_BOOTSTRAP_GUARD_VENV_REEXEC", None)
+    result = subprocess.run(args, input=json.dumps(payload), capture_output=True, text=True, check=True,
+                            env=env)
+    log = rig.data_dir / "sessions/session-start-hook.log"
+    assert not log.exists(), log.read_text(encoding="utf-8") if log.exists() else ""
+    assert result.stdout, result.stderr
+    return json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="exercises the POSIX hook with linked task roots")
+@pytest.mark.parametrize("record", [True, False])
+def test_compact_restores_each_project_notice_without_launch_project_records(alpha, record):
+    rig = alpha
+    if not record:
+        rig.set_config(f"sessions:\n  host: {HOST}\n  record: false\n")
+    harness = rig.harness(SID_A)
+    physical = rig.base / "private tasks"
+    rig.tasks.rename(physical)
+    projects = [rig.base / "project b", rig.base / "project c"]
+    for project in projects:
+        (project / "dev").mkdir(parents=True)
+        (project / "dev/tasks").symlink_to(physical, target_is_directory=True)
+        args = [str(rig.python), str(TASK_CLI), "work", "dev/tasks/alpha",
+                "--self", "sonnet", "--root", str(project)]
+        first = harness.run(shlex.join(args))
+        assert first.returncode == 0, first.stderr
+        assert first.stdout.count("orchestration_guidance.py") == 1
+        assert "orchestration_guidance.py" not in harness.run(shlex.join(args)).stdout
+    assert (physical / ".sessions").exists() == record
+
+    context = _run_policy_hook(rig, "compact", projects[0], model="claude-opus-4-6")
+    assert context.count("orchestration_guidance.py") == len(projects)
+    assert context.count("--self opus") == len(projects)
+    for project in projects:
+        assert context.count(f"--project-root {shlex.quote(str(project.resolve()))}") == 1
+
+
+@pytest.mark.skipif(os.name == "nt", reason="exercises the POSIX hook and its printed shell command")
+@pytest.mark.parametrize("source", ["compact", "resume"])
+def test_model_less_hook_command_uses_work_alias_and_records_delivery(alpha, source, monkeypatch):
+    rig = alpha
+    rig.add_task("beta")
+    monkeypatch.delenv("ORCHESTRATE_SELF", raising=False)
+    harness = rig.harness(SID_A)
+    result = rig.cli(harness, ["work", "dev/tasks/alpha", "--self", "sonnet"])
+    assert result.returncode == 0, result.stderr
+    assert "orchestration_guidance.py" in result.stdout
+
+    context = _run_policy_hook(rig, source, rig.project)
+    (command,) = [part for part in context.split("`") if "orchestration_guidance.py" in part]
+    interpreter = rig.data_root / "plugins-kit/awesome-kit/.venv/bin/python"
+    interpreter.parent.mkdir(parents=True)
+    interpreter.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n", encoding="utf-8")
+    interpreter.chmod(0o755)
+    render = subprocess.run(["sh", "-c", command], env=rig.env({"AWESOME_KIT_ROOT": str(rig.base)}),
+                            capture_output=True, text=True)
+    assert render.returncode == 0, render.stderr
+    assert render.stdout.splitlines()[1:] == ["--self", "sonnet", "--project-root", str(rig.project.resolve())]
+    result = rig.cli(harness, ["work", "dev/tasks/beta", "--self", "sonnet"])
+    assert result.returncode == 0, result.stderr
+    assert "orchestration_guidance.py" not in result.stdout
+
+
+def test_first_work_notice_allows_reuse_of_a_standalone_render(alpha):
+    result = alpha.cli(alpha.harness(SID_A), ["work", "dev/tasks/alpha", "--self", "sonnet"])
+    assert result.returncode == 0, result.stderr
+    expected = (f"If this context already holds an orchestrate render for {alpha.project.resolve()} "
+                "and sonnet, reuse it; otherwise run: ")
+    assert expected in result.stdout
+
+
 def test_work_stdout_and_exit_code_are_what_they_were_without_registration(alpha):
     """Revert: print the session lines to stdout instead of stderr -> the stdout comparison fails (red)."""
     rig = alpha
@@ -110,6 +229,7 @@ def test_work_stdout_and_exit_code_are_what_they_were_without_registration(alpha
 
     assert plain.returncode == registered.returncode == refused.returncode == 0
     assert plain.stdout == registered.stdout == refused.stdout
+    assert plain.stdout.count(orchestrate_policy.NOTICE) == 1
     assert plain.stderr == ""
     assert session_lines(registered) and session_lines(refused)
 

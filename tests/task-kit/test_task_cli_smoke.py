@@ -52,7 +52,18 @@ def run_cli(args: list[str], cwd: Path) -> subprocess.CompletedProcess:
     Step 2-5 suites: re-exec guard armed, skills_kit_lib on PYTHONPATH)."""
     env = os.environ.copy()
     env[_REEXEC_SKIP_ENV] = "1"
-    env["PYTHONPATH"] = str(_REPO_ROOT / "plugins" / "skills-kit")
+    env["PYTHONPATH"] = os.pathsep.join(
+        str(_REPO_ROOT / "plugins" / name) for name in ("skills-kit", "bootstrap")
+    )
+    data_root = cwd / ".plugin-data"
+    # Simulate this CLI's redirected bootstrap data tree locally. The test
+    # guard skips re-exec, so only the existence marker is needed.
+    fake_python = data_root / "plugins-kit/task-kit/.venv/bin/python"
+    fake_python.parent.mkdir(parents=True, exist_ok=True)
+    fake_python.write_text("test-only provisioned interpreter marker\n", encoding="utf-8")
+    env["CLAUDE_BOOTSTRAP_DATA_ROOT"] = str(data_root)
+    env["CLAUDE_CODE_SESSION_ID"] = "cli-smoke-session"
+    env["CLAUDE_PID"] = str(os.getpid())
     return subprocess.run(
         [sys.executable, str(_TASK_CLI), *args],
         cwd=cwd,
@@ -145,6 +156,9 @@ class TestCliLifecycle:
         assert "== task init" in res.stdout
         assert 'Skill(skill: "awesome-kit:orchestrate")' in res.stdout
         assert 'Skill(skill: "home-domain")' in res.stdout
+        assert f"task_ref: tmp/{STUB}" in res.stdout
+        assert f"task_root: {root}" in res.stdout
+        assert "If this context already holds an orchestrate render for" in res.stdout
         assert "agent_hint: backend-developer" in res.stdout
         assert "do not implement inline in the main context" in res.stdout
         # --- list: one parseable line, the documented projection ---------

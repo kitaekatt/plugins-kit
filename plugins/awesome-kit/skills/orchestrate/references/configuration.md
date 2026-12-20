@@ -248,8 +248,8 @@ reason. A `backends[]` record is a routing target only when it yields drivable m
 adapter-rendered command, a record `command`, or dispatch prose. Registry models resolve in
 routing rows only when their active harness record meets that condition (see `routing[]`
 above). Request-only records can carry `selection`, which tells the reader to use that backend
-only when the stated condition holds. A request-only record is not a routing target; it is
-documented for an explicitly named backend.
+only when the stated condition holds. The renderer leaves these backends out of automatic
+routing menus and consult seats. Apply the selection condition before choosing one explicitly.
 
 Recognized capability keys, in display order, are:
 
