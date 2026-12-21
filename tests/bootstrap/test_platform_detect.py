@@ -1,5 +1,7 @@
 """Tests for bootstrap lib/platform_detect.py."""
 
+import json
+from pathlib import Path
 from unittest.mock import mock_open, patch
 
 import pytest
@@ -11,7 +13,7 @@ from bootstrap_lib.platform_detect import UnsupportedPlatformError, detect_os
 class TestDetectOs:
     def test_returns_known_os(self):
         result = detect_os()
-        assert result in ("macos", "windows", "ubuntu")
+        assert result in ("macos", "windows", "ubuntu", "arch")
 
     def test_macos(self):
         with patch("platform.system", return_value="Darwin"):
@@ -23,7 +25,7 @@ class TestDetectOs:
 
 
 # --------------------------------------------------------------------------- #
-# Non-Ubuntu Linux fail-fast (ratified 2026-07-02 behavior change).
+# Unsupported Linux fail-fast (ratified 2026-07-02 behavior change).
 # --------------------------------------------------------------------------- #
 
 _UBUNTU_OS_RELEASE = (
@@ -45,6 +47,14 @@ _FEDORA_OS_RELEASE = (
     'PRETTY_NAME="Fedora Linux 39 (Workstation Edition)"\n'
 )
 _ARCH_OS_RELEASE = 'NAME="Arch Linux"\nID=arch\nPRETTY_NAME="Arch Linux"\n'
+_GARUDA_OS_RELEASE = (
+    'NAME="Garuda Linux"\nPRETTY_NAME="Garuda Linux"\nID=garuda\nID_LIKE=arch\n'
+)
+# "arch" appears only inside other words, never as an ID token.
+_ARCH_SUBSTRING_OS_RELEASE = (
+    'NAME="Search Linux"\nID=searchlinux\nID_LIKE="monarch"\n'
+    'PRETTY_NAME="Search Linux"\nHOME_URL="https://example.org/arch"\n'
+)
 
 
 def _linux_with_os_release(content):
@@ -83,12 +93,21 @@ class TestDetectOsLinuxFailFast:
         assert "Ubuntu" in msg                                 # why unsupported
         assert "platform_detect.py" in msg                     # what to do
 
-    def test_arch_fails_descriptively(self):
+    def test_arch_passes(self):
         sysp, openp = _linux_with_os_release(_ARCH_OS_RELEASE)
         with sysp, openp:
-            with pytest.raises(UnsupportedPlatformError) as exc:
+            assert detect_os() == "arch"
+
+    def test_arch_derivative_id_like_passes(self):
+        sysp, openp = _linux_with_os_release(_GARUDA_OS_RELEASE)
+        with sysp, openp:
+            assert detect_os() == "arch"
+
+    def test_arch_substring_is_not_arch(self):
+        sysp, openp = _linux_with_os_release(_ARCH_SUBSTRING_OS_RELEASE)
+        with sysp, openp:
+            with pytest.raises(UnsupportedPlatformError):
                 detect_os()
-        assert "Arch Linux" in str(exc.value)
 
     def test_missing_os_release_fails_no_silent_ubuntu(self):
         # No readable /etc/os-release: cannot confirm Ubuntu -> fail fast rather
@@ -114,3 +133,24 @@ class TestDetectArch:
     def test_unknown_arch_returned_lowercased(self):
         with patch("platform.machine", return_value="riscv64"):
             assert platform_detect.detect_arch() == "riscv64"
+
+
+class TestShippedManifestsCoverArch:
+    """A tool with an Ubuntu recipe must state its Arch one too."""
+
+    @pytest.mark.parametrize(
+        "manifest",
+        sorted(Path(__file__).resolve().parents[2].glob("plugins/*/bootstrap.json")),
+        ids=lambda p: p.parent.name,
+    )
+    def test_ubuntu_keys_have_arch_counterparts(self, manifest):
+        for tool in json.loads(manifest.read_text(encoding="utf-8")).get("tools", []):
+            for block in ("install", "download"):
+                keys = tool.get(block, {})
+                if not isinstance(keys, dict):
+                    continue
+                for key in keys:
+                    if key.startswith("ubuntu"):
+                        assert key.replace("ubuntu", "arch", 1) in keys, (
+                            f"{tool['name']}: {block}.{key} has no arch counterpart"
+                        )

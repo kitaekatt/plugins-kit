@@ -22,12 +22,17 @@
         "ubuntu-amd64": {
           "url": "https://github.com/jqlang/jq/releases/download/jq-1.8.1/jq-linux-amd64",
           "sha256": "020468de7539ce70ef1bceaf7cde2e8c4f2ca6c3afb84642aabc5c97d9fc2a0d"
+        },
+        "arch-amd64": {
+          "url": "https://github.com/jqlang/jq/releases/download/jq-1.8.1/jq-linux-amd64",
+          "sha256": "020468de7539ce70ef1bceaf7cde2e8c4f2ca6c3afb84642aabc5c97d9fc2a0d"
         }
       },
       "install": {
         "windows": "winget install --id jqlang.jq --accept-source-agreements --accept-package-agreements --silent --disable-interactivity",
         "macos": "brew install jq",
-        "ubuntu": "manual"
+        "ubuntu": "manual",
+        "arch": "manual"
       }
     },
     {
@@ -35,7 +40,8 @@
       "install": {
         "windows": "winget install --id Git.Git --accept-source-agreements --accept-package-agreements --silent --disable-interactivity",
         "macos": "manual",
-        "ubuntu": "manual"
+        "ubuntu": "manual",
+        "arch": "manual"
       }
     },
     {
@@ -43,7 +49,8 @@
       "install": {
         "windows": "manual",
         "macos": "manual",
-        "ubuntu": "manual"
+        "ubuntu": "manual",
+        "arch": "manual"
       }
     },
     {
@@ -51,7 +58,8 @@
       "install": {
         "windows": "manual",
         "macos": "manual",
-        "ubuntu": "manual"
+        "ubuntu": "manual",
+        "arch": "manual"
       }
     },
     {
@@ -61,7 +69,8 @@
       "install": {
         "macos": "curl -fsSL https://claude.ai/install.sh | bash",
         "windows": "powershell -NoProfile -Command \"irm https://claude.ai/install.ps1 | iex\"",
-        "ubuntu": "curl -fsSL https://claude.ai/install.sh | bash"
+        "ubuntu": "curl -fsSL https://claude.ai/install.sh | bash",
+        "arch": "curl -fsSL https://claude.ai/install.sh | bash"
       }
     }
   ],
@@ -71,8 +80,5 @@
       "source": "https://github.com/kitaekatt/plugins-kit.git",
       "alwaysUpdate": true
     }
-  ],
-  "plugins": [
-    {"ref": "plugins-kit:bootstrap", "enabled": true}
   ]
 }

@@ -76,8 +76,11 @@ def test_sources_flag_and_default_match_the_scanner():
 
 def test_venv_python_locator_names_the_provisioned_path():
     doc = _doc()
-    manifest = json.loads((PLUGIN / "bootstrap.json").read_text(encoding="utf-8"))
-    assert manifest["plugins"][0]["ref"] == "plugins-kit:skills-kit"
+    plugin = json.loads(
+        (PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    marketplace = json.loads(
+        (PLUGIN.parents[1] / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    assert (marketplace["name"], plugin["name"]) == ("plugins-kit", "skills-kit")
     base = '"${CLAUDE_BOOTSTRAP_DATA_ROOT:-$HOME/.claude/plugins/data}'
     assert f"{base}/plugins-kit/skills-kit/.venv/Scripts/python.exe\"" in doc
     assert f"{base}/plugins-kit/skills-kit/.venv/bin/python\"" in doc

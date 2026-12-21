@@ -106,8 +106,8 @@ def migrate_config(config: dict, defaults_dir: str = "") -> dict:
         if self_setup is None:
             self_setup = {
                 "tools": [
-                    {"name": "uv", "install": {"macos": "curl -LsSf https://astral.sh/uv/install.sh | sh", "windows": "curl -LsSf https://astral.sh/uv/install.sh | sh", "ubuntu": "curl -LsSf https://astral.sh/uv/install.sh | sh"}},
-                    {"name": "git", "install": {"macos": "brew install git", "windows": "winget install --id Git.Git -e --source winget", "ubuntu": "sudo apt install -y git"}},
+                    {"name": "uv", "install": {"macos": "curl -LsSf https://astral.sh/uv/install.sh | sh", "windows": "curl -LsSf https://astral.sh/uv/install.sh | sh", "ubuntu": "curl -LsSf https://astral.sh/uv/install.sh | sh", "arch": "curl -LsSf https://astral.sh/uv/install.sh | sh"}},
+                    {"name": "git", "install": {"macos": "brew install git", "windows": "winget install --id Git.Git -e --source winget", "ubuntu": "sudo apt install -y git", "arch": "sudo pacman -S --needed --noconfirm git"}},
                 ],
                 "path_entries": ["~/.local/bin", "~/.local/share/python-standalone/python"],
                 "venv": {"check_imports": ["yaml"]},

@@ -7,8 +7,5 @@
   ],
   "venv": {
     "check_imports": ["yaml", "llm_kit"]
-  },
-  "plugins": [
-    {"ref": "plugins-kit:skills-kit", "enabled": true}
-  ]
+  }
 }

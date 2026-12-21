@@ -2,10 +2,9 @@
 
 Problem this closes: the engine's plugin phase (``_phase_plugins``) only
 manages plugins DECLARED in a manifest's ``plugins[]`` list. On a typical
-user machine the only declarations are bootstrap's own self-entry and
-explicit dependency edges (e.g. awesome-kit -> skills-kit). Every other
-installed plugin was never bootstrap-updated: it fell back to Claude Code's
-own autoUpdate, which reads the marketplace clone at session start BEFORE
+user machine the only declarations are explicit dependency edges (e.g.
+awesome-kit -> skills-kit). Every other installed plugin was never
+bootstrap-updated: it fell back to Claude Code's own autoUpdate, which reads the marketplace clone at session start BEFORE
 bootstrap's SessionStart pass refreshes it -- so a publish always converged
 one restart late (observed live 2026-07-20: skills-kit, declared, updated
 in-session two seconds after the publish; hue-kit, undeclared, stayed on the

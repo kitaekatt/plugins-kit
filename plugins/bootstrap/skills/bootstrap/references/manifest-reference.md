@@ -114,7 +114,7 @@ Every field is optional -- include only what the plugin needs.
 
 Three schema gotchas worth calling out:
 
-- **`install` keys are exactly the `detect_os()` values** -- `macos`, `windows`, `ubuntu`. The lookup is exact: a `darwin` or `linux` key silently never matches.
+- **`install` keys are exactly the `detect_os()` values** -- `macos`, `windows`, `ubuntu`, `arch`. The lookup is exact: a `darwin` or `linux` key silently never matches.
 - **`autodetect` is a string**, `"<script_path> <function_name>"` (e.g. `"scripts/autodetect.py detect"`), for both `config` and `project_config`. A dict form is not understood.
 - **`python_stub_check` is not a manifest field** -- it lives only under `self_setup` in bootstrap's own `config.json` (see its section below).
 
@@ -818,7 +818,7 @@ across every call site: references/python-interpreter.md.
 ## `install` — Per-OS Install Methods
 
 The `install` block answers "how do I install this tool on OS X" per OS. Its
-keys are exactly the `detect_os()` values -- `macos`, `ubuntu`, `windows` (an
+keys are exactly the `detect_os()` values -- `macos`, `ubuntu`, `arch`, `windows` (an
 exact-match lookup; a `darwin`/`linux` key silently never fires). Each per-OS
 **value** is one of two shapes:
 
@@ -1053,14 +1053,16 @@ that had nothing to complain about. SessionStart passes never carry `--fix-all` 
 launch or prompt. Ubuntu/macOS keep the shim instruction even under `fix-all`:
 the run has no TTY for a foreground `sudo` prompt.
 
-### Non-Ubuntu Linux fails fast
+### Unsupported Linux fails fast
 
 `detect_os()` confirms Ubuntu via `/etc/os-release` (any `ID`/`ID_LIKE`
 mentioning `ubuntu`, which keeps Ubuntu-on-WSL and apt-based derivatives
-working). A genuinely different Linux distribution -- or a host with no readable
+working), and Arch via an exact `arch` token in `ID` or `ID_LIKE` (which covers
+derivatives such as Garuda, EndeavourOS and Manjaro). There is no pacman object
+form: declare `install.arch` as an opaque command, `{"command": "pacman -S
+--needed --noconfirm <pkg>", "elevated": true}`. A genuinely different Linux distribution -- or a host with no readable
 `/etc/os-release` -- raises `UnsupportedPlatformError` with a descriptive message
-rather than silently receiving Ubuntu/apt install commands that would be wrong
-for it.
+rather than silently receiving install commands that would be wrong for it.
 
 ## Tool resolution: `installPath`, `check`, and PATH linkage
 

@@ -11,8 +11,8 @@ annotates.
 
 ## `bootstrap.json`
 
-- **Non-Ubuntu Linux fails fast** (section "Non-Ubuntu Linux fails fast"). The
-  `UnsupportedPlatformError` refusal for a non-Ubuntu Linux distribution, or a
+- **Unsupported Linux fails fast** (section "Unsupported Linux fails fast"). The
+  `UnsupportedPlatformError` refusal for an unsupported Linux distribution, or a
   host with no readable `/etc/os-release`, is a deliberate, user-ratified
   behavior change.
 

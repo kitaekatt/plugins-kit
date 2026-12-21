@@ -5,7 +5,8 @@
       "install": {
         "windows": { "scoop": "extras/age" },
         "macos": { "brew": "age" },
-        "ubuntu": { "apt": "age" }
+        "ubuntu": { "apt": "age" },
+        "arch": { "command": "pacman -S --needed --noconfirm age", "elevated": true }
       }
     },
     {
@@ -13,7 +14,8 @@
       "install": {
         "windows": { "scoop": "extras/age" },
         "macos": { "brew": "age" },
-        "ubuntu": { "apt": "age" }
+        "ubuntu": { "apt": "age" },
+        "arch": { "command": "pacman -S --needed --noconfirm age", "elevated": true }
       }
     }
   ],

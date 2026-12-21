@@ -153,7 +153,7 @@ def test_project_only_reports_installer_error_and_releases_lock(tmp_path, comman
         "name": "bootstrap_run_browser_fixture",
         "check": "exit 1",
         "install": {host: {"command": command, "timeout": 1}
-                    for host in ("macos", "ubuntu", "windows", "linux")},
+                    for host in ("macos", "ubuntu", "arch", "windows", "linux")},
     }]}))
     completed = _shim_run_project_only(world)
 
