@@ -10623,7 +10623,7 @@ def _auto_agent_directive(auto_idxs):
 def _emit_unsupported_platform(message, data_dir, args, recorder=None):
     """Surface an unsupported-platform hard error and stop the pass.
 
-    Non-Ubuntu Linux fails fast (detect_os raised UnsupportedPlatformError):
+    Unsupported Linux fails fast (detect_os raised UnsupportedPlatformError):
     the platform is unsupported as a fact, so this is NOT a per-item fix-all
     failure -- there is nothing to auto-fix. It surfaces through the same
     channels as normal engine output (a bootstrap_display.pending file in
