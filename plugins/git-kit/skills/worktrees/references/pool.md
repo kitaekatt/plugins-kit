@@ -409,8 +409,13 @@ failed step, and log. A failure in `after_take` retains the claim for recovery.
 
 Take and adopt use the nearest Claude Code CLI ancestor as the holder.
 Records include its PID, process start identity, executable, and command.
-If no Claude ancestor exists, the caller must supply `--holder-pid <pid>`.
-Otherwise, take and adopt refuse the claim.
+Without a Claude ancestor, take and adopt require an explicit holder selector.
+Use `--holder-pid <pid>` to name a live process.
+
+Other hosts can pass `--holder-executable <name>` to select the nearest live
+ancestor with that executable basename, for example `--holder-executable codex`.
+Use the name of the long-lived host process. Git Kit reads the process identity
+itself. Claims from other hosts still require explicit closeout.
 
 Reconciliation parks a claim after proven Claude holder death, or when the claim is idle
 (see [Retirement and maintenance](#retirement-and-maintenance): no change for `pool.idle_claim_hours` and no process using it).

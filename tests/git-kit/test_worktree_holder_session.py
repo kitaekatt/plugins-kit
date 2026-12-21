@@ -24,11 +24,12 @@ from test_worktree_lifecycle import holder, lifecycle
 
 
 @contextmanager
-def fake_claude(tmp_path: Path, *command: str, script: str | None = None) -> Iterator[subprocess.Popen]:
+def fake_claude(tmp_path: Path, *command: str, script: str | None = None,
+                name: str = "claude") -> Iterator[subprocess.Popen]:
     """Keep a native process named claude alive after its Bash-tool child exits."""
     if os.name == "nt":
         pytest.skip("POSIX shell ancestry integration")
-    executable = tmp_path / "claude"
+    executable = tmp_path / name
     executable.symlink_to(shutil.which("sh"))
     if script is None:
         script = '"$@"; read waiting' if command else 'read waiting'
@@ -50,7 +51,9 @@ def cli_entry() -> str:
 
 
 @pytest.mark.parametrize("operation", ["take", "adopt"])
-def test_cli_records_nearest_claude_ancestor(lifecycle, tmp_path: Path, monkeypatch, operation: str) -> None:
+@pytest.mark.parametrize("name", ["claude", "fixture-agent"])
+def test_cli_records_nearest_owner_ancestor(lifecycle, tmp_path: Path, monkeypatch, operation: str,
+                                           name: str) -> None:
     obj = lifecycle
     obj.maintain()
     extra = []
@@ -59,6 +62,8 @@ def test_cli_records_nearest_claude_ancestor(lifecycle, tmp_path: Path, monkeypa
         record.update(state="parked")
         obj.save(record)
         extra = ["--id", record["id"]]
+    if name != "claude":
+        extra.extend(["--holder-executable", name])
     output = tmp_path / "result.json"
     finished = tmp_path / "finished"
     # claude -> shell -> python; the intermediate shell stays until Python exits.
@@ -70,7 +75,7 @@ def test_cli_records_nearest_claude_ancestor(lifecycle, tmp_path: Path, monkeypa
                "--agent", "session-holder", "--session", "test-session", *extra]
     monkeypatch.setenv("RESULT_FILE", str(output))
     monkeypatch.setenv("EXIT_FILE", str(finished))
-    with fake_claude(tmp_path, *command) as parent:
+    with fake_claude(tmp_path, *command, name=name) as parent:
         deadline = time.monotonic() + 30
         while not finished.exists() and time.monotonic() < deadline:
             assert parent.poll() is None
