@@ -466,9 +466,9 @@ def finish(obj: Lifecycle, *, work_id: str | None = None, task: str | None = Non
 
 
 def _claimed_checkout(obj: Lifecycle, checkout: Path) -> dict[str, Any] | None:
-    path = Path(wt.git(checkout, "rev-parse", "--show-toplevel")).resolve()
+    identity = path_identity(Path(wt.git(checkout, "rev-parse", "--show-toplevel")))
     return next((record for record in obj.read_records() if record.get("holder")
-                 and record.get("closeout") and Path(record["path"]).resolve() == path), None)
+                 and record.get("closeout") and path_identity(Path(record["path"])) == identity), None)
 
 
 def opted_in(obj: Lifecycle) -> bool:
