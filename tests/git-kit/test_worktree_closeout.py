@@ -345,6 +345,22 @@ def test_registration_requires_matching_claim_and_finish_refuses_unknown_group(c
         register_resource(preview, path, claim["claim"], "replacement", {"slot": "C"})
 
 
+def test_identify_matches_case_alias_of_registered_checkout(closeouts):
+    obj = closeouts
+    checkout = obj.take("scratch", "session", purpose="scratch", process=holder())
+    path = Path(git(checkout["path"], "rev-parse", "--show-toplevel"))
+    alias = path.with_name(path.name.swapcase())
+    if not alias.exists() or not alias.samefile(path):
+        pytest.skip("Requires a case-insensitive filesystem")
+    record = obj.get(checkout["id"])
+    record["path"] = str(alias)
+    obj.save(record)
+    claim = identify(Lifecycle(path), path)
+    assert claim["outcome"] == "managed"
+    assert claim["id"] == checkout["id"]
+    assert claim["claim"] == checkout["claim"]
+
+
 def test_identify_is_unmanaged_for_a_user_who_never_opted_in(lifecycle):
     obj = lifecycle
     # A legacy worktree folder from before the lifecycle, never migrated.
