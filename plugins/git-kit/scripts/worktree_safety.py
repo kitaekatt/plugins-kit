@@ -76,10 +76,13 @@ def process_info(pid: int) -> dict[str, Any]:
     return procs.info(pid)
 
 
-def holder_identity(explicit: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Prefer the nearest Claude session ancestor; require an explicit fallback."""
+def holder_identity(explicit: dict[str, Any] | None = None, *,
+                    executable: str | None = None) -> dict[str, Any]:
+    """Find a live owning ancestor, using the existing Claude default when unspecified."""
     from worktree_migration import claude_command
 
+    if executable is not None and (not executable or Path(executable).name != executable):
+        raise ValueError("Holder executable must be a basename")
     pid = os.getppid()
     seen: set[int] = set()
     while pid > 0 and pid not in seen:
@@ -87,13 +90,17 @@ def holder_identity(explicit: dict[str, Any] | None = None) -> dict[str, Any]:
         try:
             identity = process_identity(pid)
             info = process_info(pid)
-            if claude_command(info["executable"], info["command"]):
+            matches = (Path(info["executable"]).name == executable if executable is not None
+                       else claude_command(info["executable"], info["command"]))
+            if matches:
                 if process_state(identity) != "live":
-                    raise ValueError("Claude holder changed during process inspection")
+                    raise ValueError("Holder changed during process inspection")
                 return {**identity, "executable": info["executable"], "command": info["command"]}
             pid = info["ppid"]
         except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
             break  # An incomplete chain cannot establish an automatic holder.
+    if executable is not None:
+        raise ValueError(f"No live holder ancestor with executable {executable!r} found")
     if explicit is None:
         raise ValueError("No live Claude session ancestor found; provide --holder-pid <pid> explicitly")
     if process_state(explicit) != "live":

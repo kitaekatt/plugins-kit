@@ -764,14 +764,15 @@ class Lifecycle:
             return {"id": identifier, "state": record["state"], "discard": record["discard"]}
 
     @operation
-    def adopt(self, identifier: str, agent: str, session: str, *, process: dict[str, Any] | None = None) -> dict[str, Any]:
+    def adopt(self, identifier: str, agent: str, session: str, *, process: dict[str, Any] | None = None,
+              holder_executable: str | None = None) -> dict[str, Any]:
         from worktree_retirement import setup_roots, validate_trimmed_setup
 
         self.initialize()
         wt.validate_task(self.repo, agent)
         if agent in {".state", ".staging"} or not session.strip():
             raise ValueError("adopt requires a portable agent ID and a nonempty session")
-        identity = safety.holder_identity(process)
+        identity = safety.holder_identity(process, executable=holder_executable)
         with _file_lock(self.state / "claim.lock", blocking=True):
             record = self.get(identifier)
             if record["state"] != "parked" or record.get("holder"):
@@ -848,6 +849,7 @@ class Lifecycle:
 
     @operation
     def take(self, agent: str, session: str, task: str | None = None, *, process: dict[str, Any] | None = None,
+             holder_executable: str | None = None,
              wait_seconds: int | None = None, progress: Callable[[str], None] | None = None,
              work_id: str | None = None, purpose: str = "development") -> dict[str, Any]:
         config = load(self.repo).config
@@ -860,7 +862,8 @@ class Lifecycle:
         deadline = time.monotonic() + wait_seconds
         while True:
             try:
-                return self.take_ready(agent, session, task, process=process, stable_paths=stable_paths, policy=policy)
+                return self.take_ready(agent, session, task, process=process, stable_paths=stable_paths,
+                                       policy=policy, holder_executable=holder_executable)
             except (PoolEmpty, SparePreparationFailed) as exc:
                 # Handing out a ready tree is allowed below the floor; waiting for a build is not.
                 refusal = self.disk_refusal()
@@ -870,7 +873,8 @@ class Lifecycle:
                     raise
                 if not self.wait_for_spare(deadline, progress):
                     # Refresh the final diagnostic, or claim a spare that became ready in the meantime.
-                    return self.take_ready(agent, session, task, process=process, stable_paths=stable_paths, policy=policy)
+                    return self.take_ready(agent, session, task, process=process, stable_paths=stable_paths,
+                                           policy=policy, holder_executable=holder_executable)
 
     def wait_for_spare(self, deadline: float, progress: Callable[[str], None] | None) -> bool:
         launched = self.request_maintenance()
@@ -899,7 +903,8 @@ class Lifecycle:
         return False
 
     def take_ready(self, agent: str, session: str, task: str | None, *, process: dict[str, Any] | None,
-                   stable_paths: bool, policy: dict[str, Any] | None = None) -> dict[str, Any]:
+                   stable_paths: bool, policy: dict[str, Any] | None = None,
+                   holder_executable: str | None = None) -> dict[str, Any]:
         timings: dict[str, float] = {}
         phase_started = time.perf_counter()
 
@@ -914,7 +919,7 @@ class Lifecycle:
         wt.validate_task(self.repo, agent)
         if agent in {".state", ".staging"} or not session.strip():
             raise ValueError("take requires a portable agent ID and a nonempty session")
-        identity = safety.holder_identity(process)
+        identity = safety.holder_identity(process, executable=holder_executable)
         mark("holder")
         record = None
         with _file_lock(self.state / "claim.lock", blocking=True):

@@ -42,14 +42,16 @@ def main(argv: list[str]) -> int:
     take.add_argument("--task")
     take.add_argument("--work-id")
     take.add_argument("--purpose", default="development", choices=closeout.PURPOSES)
-    take.add_argument("--holder-pid", type=int, help="Explicit holder fallback when no Claude session ancestor exists")
     take.add_argument("--wait", type=int, metavar="SECONDS",
                       help="Wait for a prepared spare (default: 120 in stable pools, 0 otherwise)")
     adopt = commands.add_parser("adopt")
     adopt.add_argument("--id", required=True)
     adopt.add_argument("--agent", required=True, help=agent_help)
     adopt.add_argument("--session", required=True)
-    adopt.add_argument("--holder-pid", type=int, help="Explicit holder fallback when no Claude session ancestor exists")
+    for command in (take, adopt):
+        holder = command.add_mutually_exclusive_group()
+        holder.add_argument("--holder-pid", type=int, help="Explicit fallback when no Claude session ancestor exists")
+        holder.add_argument("--holder-executable", metavar="NAME", help="Use the nearest live ancestor with this executable basename")
     parked = commands.add_parser("parked")
     scope = parked.add_mutually_exclusive_group()
     scope.add_argument("--session")
@@ -152,12 +154,14 @@ def main(argv: list[str]) -> int:
         if args.command == "take":
             result = obj.take(args.agent, args.session, args.task,
                               process=process_identity(args.holder_pid) if args.holder_pid is not None else None,
+                              holder_executable=args.holder_executable,
                               wait_seconds=args.wait,
                               work_id=args.work_id, purpose=args.purpose,
                               progress=lambda message: print(f"git-kit worktrees: {message}", file=sys.stderr, flush=True))
         elif args.command == "adopt":
             result = obj.adopt(args.id, args.agent, args.session,
-                               process=process_identity(args.holder_pid) if args.holder_pid is not None else None)
+                               process=process_identity(args.holder_pid) if args.holder_pid is not None else None,
+                               holder_executable=args.holder_executable)
         elif args.command == "parked":
             result = obj.parked(session=args.session, task=args.task)
         elif args.command == "check-task-close":
