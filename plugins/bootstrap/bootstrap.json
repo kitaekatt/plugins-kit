@@ -80,8 +80,5 @@
       "source": "https://github.com/kitaekatt/plugins-kit.git",
       "alwaysUpdate": true
     }
-  ],
-  "plugins": [
-    {"ref": "plugins-kit:bootstrap", "enabled": true}
   ]
 }
