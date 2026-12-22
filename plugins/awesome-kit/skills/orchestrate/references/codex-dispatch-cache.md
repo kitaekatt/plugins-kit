@@ -44,7 +44,8 @@ the `-C` root is in a git work tree, the git dir and the git common dir that
 a commit writes. If one write fails, dispatch.py exits 4, names each blocked
 path, and launches nothing. The fix is a writable root in the
 bootstrap-managed Codex config (`sandbox_workspace_write.writable_roots`),
-never a per-call flag.
+never a hand-added per-call flag. A Windows `--no-commit` launch drops those
+roots: there, fix the blocked folder's permissions instead.
 
 Measured on codex-cli 0.172.0, macOS: the probe and a real `codex exec` unit
 gave the same result for each path. Codex keeps a linked worktree's own git
@@ -55,8 +56,11 @@ and on Windows the probe under the read-only sandbox hangs. Each preflight
 subprocess is bounded at 60 seconds (a normal probe takes about 0.2 seconds); on
 expiry dispatch.py kills the whole process tree, exits 4, and names the command
 and the timeout.
-`--no-commit` skips only the git-dir and git-common-dir write checks; the
-`-C` root and every `--add-dir` are still checked. `--list` accepts `--cwd` to
+`--no-commit` skips the git-dir and git-common-dir write checks (the `-C`
+root and every `--add-dir` are still checked). On Windows it also passes
+`-c sandbox_workspace_write.writable_roots=[]` to the probe and the unit: the
+config's roots are dropped, because large ones stall the sandbox before the
+unit runs a command. Other platforms keep them. `--list` accepts `--cwd` to
 resolve the same cache dir a dispatch from that directory used (its own cwd
 otherwise). After a restart, `--list` prints one
 line per entry containing its timestamp, label, model, exit code, result

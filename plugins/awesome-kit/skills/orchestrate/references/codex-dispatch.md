@@ -21,7 +21,9 @@ Hand-written commands caused two failures on 2026-12-01. A unit run with
 before the main checkout's `.git` was a writable root could not commit.
 
 Permissions come from the bootstrap-managed Codex config
-(`sandbox_workspace_write.writable_roots`), never from a per-call flag.
+(`sandbox_workspace_write.writable_roots`); no one adds a per-call flag by
+hand. On Windows, a `--no-commit` launch drops the config roots, so only `-C`
+and each `--add-dir` are writable.
 Before each workspace-write launch that is not a cache hit, dispatch.py runs a
 sandbox preflight ([codex-dispatch-cache.md](codex-dispatch-cache.md) "Sandbox
 preflight"). It refuses the launch when a root the unit needs is not
