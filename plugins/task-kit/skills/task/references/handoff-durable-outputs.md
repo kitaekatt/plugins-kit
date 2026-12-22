@@ -44,9 +44,9 @@ every declared path must:
    `../`-escaping path names a home the repo does not carry, and version
    control is what makes the home durable;
 2. **exist**; and
-3. live **outside** the task folder. This is the load-bearing one -- the
-   folder is about to be parked or deleted, so a document inside it has no
-   durable home at all.
+3. live **outside** the task folder. This is the load-bearing one --
+   archive deletes the folder, parks it, or leaves it in place as a retired
+   record, so a document inside it has no durable home at all.
 
 Any failure **refuses the archive, naming every offender**, while the
 documents can still be moved. Nothing is parked, committed, or removed first.

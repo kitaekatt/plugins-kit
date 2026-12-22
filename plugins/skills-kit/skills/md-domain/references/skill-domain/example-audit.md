@@ -3,7 +3,8 @@
 A worked example of running an audit against the framework. The subject is
 the obra/superpowers `writing-skills` SKILL.md
 (https://github.com/obra/superpowers/blob/main/skills/writing-skills/SKILL.md),
-audited against the discipline-skill contract in `framework.md`.
+audited against the discipline-skill contract in section 6 of
+[../standards/skill-standards.md](../standards/skill-standards.md) (Search when checking a contract row).
 
 This document is intentionally preserved as an artifact of an audit, not
 rewritten as didactic prose. The point of an example audit is to show how

@@ -666,7 +666,7 @@ reference_skill:
         the shell shim, and the Windows `.cmd` shims for cmd.exe and PowerShell.
     - id: engine_internals
       path: references/engine-internals.md
-      keywords: [engine, internals, processing order, project_git_pull, safe pull, Step 3c-pull, self-setup, manifest phase, script phase, messaging protocol, execution flow, throttling, first run, clean install, phases, design principles, shared library, hybrid model, agent_skills_link, agent skills link, codex skills, user-level Codex hook, legacy project hook cleanup, Step 4e, CODEX_HOME, hooks.json, session_id, .agents, .agents/skills, agents directory, profile resolution, profile prompt gating, profile_prompts marker directory, CLAUDE_CODE_SESSION_ATTENDED, CLAUDE_CODE_SESSION_ID, chimera record, registry repair, registry scope sync, collated message, convergence sweep, provision_stderr.log, stamp files, engine_ran_version, pass record, plugin loop, reload advisory]
+      keywords: [engine, internals, processing order, project_git_pull, safe pull, Step 3c-pull, self-setup, manifest phase, script phase, messaging protocol, execution flow, throttling, first run, clean install, phases, design principles, shared library, hybrid model, agent_skills_link, agent skills link, codex skills, user-level Codex hook, legacy project hook cleanup, Step 4e, CODEX_HOME, hooks.json, session_id, .agents, .agents/skills, agents directory, profile resolution, profile prompt gating, profile_prompts marker directory, CLAUDE_CODE_SESSION_ATTENDED, CLAUDE_CODE_SESSION_ID, chimera record, registry repair, registry scope sync, collated message, convergence sweep, provision_stderr.log, stamp files, engine_ran_version, pass record, plugin loop, reload advisory, shared_lib_imports, project-venv shared-lib link, Step 4c2]
       summary: Index of the engine-*.md internals references, including the user-level Codex hook, legacy project-hook cleanup, profile resolution, and how the profile prompt is gated.
     - id: manifest_reference
       path: references/manifest-reference.md
@@ -731,8 +731,8 @@ reference_skill:
       summary: Bootstrap's dependency-management philosophy and target architecture.
     - id: layered_overrides_ref
       path: references/layered-overrides.md
-      keywords: [user overrides, layered bootstrap.json, bootstrap.local.json, mirror URL, internal mirror, version pin, disable download, add arch, deep-merge, tool entry override]
-      summary: Overriding a tool entry through the layered bootstrap.json hierarchy -- mirror URL, version pin, disabling a download, adding an arch, and the deep-merge rules.
+      keywords: [user overrides, layered bootstrap.json, bootstrap.local.json, mirror URL, internal mirror, version pin, use system install, add arch, deep-merge, tool entry override]
+      summary: Overriding a tool entry through the layered bootstrap.json hierarchy -- mirror URL, version pin, using the system install, adding an arch, and the deep-merge rules.
     - id: install_entry_forms_ref
       path: references/install-entry-forms.md
       keywords: [install block, structured manager, opaque command string, scoop, brew, cask, apt, elevated, elevation queue, command string]

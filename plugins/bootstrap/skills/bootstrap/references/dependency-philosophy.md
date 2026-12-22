@@ -60,7 +60,7 @@ Must read when writing an install block (structured manager object vs. command s
 
 ## User overrides
 
-Should read when overriding a tool entry through the layered bootstrap.json hierarchy (mirror URL, version pin, disabling a download, adding an arch): [layered-overrides.md](layered-overrides.md).
+Should read when overriding a tool entry through the layered bootstrap.json hierarchy (mirror URL, version pin, using the system install, adding an arch): [layered-overrides.md](layered-overrides.md).
 
 ## Implications for the engine
 

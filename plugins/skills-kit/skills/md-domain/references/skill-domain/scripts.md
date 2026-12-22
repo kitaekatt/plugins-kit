@@ -2,7 +2,7 @@
 
 The skill-authoring tooling ships as modules of the plugin-level `skills_kit_lib` package: `audit`, `classify`, and `tag` are the per-skill CLI utilities, backed by the shared `markdown_heuristics` detectors and the `corpus` discovery module. They support the audit / classify / tag operations the agent applies during authoring and refinement. A fourth command, `material`, prints skills as prompt text through bootstrap's skill-material library. All of it is plain Python. `audit`, `classify` and `tag` have one optional dependency (pyyaml) and degrade gracefully without it. `material` requires both pyyaml and bootstrap's `bootstrap_lib`, and refuses without either (exit 3).
 
-The scripts surface candidates and structural facts; the agent weighs them. They never make semantic judgments on whether a rule has a real counter, whether a hedge softens vs. carves a bounded exception, or whether content is meaningfully complete. Those rows return `judgment-required` and the agent runs them by hand against the contract in `framework.md`.
+The scripts surface candidates and structural facts; the agent weighs them. They never make semantic judgments on whether a rule has a real counter, whether a hedge softens vs. carves a bounded exception, or whether content is meaningfully complete. Those rows return `judgment-required` and the agent runs them by hand against section 6 of [../standards/skill-standards.md](../standards/skill-standards.md) (Must read when a row is judgment-required).
 
 ## Invocation (all four CLIs)
 
@@ -146,7 +146,7 @@ All (N skills)
              `- ...
 ```
 
-Sections are HTML `<details>`/`<summary>` -- expand and collapse interactively, no JavaScript required. The `skill-type` cell carries a hover tooltip describing the type's purpose, audit criterion, prohibited patterns, required frontmatter, and required contract-block fields. Tooltip content is authored from `skills_kit_lib/schema_registry.py` and `framework.md`; the static table in the script body is the source of truth.
+Sections are HTML `<details>`/`<summary>` -- expand and collapse interactively, no JavaScript required. The `skill-type` cell carries a hover tooltip describing the type's purpose, audit criterion, prohibited patterns, required frontmatter, and required contract-block fields. Tooltip content is authored from `skills_kit_lib/schema_registry.py` and section 6 of [../standards/skill-standards.md](../standards/skill-standards.md) (Search when checking tooltip wording); the static table in the script body is the source of truth.
 
 Corpus discovery is delegated to `skills_kit_lib/corpus.py` (see the "Shared discovery" section below), so the HTML and markdown views enumerate the same set of skills.
 
