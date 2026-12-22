@@ -125,7 +125,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-cache", action="store_true", help="force a new Codex run")
     parser.add_argument(
         "--no-commit", action="store_true",
-        help="the orchestrator commits: skip the git-dir checks and empty the config's writable_roots",
+        help="the orchestrator commits: skip the git-dir checks; on Windows, also empty the config's writable_roots",
     )
     parser.add_argument("--print-only", action="store_true", help="show the run without launching Codex")
     return parser
@@ -267,9 +267,9 @@ def _argv(
     """Build the codex argv through the shared builder -- see the module-level
     comment on why this is REQUIRED rather than a fallback-capable import."""
     extra_config = []
-    if no_commit:
-        # Only a commit needs the configured roots, and large ones stall the
-        # Windows sandbox. -C and each --add-dir stay writable.
+    if no_commit and os.name == "nt":
+        # Large configured roots stall the Windows sandbox, and only a commit
+        # needs them there. -C and each --add-dir stay writable.
         extra_config.append("sandbox_workspace_write.writable_roots=[]")
     if auto_compact_token_limit is not None:
         extra_config.extend(
@@ -591,7 +591,8 @@ def _preflight_message(sandbox: str, blocked: Sequence[Blocked]) -> str:
         "(sandbox_workspace_write.writable_roots; for Afterplay, the .claude/bootstrap.json "
         "tools entry codex-sandbox-roots, tools/worktrees/codex-sandbox.mjs), then dispatch "
         "again. A writable parent does not open a worktree's own git dir. The fix is "
-        "never a per-call flag (--add-dir, -c)."
+        "never a per-call flag (--add-dir, -c). A Windows --no-commit launch drops "
+        "those roots: there, fix the blocked folder's permissions instead."
     )
     return "\n".join(lines)
 

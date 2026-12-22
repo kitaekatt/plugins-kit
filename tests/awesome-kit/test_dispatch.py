@@ -1041,12 +1041,20 @@ def test_preflight_checks_the_exact_argv_it_then_launches(tmp_path, monkeypatch,
     assert len(launches) == 1
 
 
-@pytest.mark.parametrize("flags, narrowed", [(("--no-commit",), True), ((), False)])
-def test_only_a_no_commit_launch_empties_the_configured_writable_roots(
-    tmp_path, monkeypatch, capsys, flags, narrowed
+@pytest.mark.parametrize(
+    "os_name, flags, narrowed",
+    [("nt", ("--no-commit",), True), ("nt", (), False), ("posix", ("--no-commit",), False)],
+)
+def test_only_a_windows_no_commit_launch_empties_the_configured_writable_roots(
+    tmp_path, monkeypatch, capsys, os_name, flags, narrowed
 ):
     # On Windows, large configured writable_roots stall the sandbox before the
     # unit runs a command. A unit that does not commit needs only -C and --add-dir.
+    # Elsewhere there is no stall, and a unit can need the roots (tool caches).
+    # Rebind the module's os, not os.name: pathlib reads the real os.name.
+    monkeypatch.setattr(
+        dispatch, "os", SimpleNamespace(name=os_name, path=os.path, environ=os.environ)
+    )
     override = "sandbox_workspace_write.writable_roots=[]"
     launches = _launch_recorder(monkeypatch)
     probed: list[list[str]] = []
