@@ -393,10 +393,12 @@ believes it is clean will get burned:
 
 - **Codex contributes a harness, not transport, and a harness is warranted only
   when what the unit needs is not knowable when the prompt is written.** A fully
-  supplied transformation is a completions call and stays one. The overhead figure,
-  the full rule, endpoint compatibility (wire, tool schema, keyless auth) and the
-  dispatch traps are owned by the orchestrate skill's `references/codex-dispatch.md`
-  in awesome-kit; read it there rather than relying on a figure restated here.
+  supplied transformation is a completions call and stays one. In awesome-kit's
+  orchestrate skill, the overhead figure and the full rule are owned by
+  `references/codex-harness-fit.md`, endpoint compatibility (wire, tool schema,
+  keyless auth) by `references/codex-custom-providers.md`, and the dispatch traps
+  by `references/codex-dispatch.md` and `references/codex-flag-catalog.md`; read
+  them there rather than relying on a figure restated here.
 - **The `model` id is not portable.** An OpenRouter slug means nothing to
   `claude -p`, and codex requires fully-qualified ids. Nothing here translates them,
   so choosing a backend is choosing a backend AND a model id. The pipeline runtime's

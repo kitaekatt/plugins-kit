@@ -15,6 +15,7 @@ the module under test.
 from __future__ import annotations
 
 import ast
+import builtins
 import inspect
 import json
 import sys
@@ -1074,7 +1075,7 @@ _PROBED_CALLS = (
 
 
 def _probe(module: Any) -> Any:
-    """The probe of references/interrupt-contract.md, over a given module."""
+    """The probe of references/interrupt-contract-probe.md, over a given module."""
     if "plugins-kit.interrupt-contract/v1" not in getattr(module, "SUPPORTED_CONTRACTS", ()):
         raise ImportError("too old: contract literal")
     for name, args, kwargs in _PROBED_CALLS:
@@ -1118,6 +1119,39 @@ def test_consumer_probe_shape_binds_real_functions() -> None:
             if keyword in parameters:
                 assert parameters[keyword].kind is inspect.Parameter.KEYWORD_ONLY, (name, keyword)
         assert "validator" in parameters, name
+
+
+@pytest.mark.parametrize(
+    ("document", "probe", "module"),
+    [
+        ("interrupt-contract-probe.md", "_interrupt_contract", "interrupt_contract"),
+        ("execution-events-probe.md", "_execution_event", "execution_event"),
+    ],
+)
+def test_documented_probe_tells_the_user_a_plugin_command(
+    document: str, probe: str, module: str
+) -> None:
+    """A missing distribution is reported with a command a user can run, not a
+    manifest the user cannot edit."""
+    text = (PLUGIN_DEV / "references" / document).read_text(encoding="utf-8")
+    source = text.split("```python\n", 1)[1].split("\n```", 1)[0]
+
+    def missing_distribution(name: str, globals=None, locals=None, fromlist=(), level=0):
+        if fromlist and module in fromlist:
+            raise ModuleNotFoundError("missing", name="katsoft_contracts")
+        return __import__(name, globals, locals, fromlist, level)
+
+    namespace: dict = {
+        "MySupportError": RuntimeError,
+        "__builtins__": {**vars(builtins), "__import__": missing_distribution},
+    }
+    exec(source, namespace)
+    with pytest.raises(RuntimeError) as raised:
+        namespace[probe]()
+    message = str(raised.value)
+    assert "katsoft-contracts" in message
+    assert "claude plugin update" in message
+    assert "pyproject" not in message
 
 
 # --------------------------------------------------------------------------

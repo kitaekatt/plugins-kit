@@ -66,8 +66,9 @@ nobody mistakes a normal audit for a change-scoped gate.
 Two limits worth stating rather than hiding:
 
 - **Findings outside the audited file can escape.** Only the nominated file gets
-  a pre-image; its members (`references/*.md`, scripts, a child CLAUDE.md) are
-  read at their CURRENT state in both passes, so a change confined to one of them
+  a pre-image (plus, for a child CLAUDE.md, its parent through
+  `parentPreImagePath`); its members (`references/*.md`, scripts, a child
+  CLAUDE.md) are read at their CURRENT state in both passes, so a change confined to one of them
   fires identically against the pre-image and reads as pre-existing.
 - **Attributability is judgment, not arithmetic.** It rests on re-detection, so a
   pre-existing finding the pre-image check happens to miss can resurface as

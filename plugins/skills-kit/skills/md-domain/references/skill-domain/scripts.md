@@ -30,7 +30,7 @@ python -m skills_kit_lib.audit <path-to-SKILL.md> --json
 
 - `pass` -- the check confirms the row is satisfied.
 - `fail` -- the check confirms the row is not satisfied.
-- `judgment-required` -- the row is not deterministic at the script level; the agent runs it by hand against `framework.md`.
+- `judgment-required` -- the row is not deterministic at the script level; the agent runs it by hand against section 6 of [../standards/skill-standards.md](../standards/skill-standards.md) (Must read when a row is judgment-required).
 - `n/a` -- a conditional row whose IF clause does not fire.
 
 **Gotchas.**

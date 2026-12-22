@@ -177,8 +177,9 @@ def markdown(target: dict[str, Any], results: list[LaneResult], complexity: dict
             lines += ["The tool found no source files to analyze in the pruned snapshot.", ""]
             continue
         if result.status == "no-comparable-source":
-            lines += [f"The selection holds {result.detail['comparable_files']} file(s) {result.tool} "
-                      "can read, and a duplicate needs two to compare, so the tool was not run. "
+            lines += [f"The selection holds {result.detail['comparable_files']} file(s) in the plugin's "
+                      f"language table that {result.tool} can read, and a duplicate needs two to compare, "
+                      "so the tool was not run. Files of other languages were not compared. "
                       "Zero findings here is not evidence of no duplication.", ""]
             lines += _ignored_note(result)
             continue

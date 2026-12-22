@@ -963,14 +963,14 @@ grep the file for options declared more than once and check each one.
 Session readiness is held by the hook's process exit AND stdout-pipe EOF, so a
 child inheriting that pipe blocks exactly like foreground work -- mechanics and
 measurement in
-[engine-internals.md](bootstrap/skills/bootstrap/references/engine-internals.md).
+[engine-architecture.md](bootstrap/skills/bootstrap/references/engine-architecture.md#two-phase-architecture). Should read when a detached child delays session start.
 Backgrounding with the fds redirected away is therefore correct. The trap is
 discarding **stderr** along with stdout.
 
 bootstrap dispatched provisioning with `2>&1` onto `/dev/null`; a fatal shell
 error inside it reached no log, no stderr and no display file, so the failure
 was indistinguishable from a clean pass -- and a healthy pass is also silent
-(bootstrap 0.86.1; mechanism in engine-internals.md).
+(bootstrap 0.86.1; mechanism in engine-architecture.md).
 
 Three rules follow:
 

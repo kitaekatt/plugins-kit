@@ -18,7 +18,7 @@ insights:
     keywords: [extra keys, schema strictness, open record, narration, subagents, skill-specific structure]
     summary: The validator does not reject unknown keys; skill-specific structure (e.g. orchestrate's policy, secrets-kit's invariants) is preserved.
     detail: |
-      validate() walks declared schema keys but does not error on additional keys present in the YAML data. This permits skill-specific structured fields the generic schema doesn't cover (e.g. awesome-kit orchestrate's technique_skill carries policy:, and secrets-kit's carries invariants:, alongside the required keys). Forbidden cross-type keys (rules:, counters:, facts:, etc. inside a wrong root) DO fail. The trade: unknown keys pass silently rather than flagging for review. Y5 schema lock may revisit this if real audits surface load-bearing content hiding in extra keys.
+      validate() walks declared schema keys but does not error on additional keys present in the YAML data. This permits skill-specific structured fields the generic schema doesn't cover (e.g. awesome-kit orchestrate's technique_skill carries policy:, and secrets-kit's carries invariants:, alongside the required keys). Forbidden cross-type keys (rules:, counters:, facts:, etc. inside a wrong root) DO fail. The trade: unknown keys pass silently rather than flagging for review. The decision log's Dec-3 (schemas are floors) settles that extra keys are allowed.
     origin: Phase Y4 conversion of local-code-review; proposal recommendation in section E.3.
     added: "2026-04-28"
   - id: owner_doc_bidirectional_drift
@@ -29,8 +29,9 @@ insights:
       check_schema_owner_docs_validate() function in checks.py walks the registry, opens each
       owner_doc, finds <root>: blocks via document_walker.collect_yaml_units, and validates each
       instance against its schema. This catches drift in both directions: a schema change that
-      adds a required field breaks the owner doc's example; an owner doc that edits to use a
-      key the schema doesn't know fails validation. Schemas are Python literals (canonical);
+      adds a required field breaks the owner doc's example; an owner doc edit that drops a
+      required key, breaks a type or uses a forbidden key fails validation (other unknown
+      keys pass; see extra_keys_allowed). Schemas are Python literals (canonical);
       .md docs are prose specs that must round-trip through validation. The owner_doc field
       does NOT make .md the source of truth -- it's a back-reference, not a forward dependency.
     origin: Library-extraction design (2026-05-19).

@@ -85,7 +85,9 @@ def test_venv_python_locator_names_the_provisioned_path():
     base = '"${CLAUDE_BOOTSTRAP_DATA_ROOT:-$HOME/.claude/plugins/data}'
     assert f"{base}/plugins-kit/skills-kit/.venv/Scripts/python.exe\"" in doc
     assert f"{base}/plugins-kit/skills-kit/.venv/bin/python\"" in doc
-    assert "presence check" in doc and "does not locate an interpreter" in doc
+    guard = _load("bootstrap_guard_doc_mod", PLUGIN / "scripts" / "bootstrap_guard.py")
+    for name in ("plugin_venv_python", "reexec_under_plugin_venv"):
+        assert f"`{name}`" in doc and callable(getattr(guard, name))
 
 
 def test_nested_workflow_script_path_is_ruled_out():

@@ -757,7 +757,7 @@ domain_skill:
       - id: skill_domain
         path: references/skill-domain/
         keywords: [glossary, vocabulary, type contract tables, framework records, example audit, example verification, scripts reference, report usage, schema fixtures, domain layering, subdomain schema, patterns actions, skill authoring deep refs]
-        summary: The skill-artifact deep reference cluster -- glossary.md (canonical vocabulary), framework.md (type-contract tables plus structured framework records; schema_registry.py wins on divergence), example-audit.md, example-verification.md, scripts.md (audit/classify/tag/material CLI + skills_kit_lib.corpus), report-usage.md (roster/hierarchy CLI), schema-fixtures.md (owner_doc validation fixtures), domain-layering.md, subdomain-schema.md, patterns-actions.md. Loaded on demand by the skill lanes.
+        summary: The skill-artifact deep reference cluster -- glossary.md (canonical vocabulary), framework.md (structured framework records and per-type examples; the type-contract tables are in standards/skill-standards.md section 6, and schema_registry.py wins on divergence), example-audit.md, example-verification.md, scripts.md (audit/classify/tag/material CLI + skills_kit_lib.corpus), report-usage.md (roster/hierarchy CLI), schema-fixtures.md (owner_doc validation fixtures), domain-layering.md, subdomain-schema.md, patterns-actions.md. Loaded on demand by the skill lanes.
       - id: provenance
         path: references/provenance/
         keywords: [decision provenance, dec_N, why the contract looks like this, framework decision log, folded skill histories]

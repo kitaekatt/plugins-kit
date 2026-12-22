@@ -2,7 +2,8 @@
 
 ## `CLAUDE.md` -- continuation prompt + guide
 
-Auto-loaded every session. This is the agent's first 60 seconds of
+Claude Code auto-loads it when the session's cwd is the task folder; a session
+started elsewhere must read it explicitly. This is the agent's first 60 seconds of
 orientation. Everything they need in those 60 seconds goes here; everything
 else gets indexed and lives elsewhere.
 
@@ -194,7 +195,7 @@ have to open a file to discover whether to open it.
 `handoff-size-budgets.md`). The shape is "every section has what it
 needs, nothing has accumulated unnecessarily." A section that keeps growing
 is a signal its content belongs in a referenced doc and CLAUDE.md should just
-link to it. CLAUDE.md is auto-loaded every session, so length is a context
+link to it. Every session that works the task loads CLAUDE.md, so length is a context
 budget; 400 lines is the ceiling `validate` warns at (and warnings gate
 `work`), not a goal. Land at or under the 250-line healthy target when the
 work allows.

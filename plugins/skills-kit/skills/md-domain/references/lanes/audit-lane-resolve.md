@@ -51,14 +51,18 @@ macOS/Linux: "${CLAUDE_BOOTSTRAP_DATA_ROOT:-$HOME/.claude/plugins/data}/plugins-
 The expression is bash/zsh syntax. `CLAUDE_BOOTSTRAP_DATA_ROOT` is set only in a
 `claudx` session, where the production venv holds the installed release instead
 of the working copy. The venv is absent until bootstrap has provisioned the
-plugin; `bootstrap_guard.py` (vendored in `scripts/`) is a presence check that
-reports that case with an install message and does not locate an interpreter
-for the caller. `scripts/resolve_standards.py`, `scripts/skills_kit_tool.py` and
+plugin; `bootstrap_guard.py` (vendored in `scripts/`) reports a missing
+provision with an install message, returns the venv interpreter through
+`plugin_venv_python`, and moves a script into the venv through
+`reexec_under_plugin_venv`. `scripts/resolve_standards.py`, `scripts/skills_kit_tool.py` and
 `skills/md-domain/scripts/discover_all.py` need no venv path, because each calls
 the guard's `reexec_under_plugin_venv` and moves itself into the venv at start:
-launch them under `"${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}"`. Only
+launch them under `"${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}"`. Of
+the commands in this step and the mechanical pass, only
 `-m skills_kit_lib.audit` needs the venv interpreter by name; the equivalent
-launcher form is `skills_kit_tool.py audit <path> --json --config`. This file
+launcher form is `skills_kit_tool.py audit <path> --json --config`.
+`skills/md-domain/scripts/emit_audit_jobs.py` imports `skills_kit_lib` and does
+not call `reexec_under_plugin_venv`, so it also runs under `<venvPython>`. This file
 is a reference, not a skill body, so `CLAUDE_PLUGIN_ROOT` is not substituted in
 it and is unset in the Bash tool; every command here anchors on
 `SKILLS_KIT_ROOT` instead.

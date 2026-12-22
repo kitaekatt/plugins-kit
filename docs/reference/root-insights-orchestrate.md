@@ -13,7 +13,7 @@ insights:
     added: "2026-09-01"
   - id: orchestrate_routing_deferred_evidence
     keywords: [routing, unmeasured assumption, deferred evidence, evidence gaps, orchestration.yaml, tier-principles, orchestrate-2.0, benchmark, pool consumption, fan-out]
-    summary: The routing policy in orchestration.yaml rests on seven UNMEASURED assumptions, recorded as a dated ledger in docs/planning/orchestrate/deferred-evidence-experiments.md -- search it when changing a routing row on the strength of an assumption it lists.
+    summary: The routing policy in orchestration.yaml rests on seven UNMEASURED assumptions, recorded as a dated ledger in docs/planning/orchestrate/deferred-evidence-experiments.md. Search when changing a routing row on the strength of an assumption it lists.
     detail: |
       The ledger names each gap (codex capability benchmarks, fable pool
       consumption, multi_agent_v2 scope, usage telemetry, agent-type
@@ -26,7 +26,7 @@ insights:
     added: "2026-09-04"
   - id: codex_dispatch_is_silent_on_failure
     keywords: [codex, codex exec, sandbox, workspace-write, windows.sandbox, absolute -C, add-dir, exit 0, no approval channel, permission spam, danger-full-access, reads unrestricted, bootstrap_lib.codex, CodexCliBackend, run_cli_streaming, discovery vs execution, does orchestrate use llm-scripting-kit, who invokes codex, two paths to codex]
-    summary: Every way a codex dispatch can be misconfigured fails SILENTLY at exit 0, so codex machinery is built to refuse bad input rather than trust it. There are TWO paths to codex -- the completion seam (CodexCliBackend) and orchestrate rendering a `codex exec` argv for the agent to run -- and orchestrate does not call the seam, but it DOES reach `llm_kit.adapters.codex_command` (the one owner of codex command construction, which `bootstrap_lib.codex` aliases) by calling its `build_codex_exec_argv` directly, from orchestration_guidance.py (rendering) and dispatch.py (launching).
+    summary: Every way a codex dispatch can be misconfigured fails SILENTLY at exit 0, so codex machinery is built to refuse bad input rather than trust it. There are TWO paths to codex -- the completion seam (CodexCliBackend) and orchestrate's `codex exec` argv, which dispatch.py launches -- and orchestrate does not call the seam, but it DOES reach `llm_kit.adapters.codex_command` (the one owner of codex command construction, which `bootstrap_lib.codex` aliases) by calling its `build_codex_exec_argv` directly, from orchestration_guidance.py (rendering) and dispatch.py (launching).
     detail: |
       Operative: judge a codex dispatch by its `-o` output file, not its exit status.
       Details: docs/reference/orchestrate-codex-boundaries.md.

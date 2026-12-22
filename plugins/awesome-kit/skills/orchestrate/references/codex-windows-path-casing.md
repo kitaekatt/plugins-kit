@@ -22,10 +22,11 @@ from an environment variable whose spelling can differ from disk.
 also use the resolved paths. It is the only launch path
 ([codex-dispatch.md](codex-dispatch.md) "One way to launch").
 
-The rendered command contains placeholders, so its caller must resolve actual
-paths before substitution. `CodexAdapter` and the shared command builder check
-that paths are absolute; they do not restore their on-disk case. Their source
-is maintained in katsoft-libs. Other callers must apply the same normalization.
+The rendered command shows what `scripts/dispatch.py` runs; do not fill in its
+placeholders and run it by hand. `CodexAdapter` and the shared command builder
+check that paths are absolute; they do not restore their on-disk case. Their
+source is maintained in katsoft-libs. Code that calls `CodexAdapter` or the
+shared builder directly must apply the same normalization.
 For `-o`, resolve its existing parent and append the new filename; the output
 file need not exist. This is consistent path handling, not a confirmed remedy
 for an output-path casing bug.

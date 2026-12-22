@@ -1520,8 +1520,9 @@ the commit order, because it is the only one a dispatched agent reads.
    repetition, is the licensing test. Keep the 2-of-20 warning at `:136-137`
    verbatim; it is the failure direction that survives.
 
-3. `:97-116`, "Parent composition -- the second input, and the order it forces",
-   and the bottom-up ordering at `:153-166`. Both are correct as written and are
+3. `plugins/skills-kit/skills/md-domain/references/lanes/generation-parent-composition.md`,
+   "Parent composition -- the second input, and the order it forces", including
+   its bottom-up ordering. Both are correct as written and are
    the passages the bounded-hoist decision relies on, so neither is reversed.
    They gain the propose-verify-write step: the two inputs are stated here, and
    this is where the reader must be told that a hoist is PROPOSED against a

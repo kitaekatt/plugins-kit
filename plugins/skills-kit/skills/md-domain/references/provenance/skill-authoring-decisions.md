@@ -3,9 +3,9 @@
 > Preserved decision log of the dissolved skill-authoring skill (folded into
 > md-domain at the phase-3 restructure, 2026-07-29).
 
-Per-directory insight repository for the skill-authoring domain-skill: the canonical contract surface (glossary + framework), the audit-driven evolution that shaped schema v1, and the operating norms a future agent picks up cold. The YAML block below is the load-bearing surface; this file is not narrative.
+Per-directory insight repository for the skill-authoring domain-skill: the canonical contract surface (glossary + skill standards), the audit-driven evolution that shaped schema v1, and the operating norms a future agent picks up cold. The YAML block below is the load-bearing surface; this file is not narrative.
 
-Insights here capture decision provenance -- the audits that reshaped the framework -- not the canonical content itself. The contract surface lives in `references/glossary.md`, `references/framework.md`, and `skills_kit_lib/schema_registry.py` (SSOT); this file records *why those contracts look the way they do* so a future agent can rewind the reasoning.
+Insights here capture decision provenance -- the audits that reshaped the framework -- not the canonical content itself. The contract surface lives in `../skill-domain/glossary.md` (vocabulary), `../standards/skill-standards.md` (contracts), and `skills_kit_lib/schema_registry.py` (machine-readable contract, wins on divergence); this file records *why those contracts look the way they do* so a future agent can rewind the reasoning.
 
 **Phase / finding identifier legend.** Provenance fields below cite project-side history markers. They are decision-log breadcrumbs, not active references:
 
@@ -59,8 +59,9 @@ claude_md:
         is genuinely an anti-pattern; a markdown bullet list carries no such assertion.
         Records are routable, keyword-able, and validatable; prose is none of those.
 
-        Codified in: glossary.md (Audience-Claude entry, Form choice subsection);
-        framework.md (Content-form choice section).
+        Codified in: ../skill-domain/glossary-principles.md (Audience-Claude entry,
+        Form choice paragraph); ../standards/skill-standards.md section 2.3
+        (Content-form choice).
 
         Relocated from framework.md content_form_choice.note_on_old_default
         (SR-4 remediation): "The previous default ("if unclear, prose") was
@@ -127,7 +128,7 @@ claude_md:
         (e.g. rules: inside reference_skill: is forbidden because rules belong to
         discipline-skills). Unknown keys not in the forbidden list pass silently.
 
-        Codified in: framework.md "Schemas are floors, not ceilings" section;
+        Codified in: ../standards/skill-standards.md section 2.2 (Schemas are floors, not ceilings);
         skills_kit_lib/schema_registry.py module docstring; skills_kit_lib/CLAUDE.md insight extra_keys_allowed
         which is the validator-side detail of the same decision. yaml-refactor-design-spec
         Q3 marked resolved.
@@ -163,8 +164,8 @@ claude_md:
         do X" bullets without rationalization counters cannot survive a pressure test.
 
         Codified in: skills_kit_lib/rule_fragments.py ANTI_PATTERNS_RULE (constant, reused by both schemas);
-        framework.md schemas_are_floors.promoted_extensions block listing the anti_patterns: field
-        and its rationale.
+        ../standards/skill-standards.md section 2.2, "Promoted extension -- anti_patterns", which
+        lists the field and its rationale.
       origin: |
         Phase 4.6 P4 work (2026-04-30). Surface: the session dialog that named four new
         value propositions on top of the embodiment-closure gap fixes; anti_patterns:
@@ -335,9 +336,10 @@ claude_md:
         (explicit step-tracking).
 
         Implementation:
-        - framework.md technique-skill table row + conditional_requirements
-          example restated as the OR-form, with a note that the goal is
-          the discipline of explicit step-tracking.
+        - technique-skill contract row and conditional-requirement example
+          (../standards/skill-standards.md sections 6 and 2.4) stated in the
+          OR-form, with a note that the goal is the discipline of explicit
+          step-tracking.
         - skills_kit_lib/markdown_heuristics.py adds has_step_tracker_invocation() detector
           (recognizes TaskCreate / TaskWrite / TodoWrite invocations and
           explicit prose markers like "track steps in", "step tracker",
@@ -394,9 +396,9 @@ claude_md:
           conversion happens as the skill is brought onto the YAML
           contract.
 
-        Codified in: framework.md conditional_requirements row note
-        (canonical_form_when_on_yaml_contract sub-clause), framework.md
-        technique-skill table row parenthetical, this insight.
+        Codified in: ../standards/skill-standards.md section 2.4 ("Canonical form
+        when on the YAML contract"), the section 6 technique-skill row, this
+        insight.
       origin: |
         Surface: user question 2026-04-30 after a corpus-wide application
         of the workflow-checklist requirement that added 26 markdown
@@ -429,8 +431,8 @@ claude_md:
         MCP config schema, status line API, slash-command runtime contract)
         are no different in structure from the surfaces a tool / MCP / API
         / service / IDE / framework exposes. The capability_skill schema
-        gains `harness` as an explicit kind value; framework.md kind list
-        and Examples row updated accordingly.
+        gains `harness` as an explicit kind value; the type-contract kind list
+        and the type examples include it.
 
         Two crucial distinctions remain:
         1. The `harness-targeted: true` frontmatter flag (shipped as a
@@ -449,10 +451,10 @@ claude_md:
 
         Codified in: skills_kit_lib/schemas/skill_types.py CAPABILITY_SKILL_SCHEMA module docstring
         + external_capability.kind note (adds "harness");
-        framework.md capability-skill required-blocks row (adds harness
-        to the kinds list); framework.md capability-skill Examples row
-        (adds harness wrapper as a worked example with the discrimination
-        criterion).
+        ../standards/skill-standards.md section 6, capability-skill required-blocks
+        row (adds harness to the kinds list); ../skill-domain/framework.md
+        capability-skill examples (adds harness wrapper as a worked example with
+        the discrimination criterion).
       origin: |
         Surface: a corpus audit BORDERLINE finding. After a change shipped
         the `harness-targeted: true` frontmatter flag for two
@@ -470,7 +472,7 @@ claude_md:
         - stub plus always co-loaded reference
         - common reuse principle gates split
         - decomposition test
-      summary: "The 500-line / 3000-token threshold is a SIGNAL that a SKILL.md deserves evaluation for splitting; it is NOT a verdict that splitting is correct. CRP is the test that decides whether the split is legitimate. A split that creates a stub-plus-always-co-loaded-reference is a tool-call doubling, not a context-efficiency win, and should be reverted."
+      summary: "Superseded on the threshold weight by ../standards/skill-standards.md section 3.1, where size is a hard FAIL. The recorded decision: the 500-line / 3000-token threshold is a SIGNAL that a SKILL.md deserves evaluation for splitting; it is NOT a verdict that splitting is correct. CRP is the test that decides whether the split is legitimate. A split that creates a stub-plus-always-co-loaded-reference is a tool-call doubling, not a context-efficiency win, and should be reverted."
       detail: |
         The three-principle tension (context efficiency vs tool-call efficiency vs
         size threshold) and the worked CRP-pass / CRP-fail split shapes are owned by
@@ -490,12 +492,11 @@ claude_md:
           to a stub-plus-always-co-loaded reference that costs two -- revert
           a CRP-fail split by inlining the reference back into SKILL.md.
 
-        Codified in: framework.md conditional_requirements row (rule restated
-        as CONSIDERED-when-over-threshold + REQUIRED-only-if-CRP-passes, with
-        the anti-pattern named); framework.md "CRP is the test for L2 -> L3
-        splits" sub-section under the L1/L2/L3 content allocation block;
-        per-type table rows updated to "progressive disclosure CONSIDERED if
-        ..., REQUIRED only if a CRP-passing decomposition exists".
+        Superseded on the threshold's weight: ../standards/skill-standards.md
+        section 3.1, "CRP is the test for L2 -> L3 splits", makes the size
+        threshold a hard FAIL, remediated to at most 0.8X by relocation; CRP
+        guides placement and cannot waive the limit. That section governs over
+        this record.
       origin: |
         Surface: April 2026 progressive-disclosure split execution across
         a corpus of skills. Background agents triggered splits on every
@@ -546,11 +547,12 @@ claude_md:
         than schema rules.
         
         Codified in: skills_kit_lib/schemas/skill_types.py CAPABILITY_SKILL_SCHEMA `subdomain_config`
-        block; framework.md capability-skill required-blocks row
-        (subdomain_config: noted as optional with cross-reference);
-        glossary.md `subdomain_config` record (added 2026-05-01) under Patterns >
-        Procedural composition; references/subdomain-schema.md (added 2026-05-01) with
-        per-field definitions, two worked examples, and audit hooks.
+        block; ../standards/skill-standards.md section 6, capability-skill
+        required-blocks row (subdomain_config: noted as optional with
+        cross-reference); ../skill-domain/glossary-patterns-procedural.md
+        `subdomain_config` record (added 2026-05-01);
+        ../skill-domain/subdomain-schema.md (added 2026-05-01) with per-field
+        definitions, two worked examples, and audit hooks.
       origin: |
         Surface: dialog-domain extraction audit (2026-05-01) flagged the
         sub-area config schema as a generalizable pattern.
@@ -639,8 +641,8 @@ claude_md:
         That justification expired when the two domains merged into
         `md-domain` (the phase-3 restructure): with a single consuming domain,
         cohesion-principles folded in as an ordinary reference doc, per
-        decision 5's retirement of the standalone-reference-skill type
-        wherever a domain exists to host the content.
+        ../standards/skill-standards.md section 4.2, which retires the
+        standalone reference skill where a domain hosts the content.
       origin: |
         Surface: the skills-kit verb x artifact reorg design session (2026-05-31);
         P1 re-read of the framework merge table (lines ~269-291) found it did not
@@ -763,8 +765,9 @@ claude_md:
         directly (id = identifier, summary = menu line, keywords = routing cues,
         path = deeper doc). A parallel sub_domains: block is itself an audit
         finding. The layering audit hooks and both worked examples were rewritten
-        against index:. framework.md's "Two ways to back a sub-domain" and the
-        domain-skill conditional row updated to match.
+        against index:. ../standards/skill-standards.md section 4.6 ("Two ways to
+        back a sub-domain") and the section 6 domain-skill conditional row
+        match it.
       origin: |
         steam-analysis stress-test feedback gap 4 (docs/skills-kit-feedback.md,
         worked 2026-07-13): game-analysis declared both blocks over the same two
@@ -796,8 +799,9 @@ claude_md:
         portable-unit convention; audit.py collects both and also resolves
         tools[].tests. ${CLAUDE_PLUGIN_ROOT}/ prefixes are stripped before
         resolution. Codified in: schemas/portable.py ASSET_DEPENDENCIES_SCHEMA;
-        audit.py check_asset_dependencies_resolve; framework.md "Runtime asset
-        dependencies and script contracts" + portable-units table + domain-skill
+        audit.py check_asset_dependencies_resolve; ../standards/skill-standards.md
+        section 5.2 (portable-units table), section 5.3 (Runtime asset
+        dependencies and script contracts) and the section 6 domain-skill
         conditional row; cohesion-principles asset_dependency edge +
         runtime_asset_dependencies_declared rule.
       origin: |

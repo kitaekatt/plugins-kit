@@ -27,16 +27,18 @@ and scores JavaScript as TypeScript. Both skip, on their own, every file under a
 directory named `test`, `tests`, `spec`, `specs` or `__tests__`, JavaScript and
 TypeScript files named `*.test.*` or `*.spec.*`, and Python `conftest.py`,
 `*_test.py` and `test_*.py`; the coverage table counts those as skipped, not
-measured. Complexity of C++ and GDScript is measured without coverage: neither
-language has a coverage runner, so `lanes.complexity.coverage` has no effect
-on them. See each lane's reference.
+measured. Complexity is measured without coverage for every language:
+`lanes.complexity.coverage` must be `false`, and a config that sets it to
+`true` is refused. See each lane's reference.
 
 The tools also skip, on their own, test files (`test_*.py`, `*_test.py`,
 `conftest.py`, `*_test.go`, `*.test.ts`, `*.spec.ts` and the like) and the
 directories named `test`, `tests`, `spec`, `specs`, `__tests__`, `vendor`,
 `node_modules`, `build`, `dist`, `out`, `target`, `coverage`, `testdata`,
 `venv`, `.venv` and `__pycache__`, among others, and `.d.ts` files. That holds even inside a
-source root, and it is why no lane in this version measures test code.
+source root. The tools have no test file-name rule for C++, GDScript, Java or
+Rust: a test file in those languages under a source root is measured unless a
+skipped directory holds it. Add it to `exclude` to leave it out.
 
 ## Snapshot modes
 
@@ -72,5 +74,7 @@ show as `source, unmeasured`, and `.cljc`, `.cljd` and `.bb` count under
 `other files`, although the tools measure such files under a source root.
 `findings.json` keeps every
 extension, each with `kind`: `measured`, `source-unmeasured` or `other`. A
-lane's status is `no-comparable-source` when dryer would get fewer than two
-readable files.
+duplication lane's status is `no-comparable-source` when fewer than two files in
+the language table's languages are selected for dryer but at least one such file
+is selected for some lane. Files of languages outside the table do not count
+toward the two, so their duplication is not scanned in that case.

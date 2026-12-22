@@ -2031,7 +2031,7 @@ def _render_codex_command(
     names an exact id renders that id. The scratchpad ``--add-dir`` stays: under
     ``-s workspace-write`` the session scratchpad sits outside the writable
     root, so a unit told to write there exits 0 having written nothing -- a
-    silent failure references/codex-dispatch.md documents.
+    silent failure references/codex-flag-catalog.md documents.
     """
     try:
         placeholder_root = _placeholder_path("root")

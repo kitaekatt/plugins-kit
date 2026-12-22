@@ -17,7 +17,8 @@ probe distinguishes four states:
    with `exc.name == "katsoft_contracts"`: the katsoft-contracts distribution
    is missing from this venv; declare `katsoft-contracts>=1.0,<2` in the
    plugin's pyproject.toml (bootstrap installs it); updating bootstrap does
-   not fix it.
+   not fix it. The message shown to the user names an update of your plugin,
+   not the manifest.
 3. Too old or stale, when any of these holds:
    - `bootstrap_lib.execution_event` does not import;
    - `SUPPORTED_SCHEMAS` is missing, or `REQUIRED_SCHEMA` is not in it;
@@ -46,6 +47,7 @@ import inspect
 
 REQUIRED_SCHEMA = "plugins-kit.execution-event/v1"
 EXECUTION_EVENT_BOOTSTRAP = "0.135.0"
+PLUGIN_REF = "<your-plugin>@<marketplace>"  # your plugin, as users install it
 
 
 def _execution_event():
@@ -65,8 +67,8 @@ def _execution_event():
     except ModuleNotFoundError as exc:
         if exc.name == "katsoft_contracts":
             raise MySupportError(
-                "execution events need katsoft-contracts: declare "
-                "katsoft-contracts>=1.0,<2 in this plugin's pyproject.toml"
+                f"execution events need katsoft-contracts, which {PLUGIN_REF}'s "
+                f"venv lacks: claude plugin update {PLUGIN_REF}, then restart"
             ) from exc
         raise MySupportError(too_old) from exc
     except ImportError as exc:

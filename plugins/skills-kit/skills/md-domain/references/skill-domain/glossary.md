@@ -2,7 +2,7 @@
 
 Canonical terms for skill authoring in this project. Use these terms verbatim in skill documentation, framework references, and conversation about skill design. When a contributor uses different language, re-phrase in these terms to keep usage consistent.
 
-This glossary defines vocabulary only. The contracts that bind these terms into rules -- what a given skill type must contain, recommend, or prohibit -- live in `framework.md`. Schemas are floors, not ceilings: authors may add load-bearing keys beyond the schema names below.
+This glossary defines vocabulary only. The contracts that bind these terms into rules -- what a given skill type must contain, recommend, or prohibit -- live in section 6 of [../standards/skill-standards.md](../standards/skill-standards.md) (Search when you need a type's contract). Schemas are floors, not ceilings: authors may add load-bearing keys beyond the schema names below.
 
 Sections are organized by what they describe: Material (physical artifacts), Method (design vocabulary), Skill types (auditable contracts), Orthogonal attributes (independent flags), and Sources (upstream citations). The first two sections preserve their internal sub-groupings (Files/Conventions/External binding, then Principles/Patterns). Every term record carries `keywords:` for routing; source records do not.
 
@@ -16,7 +16,7 @@ glossary:
       - Skill type contracts
       - Orthogonal attributes across types
     excludes:
-      - Type contracts and audit rules (see framework.md)
+      - Type contracts and audit rules (see ../standards/skill-standards.md sections 6 and 7)
       - Validators and codegen (see scripts/)
       - Integration specifics and platform features
 ```

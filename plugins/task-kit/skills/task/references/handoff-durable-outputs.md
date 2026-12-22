@@ -11,10 +11,12 @@ Apply the test in one breath, at the moment you create the document:
 > If yes, its home is the repo it describes. The task folder references it; it
 > never owns it.**
 
-**Why authoring time, not archive time.** Archiving a `dev/tasks` folder
-commits the final state, deletes the folder, and commits the removal --
-version control is the record. A load-bearing document that lives only in the
-folder therefore becomes a deleted file: not discoverable, not indexed,
+**Why authoring time, not archive time.** Archiving a `dev/tasks` folder that
+git tracks commits the final state, deletes the folder, and commits the removal
+-- version control is the record. (Git holds no copy of ignored files: a wholly
+ignored folder is parked under `dev/tasks/archived-tasks/`, and a partly ignored
+folder, or one outside git, stays in place.) A load-bearing document that lives
+only in a tracked folder therefore becomes a deleted file: not discoverable, not indexed,
 findable only by someone who already knows it existed. But archive is the
 *wrong moment to fix that*. A spec that only reaches its durable home when the
 task ends was undiscoverable for the entire life of the task -- exactly when

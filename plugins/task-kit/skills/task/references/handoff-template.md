@@ -11,7 +11,7 @@ The shared vocabulary -- `work-unit`,
 `hand-off baton`, `provenance triad` -- is canonical in
 the communication framework in the awesome-kit:verbose-updates skill
 (`../../../../awesome-kit/skills/verbose-updates/references/communication-framework.md`). A worked example of a fully-populated CLAUDE.md
-is at `example-claude-md.md` -- read it if the template below feels abstract.
+is at `example-claude-md.md` -- read it if the CLAUDE.md template in `handoff-claude-md.md` feels abstract.
 
 ## The core idea: two gates
 

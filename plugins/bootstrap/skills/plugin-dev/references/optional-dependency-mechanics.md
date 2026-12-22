@@ -39,8 +39,10 @@ the decision rule in [optional plugin dependencies](optional-plugin-dependencies
 - `pyproject.toml` third-party packages. The completeness test follows a
   first-party import into the library REGARDLESS of a `try/except ImportError`
   around it, and exempts a guarded third-party leaf only in the consumer's own
-  files. So a consumer of a library that guards `openai` must declare `openai` even when
-  it never reaches a transport. A consumer of the `katsoft-llm-kit` package
+  files. So a consumer of a library that guards `openai` must declare `openai` when
+  the library imports it at module level, when the consumer imports a whole module
+  of the library (`import x`), or when code reachable from an imported symbol
+  imports it; a `from` import that reaches none of these adds no requirement. A consumer of the `katsoft-llm-kit` package
   declares the SDK by naming that package's `sdk` extra, not by listing
   `openai`. Two shapes satisfy the test:
   - a hard dependency (workflow-kit: `katsoft-llm-kit[config,sdk]`): provisioned for everyone; costs an SDK install on machines

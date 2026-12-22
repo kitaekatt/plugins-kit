@@ -39,14 +39,14 @@ block, state outside the item vocabulary, priority outside the type pattern, non
 | orphaned tmp reference | a tmp ref (local host) whose folder is absent ([task-states.md](task-states.md)) |
 | no `task_items` block in plan.md | pre-contract folder; prompts the one-time forward conversion ([task-entities.md](task-entities.md) section 2.6) |
 | stale item reference in CLAUDE.md | a backticked hyphenated id under Immediate Priorities matching no item |
-| oversized document | a top-level `*.md` over its line ceiling (CLAUDE.md/plan.md 400, other docs 800; log.md and `log-*.md` exempt -- the history sink rotation targets). The finding names the largest `##` sections; the fix is decomposition per the rotation strategy, not trimming (2026-07-20) |
+| oversized document | a top-level `*.md` over its line ceiling. The finding names the largest `##` sections; the fix is decomposition per the rotation strategy, not trimming (2026-07-20) |
 
 **Notes (advisory third tier, added 2026-07-20; NOT findings -- never gate, never affect exit codes):**
-approaching-budget (a doc past its healthy target: CLAUDE.md 250 lines, plan.md 300),
-dominant-section (a single `##` section over half of a 150+-line CLAUDE.md/plan.md -- the accretion
-pattern caught before the ceiling), and session-diary (more than 3 `**YYYY-MM-DD` narrative markers in
-CLAUDE.md). Thresholds and remedies: the task skill's `references/handoff-size-budgets.md`, "Document size
-budgets"; constants at the top of `scripts/task_system/validate.py`.
+approaching-budget (a doc past its healthy target), dominant-section (a single `##` section over half
+of a long context or plan doc -- the accretion pattern caught before the ceiling), and session-diary
+(dated narrative markers accumulating in the context file). Constants sit at the top of
+[validate.py](../scripts/task_system/validate.py).
+Must read when changing a size threshold or which documents it applies to: [handoff-size-budgets.md](../references/handoff-size-budgets.md), "Document size budgets".
 
 **Reuse of audit machinery.** `validate` is intended to run the **same typed-unit schema validation**
 skills-kit uses for embedded YAML (the `task`/`task_list` units registered as schemas). The wiring is a
@@ -70,9 +70,8 @@ In validate.py, for types whose scaffolding includes plan.md (hand-off):
 
 - plan.md has no `task_items` block. A warning, not an error: the folder is
   structurally sound, but pre-contract. Consistent with the system's
-  no-back-compat posture, existing tasks are converted forward on first
-  `work` after the update -- and the conversion is exactly the enumeration
-  work the agent previously did by inference, done once and persisted.
+  no-back-compat posture, a folder without the block is converted forward on its
+  first `work`: the conversion enumerates the open items once and persists them.
 - A backticked kebab token in CLAUDE.md's Immediate Priorities section that
   matches no item id (the stale-reference check). Heuristic and narrow (that
   section only) to avoid false positives; if noise emerges in practice, this

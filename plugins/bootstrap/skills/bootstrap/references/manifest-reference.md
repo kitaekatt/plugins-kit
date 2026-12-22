@@ -231,7 +231,7 @@ A **layered** manifest (`~/.claude/bootstrap.json` or `<project>/.claude/bootstr
 Fields (all optional):
 
 - `extras` -- dependency extras (`uv sync --extra <name>` each).
-- `check_imports` -- module names that must import inside the venv. A name that imports only as a namespace package whose directory should hold a regular package (loose modules without `__init__.py`, or a dist-info RECORD that lists its `__init__.py`) fails the check (engine-internals.md, "Venv import check and locked-file sync failures").
+- `check_imports` -- module names that must import inside the venv. A name that imports only as a namespace package whose directory should hold a regular package (loose modules without `__init__.py`, or a dist-info RECORD that lists its `__init__.py`) fails the check (engine-venv.md, "Venv import check and locked-file sync failures").
 - `subdir` -- a **project-relative** subdirectory that becomes BOTH the uv-sync project target and the `.venv` parent: `<project>/<subdir>/pyproject.toml` -> `<project>/<subdir>/.venv`. Absent = the project root (`<project>/pyproject.toml` -> `<project>/.venv`). A `subdir` that is absolute or resolves outside the project is a descriptive `project_venv` failure -- no fallback to the root.
 - `shared_lib_imports` -- published first-party libraries to link into the project venv, so the project imports them without a `sitecustomize.py` shim. A list whose entries take either of two forms, and the two may be mixed:
   - a library name string, `"content_pipeline"`; or
@@ -389,9 +389,8 @@ and its cleanup removes it only when the same attempt created it) rather than
 read as an opt-out. Anything other than a directory at `.agents` is a failure
 carrying the OS message, not a silent skip.
 
-See `plugins/bootstrap/skills/bootstrap/references/engine-internals.md` for
-the check/fix/re-check flow and `remediation-reference.md` for failure
-handling.
+Should read when you need the check/fix/re-check flow: [engine-agent-skills-link.md](engine-agent-skills-link.md).
+See `remediation-reference.md` for failure handling.
 
 ## `links` -- Project Links to Ignored Paths
 
@@ -1459,7 +1458,7 @@ The `script` field declares an optional Python module that runs after manifest p
 }
 ```
 
-The engine imports the module and calls the entry point function. The script runs in-process within a try/except. See [engine-internals.md](./engine-internals.md) for details on script execution.
+The engine imports the module and calls the entry point function. The script runs in-process within a try/except. Should read when you need details on script execution: [engine-execution-flow.md](engine-execution-flow.md).
 
 **Caveat -- `script.path` in a layered (user/project) manifest resolves against
 bootstrap's plugin root, not the project.** `_run_script_phase` computes

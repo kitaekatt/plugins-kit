@@ -6,7 +6,7 @@ vocabulary ratified by the user: canonical term "item", accepted synonym
 `task-entities.md` section 2.6, `task-system-design.md` section 6,
 `task-operations.md` section 7.1, `task-validation.md`). Where code and this document disagree, the code
 is authoritative; the operating contract lives in
-`references/handoff-template.md`.
+`../references/handoff-template.md`.
 
 **Date:** 2026-07-09
 

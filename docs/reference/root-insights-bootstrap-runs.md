@@ -18,7 +18,8 @@ insights:
       Symptoms: a published update doesn't take effect, a bootstrap.json change isn't applied,
       or a plugin's bootstrap.log is stale. Reset with
       `bash plugins/bootstrap/scripts/bootstrap-reset-cooldown.sh` (`--all`, `--status`).
-      The cooldown is the only run throttle and the right tool 99% of the time. Commands and
+      Two skip gates throttle a run, the session-id guard and the per-project cooldown; the
+      reset script clears both and is the usual fix. Commands and
       guardrails: the root CLAUDE.md "Bootstrap" section; mechanics: the /bootstrap skill.
     origin: User directive 2026-05-05 -- documentation gap surfaced when a unreal-kit publish appeared not to apply.
     added: "2026-05-05"
@@ -46,6 +47,10 @@ insights:
       What to tell the user, the healthy flow, the anomaly checklist and the
       cannot-adopt-itself caveat: the /bootstrap skill's update_lifecycle fact and
       plugins/bootstrap/skills/bootstrap/references/plugin-reload-lifecycle.md.
+      Before bootstrap 0.120.1 the lock-steal loop renamed without re-reading the owner, so a
+      raced loser could take the winner's lock and both acquired; this also broke
+      `release_lock`'s own-lock guarantee. The harvest marker was once kept on stand-down, on
+      the reasoning that any completed pass stamps `engine_ran_version`.
     origin: "Built + hardened 2026-06-27: single-session protocol added (0.22.0), then live testing on this machine exposed two real bugs only live/script testing could catch -- the --resume session-guard skip (fixed 0.24.0) and the harvest's script-path import failure that meant it had NEVER fired in production (fixed 0.25.0). Verified end-to-end converging 0.26.0 hands-off."
     added: "2026-06-27"
   - id: never_hand_repair_a_wedge

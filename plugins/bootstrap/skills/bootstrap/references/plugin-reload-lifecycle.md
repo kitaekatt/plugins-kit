@@ -166,7 +166,7 @@ layers above: `UserPromptSubmit` *does* re-fire within a session. So bootstrap's
    it. An engine that carries the update retries acquisition for ~10s before
    yielding; if it still has to stand down, it **clears
    `harvest_launched_version`** so the next prompt's harvest retries rather than
-   staying disarmed forever. See engine-internals.md, "Single-instance lock".
+   staying disarmed forever. See engine-throttling.md, "Single-instance lock".
 
 **The one inherent caveat (documented, NOT solved):** the *running* bootstrap must
 already contain the harvest hook to harvest a newer version. The version that
@@ -304,7 +304,7 @@ Under `~/.claude/plugins/data/<marketplace>/bootstrap/` unless noted:
   consumer runs outside the Bash tool environment. The admission rule:
   [manifest-reference.md](manifest-reference.md), "What bootstrap writes to the
   session env". Mechanics:
-  [engine-internals.md](engine-internals.md), Step 4b3.
+  [engine-plugin-loop.md](engine-plugin-loop.md), Step 4b3.
 - `bootstrap.log` -> per-run headers `--- bootstrap@<version> <ISO-ts> ---` and harvest
   audit lines (`--- bootstrap harvest ... --- / harvest: launched bootstrap <v> engine`).
 - The SessionStart/UserPromptSubmit display label (`<mkt>:bootstrap@<version> -> ...`)

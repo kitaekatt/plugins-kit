@@ -8,8 +8,8 @@ design; the observation dates live in those insights' `origin` fields.
 ## orchestration.yaml capabilities vs the llm-scripting-kit advertisement
 
 The two look like one fact stated twice and are not. orchestration.yaml
-describes a `codex exec` command the ORCHESTRATOR types and runs itself,
-rendered through llm_kit.adapters.codex_command.build_codex_exec_argv;
+describes the `codex exec` command that orchestrate's `scripts/dispatch.py`
+launches, rendered through llm_kit.adapters.codex_command.build_codex_exec_argv;
 CODEX_CAPABILITIES describes what CodexCliBackend emits through the COMPLETION
 SEAM. They are siblings
 converging only at llm_kit.adapters.codex_command.build_codex_exec_argv, which is the
@@ -22,13 +22,14 @@ restated as string literals across up to five files (`codex exec`,
 `--skip-git-repo-check`, `--color never`, `--json`, trailing `-`), and the
 effort menu is stated at FOUR sites -- orchestration.yaml,
 CODEX_EFFORT_MENU in harness_adapters.py, a prose note inside
-CODEX_CAPABILITIES, and codex-dispatch.md. An earlier revision of this
+CODEX_CAPABILITIES, and codex-flag-catalog.md. An earlier revision of this
 insight said the genuine duplication was already deduplicated; that is too
 strong and misled a follow-up task into expecting to find nothing. Most of
 the YAML block is still not capability fact at all (unrestricted reads
 outside -C, silent HTTP-000 egress, the TUI dying when backgrounded, where
-concurrent writers land, judging by the -o file); references/codex-dispatch.md
-owns those.
+concurrent writers land, judging by the -o file);
+references/codex-flag-catalog.md owns the HTTP-000 egress and backgrounded-TUI
+facts, and references/codex-dispatch.md owns the rest.
 
 THE CONCRETE DAMAGE, which is why this is an insight and not a preference:
 the YAML asserts the harness-wide effort menu low|medium|high|xhigh|max and the

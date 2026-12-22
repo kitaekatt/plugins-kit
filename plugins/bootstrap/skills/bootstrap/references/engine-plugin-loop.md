@@ -59,8 +59,8 @@ nothing itself:
 
 - `<data_dir>/plugin_roots` -- one `<PLUGIN>_ROOT=<install path>` line per
   plugin that ships a `bootstrap.json`. That is the same gate the per-plugin
-  `export_env_var` sits behind, so the record holds exactly what this pass
-  exported.
+  `export_env_var` sits behind, so the record covers the same plugins this pass
+  exported, except a value the format below drops.
 
 Format is one `NAME=path` line per entry, LF, UTF-8, no quoting and no
 escaping. The name must be an upper-case shell identifier, and a value holding

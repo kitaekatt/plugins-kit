@@ -42,6 +42,14 @@ history, diagnostics, items, and sessions. A current orientation answer's
 headline replaces `task.summary`. List never invokes inference or writes a
 task folder. Documents are the registry; there is no stored master list.
 
+JSON and YAML carry `last_update` (the date of the newest dated `log.md`
+entry) and `last_activity` (`YYYY-MM-DD HH:MM`, which orders their tasks, the
+`--scope all` projects and review); summary-maintenance entries do not count.
+Summary staleness comes from a fingerprint of the task material. With no
+`--status`, JSON and YAML omit only archived tasks and local closed tasks.
+
+Should read when writing a `log.md` entry by hand: [handoff-log-md.md](handoff-log-md.md).
+
 A task with registrations shows their session names in the Session column.
 JSON and YAML carry `sessions` per task. List only reads them.
 

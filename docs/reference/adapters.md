@@ -7,9 +7,10 @@ directory generation. Those two results establish a working method, not a
 general theory. Amend this reference when another model-task pair supplies
 contrary evidence.
 
-The detailed md-audit measurements and design history are in the
-[adapter design record](../planning/adapters/adapter-design.md). Search when you
-need a measurement or decision behind this guidance.
+The detailed md-audit measurements are in
+[adapter measurements](../planning/adapters/adapter-measurements.md). Search when you need a figure behind this guidance.
+The design history is in the
+[adapter design record](../planning/adapters/adapter-design.md). Search when you need a decision behind this guidance.
 [Negative-results catalog](adapters-negative-results.md). Search when
 considering a candidate adapter, before spending a run on it.
 
@@ -57,8 +58,8 @@ artifact.
 
 Corpus-independent construction does not prove corpus robustness. It merely
 makes that claim possible to test on a repository that did not shape the
-candidate. The md-audit pack's held-out result is recorded in the design
-record: search `../planning/adapters/adapter-design.md` for "Measurement results".
+candidate. The md-audit pack's held-out result is recorded in the measurement
+record: search `../planning/adapters/adapter-measurements.md` for "Measurement results".
 
 ## Empirical admission bar
 

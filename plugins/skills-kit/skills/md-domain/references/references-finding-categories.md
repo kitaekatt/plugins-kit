@@ -5,9 +5,9 @@
 ### A. Renamed skill (1:1 replacement exists)
 
 - **Detection signal.** WARNING `/example:old-name` (or ERROR `skill: "example:old-name"`); a current skill `/example:new-name` clearly covers the same responsibility (confirmable from upstream CHANGELOG, the new skill's description, or an explicit "renamed from" line).
-- **Disposition.** FIX when the 1:1 mapping is known (decidable against the skill pool + a "renamed from" fact). IMPROVE otherwise -- offer the best-guess new name as a one-liner once for the whole audit ("I see refs to `/example:old-name`. Best guess `/example:new-name`. Apply?").
+- **Disposition.** FIX when the 1:1 mapping is known (decidable against the skill pool + a "renamed from" fact). IMPROVE otherwise -- offer the best-guess new name as a one-liner once for the whole audit ("I see refs to `/example:old-name`. Best guess `/example:new-name`. Apply?"). A name in a whole-document historical artifact follows category B sub-case 4 instead.
 - **Default remediation.** Mechanical find/replace of the old name with the new name within the file. If the surrounding sentence describes old behavior, also update the prose so it matches the new skill.
-- **Example (adapted from CL 147036).**
+- **Example.**
   ```
   - references using this prefix are not flagged as /skill-deps
   + references using this prefix are not flagged as /references-audit
@@ -21,17 +21,17 @@
   1. Reference is the **subject of a whole section/paragraph** -> delete the section.
   2. Reference is an **incidental clause** (e.g. "similar to the old skill") -> delete the clause, keep the surrounding sentence.
   3. Reference is **historical context inside a doc that mixes live and stale names** (e.g. "previously known as ...") -> demote to backticked literal (`` `old-name` ``).
-  4. **The whole document is a historical artifact** (rollout summary, design plan recording past intent, postmortem) where consistent backtick-demotion would either be noise or destroy the historical record -> add the legacy names to the file's `references-audit-allow-stale` YAML frontmatter and write an editor's note at the top explaining current state. Leave the slash refs in place. This preserves typography parity with the doc's other still-live references and keeps the audit honest: a *new* broken ref in the same doc still fires.
-- **Example (CL 147036).** dialog-domain referenced the deleted `dialog-experiments` skill; the whole "External Analysis Tools" section was removed. **Example (allow-stale).** A rollout summary describing 2026-Q1 work lists `/plan`, `/preflight`, `/swarm submit` in a single bullet. `/plan` was later merged into `/designer-plan-domain`; the others still resolve. Demoting just `/plan` would produce inconsistent typography; adding `plan, designer-plan` to the file's `references-audit-allow-stale` plus a one-line editor's note silences the audit without rewriting the historical record.
+  4. **The whole document is a historical artifact** (rollout summary, design plan recording past intent, postmortem) where consistent backtick-demotion would either be noise or destroy the historical record -> add the legacy names to the file's `references-audit-allow-stale` YAML frontmatter and write an editor's note at the top explaining current state. Leave the slash refs in place. This preserves typography parity with the doc's other still-live references and keeps the audit honest: a *new* broken ref in the same doc still fires. In such a document this sub-case also applies to renamed and merged names (categories A and C).
+- **Example.** dialog-domain referenced the deleted `dialog-experiments` skill; the whole "External Analysis Tools" section was removed. **Example (allow-stale).** A rollout summary describing 2026-Q1 work lists `/plan`, `/preflight`, `/swarm submit` in a single bullet. `/plan` was later merged into `/designer-plan-domain`; the others still resolve. Demoting just `/plan` would produce inconsistent typography; adding `plan, designer-plan` to the file's `references-audit-allow-stale` plus a one-line editor's note silences the audit without rewriting the historical record.
 
 ### C. Merged skill (subskill folded into parent)
 
 - **Detection signal.** WARNING `/example:parent-sub`; a current skill `/example:parent` exists; release notes or SKILL.md document the merge.
-- **Disposition.** FIX. A prose rewrite (`/example:parent-sub` -> `/example:parent sub`) and a dispatch-alias-table demote-to-backtick are both mechanical convention fixes decidable from the documented merge -- the table sub-case just applies a different remediation (backtick the literal instead of converting to the dispatch form).
+- **Disposition.** FIX. A prose rewrite (`/example:parent-sub` -> `/example:parent sub`) and a dispatch-alias-table demote-to-backtick are both mechanical convention fixes decidable from the documented merge -- the table sub-case just applies a different remediation (backtick the literal instead of converting to the dispatch form). A name in a whole-document historical artifact follows category B sub-case 4 instead.
 - **Default remediation.**
   - In prose: rewrite the slash form (e.g. `/example:parent-sub`) to the new dispatch form (`/example:parent sub`).
   - In dispatch alias tables / synonyms lists: keep the literal name in backticks (e.g. `` `parent-sub` ``), not as a slash reference. The skill code may still accept the legacy literal as a synonym; the reference shouldn't look like a callable skill.
-- **Example (adapted from CL 147036).**
+- **Example.**
   ```
   - Via /playtest preflight (or the legacy /playtest-preflight) for standalone validation
   + Via /playtest preflight (or the legacy `playtest-preflight` argument) for standalone validation
@@ -44,14 +44,14 @@
 - **Default remediation.**
   - **Project / plugin -> personal:** delete the cross-reference. A shipped skill cannot assume the reader has the personal skill installed.
   - **Personal -> project:** usually fine; only flag if the personal skill is meant to be portable.
-- **Example (CL 147036).** project-scoped `claude-feedback` SKILL.md had a "Key Differences vs /example:retro" section; `/example:retro` is a personal skill, so the section was deleted entirely.
+- **Example.** project-scoped `claude-feedback` SKILL.md had a "Key Differences vs /example:retro" section; `/example:retro` is a personal skill, so the section was deleted entirely.
 
 ### E. Compound-adjective false positive
 
 - **Detection signal.** WARNING `/example:word-foo`; the literal text contains `X-/Y-thing` (compound adjective with embedded slash) or other prose where a slash appears as punctuation, not as a skill reference.
 - **Disposition.** FIX (a false positive; rewording loses nothing).
 - **Default remediation.** Reword the prose to eliminate the slash. Preserve technical meaning -- the rewrite is "express the same idea differently", not "escape the scanner".
-- **Example (CL 147036).**
+- **Example.**
   ```
   - 'Slack file downloads are bot-/user-token-gated.'
   + 'Slack file downloads are gated by bot or user token scopes.'
@@ -107,3 +107,15 @@
 - **Detection signal.** None of A-J fit cleanly after a deliberate attempt.
 - **Disposition.** SPECIAL.
 - **Default remediation.** Surface the finding to the user with: the report line, what you tried to match, why none of A-J fit. The user decides the strategy.
+
+## When this taxonomy needs to grow
+
+A new category is added to this document in a follow-up.
+
+If a finding lands in category K (unclassified) and the user's chosen strategy generalizes, propose a new category. Criteria for adding:
+
+- The detection signal is recognizable from the scanner's report line plus the text immediately around the cited line.
+- The remediation can be expressed as a default that applies to the majority of instances in the new category.
+- The category is **mutually exclusive** with A-J. If a finding can fit two existing categories, refine the detection signal of one of them rather than adding a new one.
+
+The taxonomy is closed-world only for the scanner's detection capabilities. As the scanner gains the ability to detect new kinds of staleness (e.g. broken file paths, dead URLs, orphaned references in `Skill: { name: ... }` blocks the regex does not match), new categories will be added here.

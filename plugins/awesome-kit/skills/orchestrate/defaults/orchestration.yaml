@@ -639,11 +639,11 @@ backends:
       `--add-dir` voids the ENTIRE writable set -- writes inside the root
       fail too.
 
-      On Windows, resolve `-C` and every `--add-dir` to their on-disk case
-      before replacing the command's placeholders. Use Python's
+      On Windows, `-C` and every `--add-dir` must be in their on-disk case;
+      `scripts/dispatch.py` resolves them. Code that builds a Codex command
+      itself must use Python's
       `Path(value).expanduser().resolve(strict=True)` for existing directories.
-      Absolute paths alone do not correct casing. `scripts/dispatch.py`
-      already resolves these paths.
+      Absolute paths alone do not correct casing.
 
       Launch backgrounded THROUGH THE HARNESS's own background mechanism
       (Claude Code: the Bash tool's `run_in_background`), and add NO shell
@@ -661,8 +661,8 @@ backends:
       Read the `-o` file once on completion and judge the run by it only.
       Never poll for it and never sleep.
 
-      Flag catalog, and the `-s danger-full-access` escape hatch:
-      references/codex-dispatch.md.
+      Flag catalog: references/codex-flag-catalog.md. The
+      `-s danger-full-access` escape hatch: references/codex-dispatch.md.
     gotchas:
       - >-
         On Windows, a `-C` spelling that differs from its on-disk case can

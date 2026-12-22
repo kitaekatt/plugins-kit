@@ -8,7 +8,7 @@ a measured quality loss or null result, a cost rejection despite a quality
 gain, disqualification before measurement, or an integration assumption that
 failed end to end. Each entry names which one applies.
 
-[Adapter design record](../planning/adapters/adapter-design.md). Search when you need the durable md-audit comparison tables behind an entry. Screen-only details in `adapters-negative-results-pack-screens.md` cite
+[Adapter measurements](../planning/adapters/adapter-measurements.md). Search when you need the durable md-audit comparison tables behind an entry. Screen-only details in `adapters-negative-results-pack-screens.md` cite
 the dated headings or variant rows in the experiment task
 record's `ledger.md`; the generation and integration evidence cites its
 `plan.md`, `log.md`, or `CLAUDE.md`. Those task files are named without their
@@ -143,7 +143,7 @@ pilot's partition was not the proposed experiment. This remains a multi-call
 candidate to compare with ordinary sampling at equal request count.
 
 Source: experiment `plan.md`, `decomposition-adapter` item, and
-[Measurement results](../planning/adapters/adapter-design.md#measurement-results).
+search `../planning/adapters/adapter-measurements.md` for "Measurement results".
 
 ### Standards trimming
 

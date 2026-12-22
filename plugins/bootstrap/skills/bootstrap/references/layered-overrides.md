@@ -21,11 +21,7 @@ The plugin's sha256 is preserved; only the URL changes. (If your mirror serves a
 
 **Force a specific version.** Pin to an older release for reproducibility or to dodge a regression. Override both `url` and `sha256` for the affected `os-arch` keys.
 
-**Disable a download and use the system install.** Drop the recipe by overriding `download` to `{}`; the engine falls through to the `install` block. Or override `installPath` to point at where your system install lives.
-
-```json
-{ "tools": [{ "name": "gh", "download": {} }] }
-```
+**Use the system install.** Override `installPath` to point at where your system install lives. An empty object or `null` does not remove a download recipe declared in a lower layer.
 
 **Add a new arch the upstream didn't ship.** If you build an arm64 Linux binary yourself, add it without disturbing the upstream amd64 entry:
 

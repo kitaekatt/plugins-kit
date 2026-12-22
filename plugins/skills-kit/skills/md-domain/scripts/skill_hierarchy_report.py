@@ -88,8 +88,8 @@ DEFAULT_INSTALLED_PLUGINS_JSON = HOME / ".claude" / "plugins" / "installed_plugi
 
 
 # Hover-tooltip content for each canonical skill-type, authored from
-# skill-authoring/scripts/schemas.py (the source of truth on required fields)
-# and framework.md (the source of truth on purpose/audit/prohibits).
+# skills_kit_lib/schema_registry.py (the source of truth on required fields)
+# and references/standards/skill-standards.md section 6 (audit/prohibits).
 SKILL_TYPE_TOOLTIPS: dict[str, dict] = {
     "reference-skill": {
         "purpose": "Collects facts, conventions, or syntax the agent retrieves on demand. Optimized for lookup, not procedure.",

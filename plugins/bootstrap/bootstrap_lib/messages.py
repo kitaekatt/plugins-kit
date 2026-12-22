@@ -7,7 +7,7 @@ complete text of everything it renders is retained independently in
 judgement -- none of them is protecting information from being lost.
 
 The rules in full, with rationale:
-``skills/bootstrap/references/engine-internals.md`` ("Collated message text").
+``skills/bootstrap/references/engine-collated-messages.md`` ("Collated message text").
 """
 
 from typing import Iterable, List, Optional

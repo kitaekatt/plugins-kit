@@ -11,7 +11,7 @@ The engine accepts a `--background` flag. When set, output is written atomically
      - Still missing -> log `<name>: install succeeded but binary not findable afterward ...`, `<name>: install succeeded but its check command still fails...` or `<name>: install command failed - ...`, add to fix-all
    - Tool missing, no install command -> log `<name>: FAILED - <message>`, add to fix-all
 
-   This means most first-run tool installs (e.g. `uv`) succeed silently. The user never sees a fix-all message unless the install itself fails, no install command exists, or the install needs elevation and is deferred to the fix queue.
+   This means most first-run tool installs (e.g. `uv`) succeed silently. The user never sees a fix-all message unless the install itself fails, the install succeeds but the tool still cannot be found or its check command still fails, no install command exists, or the install needs elevation and is deferred to the fix queue.
 
 2. **Fix-all phase**: Only reached if one or more operations remain unresolved after remediation attempts (install failed, user action required, information unknown). The engine emits:
    - **Agent message**: What needs fixing and how to fix it (e.g. "Ask the user where the `.uproject` file is, then write that information to `{path}` as the value of the `UPROJECT_LOCATION` variable")
@@ -27,7 +27,7 @@ On a clean install (wiping `~/.claude/plugins/`), Claude Code goes through disti
 
 ### Phase 1: Marketplace Sync
 
-**Trigger**: Claude Code starts with `additionalKnownMarketplaces` pointing to the plugins-kit repo.
+**Trigger**: Claude Code starts with `extraKnownMarketplaces` pointing to the plugins-kit repo.
 
 **What happens**:
 - Claude Code clones the marketplace repo to `plugins/marketplaces/plugins-kit/`

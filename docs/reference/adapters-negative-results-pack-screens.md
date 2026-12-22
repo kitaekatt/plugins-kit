@@ -179,8 +179,8 @@ the same or a different corpus in an attempt to reverse a score: its provenance
 makes the candidate ineligible before scoring.
 
 Source: experiment `plan.md`, "Ground rules", and `ledger.md` ground-rule entry
-dated 2026-09-03 23:45; repository statement in the
-search `../planning/adapters/adapter-artifact-contract.md` for "Adapter ground rule".
+dated 2026-09-03 23:45; repository statement:
+[Adapter ground rule](../planning/adapters/adapter-artifact-contract.md#adapter-ground-rule). Should read when judging whether an adapter candidate is eligible.
 
 ## Negative rules distilled from dismissals
 
@@ -199,8 +199,8 @@ that behavior. Neither a prompt rewrite nor another corpus repairs the second
 failure.
 
 Source: experiment `log.md` heading "2026-09-03 20:03 -- v3 lost" and
-`ledger.md` initial `v3` row; eligibility in the
-search `../planning/adapters/adapter-artifact-contract.md` for "Adapter ground rule".
+`ledger.md` initial `v3` row; eligibility:
+[Adapter ground rule](../planning/adapters/adapter-artifact-contract.md#adapter-ground-rule). Should read when judging whether an adapter candidate is eligible.
 
 ## Transcript-mined lookup packs
 

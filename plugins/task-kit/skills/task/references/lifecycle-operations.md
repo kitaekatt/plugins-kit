@@ -149,7 +149,8 @@ When git ignores EVERY file in a dev/tasks folder, archive treats it as local
 scratch and parks it under `dev/tasks/archived-tasks/`; version control holds
 no recovery copy. When git holds only SOME files, archive keeps the folder in
 place and names the tracked and ignored sets, because moving it would take
-tracked files off their tracked paths with no commit. This is supported, and it is the
+tracked files off their tracked paths with no commit. In both cases archive still
+records the final state and flags the result `vcs_ignored`. This is supported, and it is the
 archive disposition where folder contents are unrecoverable: relocate durable
 outputs before delete.
 

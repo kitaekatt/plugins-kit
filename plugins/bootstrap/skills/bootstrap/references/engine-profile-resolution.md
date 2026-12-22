@@ -77,6 +77,7 @@ completes in the same session before the first pass's pending file has been
 read by a prompt (for example, two projects bootstrapping close together;
 `bootstrap run` is a console pass and writes no pending file),
 the second pass's `bootstrap_display.pending` replaces the first's, and an
-unread profile-prompt directive is lost along with it. The 10-minute
-directory-wide guard in `should_prompt` bounds how often this can recur for
-the same session, but does not prevent the loss on the pass it happens to.
+unread profile-prompt directive is lost along with it. The session's own marker
+is written once the directive is emitted, so the loss happens at most once per
+session, and that session is not asked again. A later session can ask, once no
+marker is younger than 10 minutes.

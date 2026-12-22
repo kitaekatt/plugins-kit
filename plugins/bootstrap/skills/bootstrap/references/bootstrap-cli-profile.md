@@ -113,9 +113,9 @@ installed are asked about. No lock, no write, no pass. `--json` prints:
 
 ```json
 {"profile": "NAME", "chain": ["base", "NAME"], "warnings": [],
- "questions": [{"ref": "mkt:plugin", "tier": "recommended",
-   "why_lines": [{"kind": "why_install", "text": "..."},
-                 {"kind": "why_skip", "text": "..."}],
+ "questions": [{"ref": "mkt:plugin", "tier": "not_recommended",
+   "why_lines": [{"kind": "why_skip", "text": "..."},
+                 {"kind": "why_install", "text": "..."}],
    "why_install": "...", "why_skip": "...",
    "scopes": ["user"], "needs_user_scope_confirm": true}]}
 ```

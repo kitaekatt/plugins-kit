@@ -150,8 +150,9 @@ claude_md:
         NOT-AUDITED, so a virtual-subject workaround is A or C behind a flag.
 
         C is refuted by three facts, each verified against source:
-          - audit-lane.md:19-22 -- everything before the references section
-            "applies to the three per-file lanes". audit_references is an
+          - audit-lane.md, intro -- everything in it except audit_references
+            (audit-lane-references-case.md) "applies to the three per-file
+            lanes". audit_references is an
             explicitly carved-out outlier, not a general extension point.
           - audit-lane.md, Gotchas, the Idempotency bullet -- "The same input
             produces the same detected finding set and, in normal mode, the same
@@ -209,8 +210,8 @@ claude_md:
         What survives, verbatim and unweakened -- all three are arguments that
         coverage is not a fifth AUDIT lane, and the framework agrees with every
         one of them:
-          - audit-lane.md:19-22 -- the pre-references material "applies to the
-            three per-file lanes"; audit_references is a carved-out outlier, not
+          - audit-lane.md, intro -- everything except audit_references "applies
+            to the three per-file lanes"; audit_references is a carved-out outlier, not
             a general extension point.
           - audit-lane.md, Gotchas, the Idempotency bullet -- idempotency is an
             audit INVARIANT, and coverage disclaims it.
@@ -876,6 +877,17 @@ claude_md:
         reproduced the same claim. This is a recurring defect class, so the
         phrasing is a standard rather than a style preference.
       added: "2026-12-18"
+    - id: references_category_examples_origin
+      keywords: [references-finding-categories, category examples, CL 147036, provenance]
+      summary: Records the source of the category A-E examples in references/references-finding-categories.md, which carry no changelist tag.
+      detail: |
+        The worked examples for categories A-E in
+        references/references-finding-categories.md come from CL 147036 or are
+        adapted from it. The examples stay in that document; only their source
+        is recorded here.
+      origin: |
+        CL 147036.
+      added: "2026-12-22"
 ```
 
 ## configuring-standards.md: source of truth
@@ -895,15 +907,3 @@ The hierarchy renderer (`render_html(corpus)`) has sat in
 `hierarchy` subcommand, since skills-kit v0.7.0.
 
 The `skill-report` slash command from 0.6.x has been retired -- both reports moved under the skill-audit lane (the `audit_skill` lane) because the namespace covers analysis broadly (single-skill audits, corpus-wide reports, future auto-fixes); skill-audit's own slash command was later collapsed into the `/md-audit` front door, and that front door dissolved in turn into `/md-domain audit skill` at the phase-3 restructure.
-
-## When this taxonomy needs to grow
-
-The taxonomy is categories A-K in `references/references-finding-categories.md`; "this taxonomy" and "here" below mean that document. A new category is added to that document in a follow-up.
-
-If a finding lands in category K (unclassified) and the user's chosen strategy generalizes, propose a new category. Criteria for adding:
-
-- The detection signal is recognizable from the scanner's report line plus the text immediately around the cited line.
-- The remediation can be expressed as a default that applies to the majority of instances in the new category.
-- The category is **mutually exclusive** with A-J. If a finding can fit two existing categories, refine the detection signal of one of them rather than adding a new one.
-
-The taxonomy is closed-world only for the scanner's detection capabilities. As the scanner gains the ability to detect new kinds of staleness (e.g. broken file paths, dead URLs, orphaned references in `Skill: { name: ... }` blocks the regex does not match), new categories will be added here.

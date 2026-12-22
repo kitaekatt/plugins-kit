@@ -39,16 +39,11 @@ tasks via the optional `host` parameter (section 7.3).
 **Uncommitted-archive guard.** `archive` deletes a non-tmp folder on the
 assumption version-control history is the record. A `dev/tasks/<stub>` deleted without a submitted
 record would be lost. The principle: **the task system has no dependency on git** (version control
-is the record; git is merely the VCS the scripts can detect and automate):
+is the record; git is merely the VCS the scripts can detect and automate). Outside git the scripts
+pass no judgment, because the workspace may use Perforce or another VCS the agent understands, and
+a Perforce-backed workspace must not be permanently gated by a git check. `delete` is the
+no-ceremony removal verb.
 
-- [lifecycle-operations.md](../references/lifecycle-operations.md), "archive" and "delete". Must read
-  when changing archive or delete behavior.
-- The final state `archive` records is `status: archived` plus a dated log entry. In a git repo both of
-  its commits are pathspec-limited to the task folder, so unrelated staged work never rides along.
-- **Outside a git repo**, the scripts run only read-only git detection commands, **never a git command
-  that writes** (add, commit), and pass no judgment -- the workspace may use Perforce or another VCS the
-  agent understands.
-- `delete` never auto-commits: it is the no-ceremony removal verb.
-- The **`validate` warning** for a git-dirty `dev/tasks` folder remains (warnings gate `work`, [task-validation.md](task-validation.md));
-  outside a git repo it is an advisory **note** ("version-control state unverified"), never a blocking
-  warning -- a Perforce-backed workspace must not be permanently gated by a git check.
+- Must read when changing archive or delete behavior: [lifecycle-operations.md](../references/lifecycle-operations.md), "archive" and "delete".
+- Must read when changing git detection or the findings for an unsaved `dev/tasks` folder: [core-contracts.md](../references/core-contracts.md), "Data model" and "Validation behavior".
+- Should read when changing how `validate` classifies those findings: [task-validation.md](task-validation.md).

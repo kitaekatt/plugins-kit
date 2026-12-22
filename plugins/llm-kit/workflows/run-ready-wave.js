@@ -6,8 +6,10 @@
 // consumer's protocol mount (claim / read / submit / fail commands supplied
 // in each unit's pack). This script performs no persistence, no file I/O,
 // and no state mutation: every mutation crosses the protocol seam inside an
-// agent. See skills/content-pipeline-domain/references/workflow-lane.md for
-// the full specification this file implements.
+// agent. The specification this file implements is in two files under
+// skills/content-pipeline-domain/references/: run-ready-wave-script.md (args
+// contract, lane construction, thin-recipient guarantee) and workflow-lane.md
+// (return schemas, lease rule, self-claim residual).
 //
 // Args (all computed in Python by the invoking session's pack builder):
 //   runId          -- string, the content-pipeline run id

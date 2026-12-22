@@ -204,8 +204,9 @@ def test_the_shipped_policy_needs_no_harness_lookup_for_claude_rows(tmp_path):
     ]
 
 
-def test_model_context_window_uses_integer_probe_value():
-    value = _CHECKER.CONFIG_PROBE_VALUES["model_context_window"]
+@pytest.mark.parametrize("key", ["model_context_window", "model_auto_compact_token_limit"])
+def test_token_count_keys_use_an_integer_probe_value(key):
+    value = _CHECKER.CONFIG_PROBE_VALUES[key]
     assert int(value) > 0
 
 
@@ -299,3 +300,24 @@ def test_a_family_that_does_not_resolve_is_an_unresolved_name_with_the_reason(tm
     (probe,) = [p for p in probes if p.is_routing]
     assert probe.kind == "unresolved-model"
     assert "catalog-stale" in probe.extra
+
+
+def test_a_bad_config_key_in_the_flag_catalog_is_caught(tmp_path, monkeypatch, capsys):
+    """The `-c` keys live in several codex-*.md references, not only codex-dispatch.md."""
+    references = tmp_path / "references"
+    references.mkdir()
+    (references / "codex-flag-catalog.md").write_text(
+        "  -c no_such_config_key=<value>\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(_CHECKER, "ORCHESTRATE", tmp_path)
+    policy_path = _write_policy(tmp_path, {"routing": [], "backends": []})
+    monkeypatch.setattr(_CHECKER, "backend_available", lambda _name: True)
+    monkeypatch.setattr(
+        _CHECKER,
+        "probe_codex_config_key",
+        lambda key: (False, f"unknown configuration field `{key}`"),
+    )
+
+    assert _CHECKER.main(["--policy", str(policy_path)]) == 1
+
+    assert "no_such_config_key" in capsys.readouterr().out

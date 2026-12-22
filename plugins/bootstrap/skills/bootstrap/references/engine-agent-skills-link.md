@@ -41,12 +41,13 @@ at `.agents` surfaces as ENOTDIR from that same `lstat`, reported as
 is side-effect-free and returns a `SkillsLinkCheck` naming exactly one of:
 quick-exit (`existing`), a root-scoping skip (`not_worktree`/`not_toplevel`
 -- see the `agent_skills_link` manifest-reference section for why v1 links
-only at the git repository root), an option/Codex/source skip, or
-`fixable`. Only on `fixable` does the engine call
+only at the git repository root), an option/Codex/source skip, a
+failure (`lstat_error`, `not_directory`, `root_check_error`,
+`invalid_option`, `source_read_error`), or `fixable`. Only on `fixable` does the engine call
 `create_agent_skills_link`, which `mkdir`s `.agents` when absent, applies Git/P4
 exclusions, creates the link (real symlink, falling back to an NTFS
 junction on Windows only for the privilege signal, WinError 1314 -- see
-`agent_skills_check._create_link`), and verifies the link itself. The
+`agent_skills_check._create_link`), and verifies the link itself.
 When the fixer reports a failure, the engine reports that failure with the
 fixer's own reason and runs no re-check; when the fixer reports
 `race_existing` (another process created the link first), the engine reports
@@ -78,4 +79,4 @@ Claude Code SessionStart, the user-level Codex SessionStart hook
 (`bootstrap codex-hook`), `bootstrap run`, or `bootstrap run --project-only`. A
 fresh clone opened only in Codex gets no link until that user-level hook is
 installed, which a clean non-console pass does once it detects Codex.
-Search when you need the install conditions of that hook (Step 4e): [engine-project-steps.md](engine-project-steps.md).
+Should read when you need the install conditions of that hook (Step 4e): [engine-project-steps.md](engine-project-steps.md).

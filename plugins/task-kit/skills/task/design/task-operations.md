@@ -37,10 +37,3 @@ update, close, reopen, archive, delete, move, and relocation and removal failure
 [`../references/background-workflows.md`](../references/background-workflows.md) (status),
 [`../references/task-review.md`](../references/task-review.md) (review), and
 [`../references/task-answers-protocol.md`](../references/task-answers-protocol.md) (answers).
-
-`archive` rules that hold in addition to that contract:
-
-- An occupied parking spot refuses, before any write.
-- Where git ignores some or all of the folder, `archive` still records the final state and flags the
-  result `vcs_ignored`. A partly ignored folder stays in place because moving it would take tracked
-  files off their tracked paths with no commit.

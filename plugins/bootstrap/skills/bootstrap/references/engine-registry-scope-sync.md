@@ -87,7 +87,8 @@ indistinguishable from a healthy one; this is the same reasoning that gave rule
   ref is exposed to this too, on any version bump that follows an add. If that
   divergence is observed there, the remediation moves to `bootstrap-stuck-fix`.
 - `_derive_user_record` copies `version` from the source record, which may
-  itself be a chimera or orphan carrying a stale version -- converting a
+  itself be a chimera carrying a stale version (never an orphan: remediation 1
+  has already rewritten any pathless record to user scope) -- converting a
   visibly-malformed state into an invisibly-stale one that no repair rule
   revisits.
 - The synthesized record omits `installedAt` / `lastUpdated` / `source`, which

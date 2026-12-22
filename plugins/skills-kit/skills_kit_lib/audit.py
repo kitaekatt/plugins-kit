@@ -6,7 +6,8 @@ Usage:
 
 Emits a per-row verdict: pass / fail / judgment-required / n/a. Rows flagged
 judgment-required are not deterministic at this level; the agent runs them
-by hand against the contract in md-domain's skill-domain/framework.md.
+by hand against the contract in md-domain's standards/skill-standards.md
+section 6.
 """
 
 from __future__ import annotations

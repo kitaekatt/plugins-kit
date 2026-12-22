@@ -22,6 +22,11 @@ Each element is present for the reason given; several of them fail silently when
   `codex exec`   The NON-INTERACTIVE subcommand. Bare `codex "<prompt>"`
                  launches the TUI, needs a terminal, and dies instantly under
                  run_in_background with `Error: stdin is not a terminal`.
+  `-C <ABSOLUTE root>`
+                 Sets the working root explicitly, because a `cd` in a
+                 backgrounded Bash call does not persist. A relative `-C` with
+                 `--add-dir` voids every writable root (see
+                 [codex-dispatch.md](codex-dispatch.md) "Absolute paths, always").
   `-s workspace-write`
                  The sandbox is the ONLY control in exec mode (see
                  [codex-dispatch.md](codex-dispatch.md) "Exit 0 is not success").

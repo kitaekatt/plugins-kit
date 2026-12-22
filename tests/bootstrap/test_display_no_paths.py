@@ -1,4 +1,4 @@
-"""Enforcement for engine-internals.md's collated-message rule 5.
+"""Enforcement for engine-collated-messages.md's collated-message rule 5.
 
 The rule: "Never put absolute paths or shell command strings in display text.
 Keep the complete entry in `bootstrap.log`."
@@ -341,7 +341,7 @@ class TestNoUnlabelledPathInterpolation:
                 )
 
         assert not offenders, (
-            "rule 5 (engine-internals.md, 'Collated message text'): pass "
+            "rule 5 (engine-collated-messages.md, 'Collated message text'): pass "
             "display=... / _append_detail(..., display=...) so the path or "
             "command stays in the log, or declare an exemption at the site "
             "with `# rule5-exempt: <reason>`:\n  " + "\n  ".join(offenders)

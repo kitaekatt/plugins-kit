@@ -4,7 +4,7 @@ Auditable criteria for deciding whether a plugin in this marketplace is entitled
 impose a workflow opinion on the developers who install it.
 
 The one-line rule, and the summary register of stances this marketplace has chosen to
-impose, live in [plugins/CLAUDE.md](../../plugins/CLAUDE.md) ("The plugin-opinion razor"); the root CLAUDE.md carries a one-line pointer. This document is the detail: the
+impose, live in [plugins/CLAUDE.md](../../plugins/CLAUDE.md) ("The plugin-opinion razor"); the root CLAUDE.md carries a short summary. This document is the detail: the
 numbered criteria, how to detect each one, and worked examples in both directions.
 
 ## The vision

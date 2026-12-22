@@ -14,7 +14,8 @@ states:
    with `exc.name == "katsoft_contracts"`: the katsoft-contracts distribution
    is missing from this venv; declare `katsoft-contracts>=1.0,<2` in the
    plugin's pyproject.toml (bootstrap installs it); updating bootstrap does
-   not fix it.
+   not fix it. The message shown to the user names an update of your plugin,
+   not the manifest.
 3. Too old or stale, when any of these holds:
    - `bootstrap_lib.interrupt_contract` does not import;
    - `SUPPORTED_CONTRACTS` is missing, or your literal is not in it;
@@ -34,6 +35,7 @@ import inspect
 
 REQUIRED_CONTRACT = "plugins-kit.interrupt-contract/v1"
 INTERRUPT_CONTRACT_BOOTSTRAP = "0.137.0"
+PLUGIN_REF = "<your-plugin>@<marketplace>"  # your plugin, as users install it
 
 # Every call your plugin makes, with the exact arguments it passes.
 _CALLS = (
@@ -72,8 +74,8 @@ def _interrupt_contract():
     except ModuleNotFoundError as exc:
         if exc.name == "katsoft_contracts":
             raise MySupportError(
-                "interrupts need katsoft-contracts: declare "
-                "katsoft-contracts>=1.0,<2 in this plugin's pyproject.toml"
+                f"interrupts need katsoft-contracts, which {PLUGIN_REF}'s "
+                f"venv lacks: claude plugin update {PLUGIN_REF}, then restart"
             ) from exc
         raise MySupportError(too_old) from exc
     except ImportError as exc:
@@ -98,7 +100,8 @@ Probe the validator the same way, with a constant of your own for the
 - `llm_kit` does not import: absent. The `katsoft-llm-kit` distribution is
   missing from this plugin's venv; declare `katsoft-llm-kit>=A.B,<N` in the
   plugin's pyproject.toml (bootstrap installs it). Installing the llm-kit plugin
-  does not fix it.
+  does not fix it. As in state 2, the message shown to the user names an update
+  of your plugin.
 - `llm_kit.schema.json_schema` does not import, its
   `SUPPORTED_SUBSETS` is missing or lacks the literal, `check_schema` or
   `validate` is not callable, or `check_schema({}, subset=...)` or

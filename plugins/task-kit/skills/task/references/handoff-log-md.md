@@ -23,4 +23,4 @@ entry to log.md; the substantive content above is the agent's to write.)
 A dated entry is a list line `- YYYY-MM-DD HH:MM: <detail>` in local time;
 these lines are the task's activity history, and the review ranks and dims
 tasks by the newest one. Write the time when you add an entry by hand. A
-date-only entry (`- YYYY-MM-DD: <detail>`) still parses and reads as noon.
+date-only entry (`- YYYY-MM-DD: <detail>`) still parses and reads as noon. Seconds, when present, are dropped.

@@ -1,6 +1,6 @@
 """Collated-message formatting rules (bootstrap_lib/messages.py).
 
-The rules under test are stated in engine-internals.md ("Collated message
+The rules under test are stated in engine-collated-messages.md ("Collated message
 text"): number collated items, keep each within ITEM_MAX, and get there by
 AUTHORING a short label (or dropping a trailing clause at a separator) -- never
 by cutting text off. An item that still overflows is a missing label at its call

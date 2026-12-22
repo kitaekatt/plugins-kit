@@ -20,7 +20,9 @@ collated line carries N items plus a header; past roughly this width it stops
 being a scannable list and becomes a paragraph the user skips -- which is how a
 real remediation offer goes unread. The limit is per *item*, not per line, and
 it applies to **every** collated surface: the display sections, the fix-all
-offer, and the ASK directive alike.
+offer, and the ASK directive alike. One exception: the venv handler's
+locked-file label (end of this document) is longer, because it names the action
+the user must take.
 
 **3. Reach the limit by shortening, never by cutting off.** No `...`, ever. A
 label that stops partway through an identifier is unrecognisable, and the reader
@@ -116,13 +118,16 @@ log, the pass record and the per-item message. The test for the
 exception is whether the reader must retype the string; a path or command they
 only need in order to DIAGNOSE goes to the log.
 
-`tests/bootstrap/test_display_no_paths.py` enforces the rule across the whole
-of `bootstrap_lib`: an AST guard flags any call that appends to a display-bound
-list, or reaches `ctx.action` / `ctx.fail`, with an f-string interpolating a
-path- or command-shaped name and no `display=`. `ok_entries` and
-`quiet_entries` are out of scope by construction, since neither reaches a
-collated line. Declare a deliberate exception at the site -- on the call's own
-lines, or on the line directly above it:
+`tests/bootstrap/test_display_no_paths.py` has an AST guard that scans every
+module in `bootstrap_lib`. It flags an `.append()` on a list whose name contains
+`action`, and a `ctx.action` / `ctx.fail` call without `display=`, when an
+f-string argument directly interpolates a path- or command-shaped name.
+`ok_entries` and `quiet_entries` are out of scope by construction, since neither
+reaches a collated line. Check by hand what the guard does not match:
+`_append_detail()` and `append_rich()` calls without `display=`, messages built
+before the call, names that do not look like a path or command, and literal
+paths. Declare a deliberate exception at the site -- on the call's own lines, or
+on the line directly above it:
 
 ```python
 # rule5-exempt: the install command IS the payload -- the user retypes it

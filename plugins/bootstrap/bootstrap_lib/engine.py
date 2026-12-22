@@ -29,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 from .atomic_write import write_atomic as _write_atomic
 
 # User-facing message text: numbering for collated lines, fits-or-skip label
-# selection instead of truncation. See messages.py / engine-internals.md.
+# selection instead of truncation. See messages.py / engine-collated-messages.md.
 from .messages import item_label as _item_label, numbered as _numbered
 from .records import reprefix as _reprefix
 from .marketplace_name import marketplace_name_for
@@ -10491,7 +10491,7 @@ def _short_label(f, limit=None):
     directive, which flattens every item onto one line) passes
     messages.ITEM_MAX and gets the first candidate that FITS, whole; the long
     ones are skipped rather than cut, so no line ever ends mid-clause. See
-    engine-internals.md, "Collated message text".
+    engine-collated-messages.md, "Collated message text".
     """
     def first_line(value):
         return str(value).splitlines()[0] if value else ""
