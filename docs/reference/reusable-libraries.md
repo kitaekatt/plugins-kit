@@ -64,6 +64,7 @@ Harness layers may add optional native ergonomics, automation, richer presentati
 
 ## Boundary notes
 
+- Cited phrases: keep "Every check must log its outcome" exact in bootstrap's `references/engine-design-principles.md` and in its pointer line in `references/engine-internals.md`; `CLAUDE.md`, `references/manifest-reference.md` and engine modules cite it.
 - Inclusion here means the package is published as a bootstrap shared library (except `llm_kit`, which is a PyPI package), not that every module inside it is a stable public API.
 - An explicit `__all__` or consumer-facing package documentation is the strongest public-surface signal in this repository. Packages without either need a deliberate API decision before compatibility can be assumed.
 - Development-only importable packages that are not declared in `shared_libs` are outside this index because bootstrap does not publish them for cross-plugin consumption.

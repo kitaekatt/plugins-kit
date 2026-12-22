@@ -15,20 +15,7 @@ and its lifecycle, but everything below the work-unit --
 the enumerable menu of next work -- exists only as loose documentary
 convention spread across CLAUDE.md, plan.md, and log.md. There is no verb, no
 contract, and no user-visible vocabulary for "enumerate this task's open
-items, with their states." Evidence and design constraints for this
-deficiency: search
-`docs/planning/awesome-kit-task-system/task-items-evidence.md` for
-"Preamble evidence" (maintainer-only, in the plugins-kit repository; not
-shipped with this plugin).
-
----
-
-## 1. Evidence: how items exist in the wild (observed 2026-07-09)
-
-Evidence supporting this section: search
-`docs/planning/awesome-kit-task-system/task-items-evidence.md` for
-"Section 1: Evidence: how items exist in the wild" (maintainer-only, in the
-plugins-kit repository; not shipped with this plugin).
+items, with their states."
 
 ---
 
@@ -139,11 +126,7 @@ plan" and "Converting a pre-contract folder (one-time)," and
 
 Retiring `GOAL:` blocks removed a competing state carrier. Promotion at
 rotation prevented work recorded only in log prose or CLAUDE.md banners
-from disappearing from the next session's menu. Worked examples for that
-loss-prevention rationale: search
-`docs/planning/awesome-kit-task-system/task-items-evidence.md` for
-"Section 7 worked examples" (maintainer-only, in the plugins-kit repository;
-not shipped with this plugin).
+from disappearing from the next session's menu.
 
 The implemented empty-block scaffold is in
 [init.py](../scripts/task_system/init.py), `_PLAN_MD_TEMPLATE`.
@@ -164,13 +147,6 @@ that parsed menu in status supplied the summarizer with the same substrate:
 [task-validation.md](task-validation.md). Must read when changing a task_items
 error or warning.
 
-## 10. Test case: a converted task folder
-
-Full worked conversion for this test case: search
-`docs/planning/awesome-kit-task-system/task-items-evidence.md` for
-"Section 10: Test case" (maintainer-only, in the plugins-kit repository; not
-shipped with this plugin).
-
 ## 11. What this deliberately does not add
 
 - **No item lifecycle verbs** (no item-close/item-work): editing plan.md IS
@@ -182,10 +158,3 @@ shipped with this plugin).
 - **No new priority scale, no dependency graph, no per-item files.**
 - **No `update` CLI flags for items** (revisit only if hand-editing proves
   error-prone in practice; validate catches malformed edits either way).
-
-## 12. Implementation sketch
-
-Implementation sketch: search
-`docs/planning/awesome-kit-task-system/task-items-evidence.md` for
-"Section 12: Implementation sketch" (maintainer-only, in the plugins-kit
-repository; not shipped with this plugin).

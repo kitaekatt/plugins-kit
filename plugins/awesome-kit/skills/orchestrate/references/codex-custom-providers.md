@@ -63,8 +63,10 @@ the same shape as `windows.sandbox="unelevated"` in the one-line command
 `env_key="<VAR>"` inside the provider block; the variable must be set in the
 launching environment.
 
-`--oss` and `--local-provider` accept only `lmstudio` and `ollama`, so the
-explicit `-c` path is the sanctioned route to any other server.
+`--oss` and `--local-provider` accept only `lmstudio` and `ollama`, so any
+other server takes the explicit `-c` path. dispatch.py has no option for a
+custom provider, so this hand-written command is an exception to
+[codex-dispatch.md](codex-dispatch.md) "One way to launch".
 
 ## Operational notes
 

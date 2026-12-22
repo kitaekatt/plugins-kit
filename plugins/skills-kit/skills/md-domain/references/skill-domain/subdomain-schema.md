@@ -48,7 +48,7 @@ scope_axes:
 
 A readback rule for restating a user's request in canonical vocabulary before executing it. The readback doubles as a confirmation prompt: the user sees the agent's interpretation and can correct before any side effect lands.
 
-The string carries placeholders that resolve from context (e.g. `<entity_id>`, `<operation>`, `<scope>`). The agent fills the placeholders, restates the request, and proceeds.
+The string carries placeholders that resolve from context (e.g. `<entity_id>`, `<operation>`, `<scope>`). The agent fills the placeholders, restates the request, and executes it only after the user confirms.
 
 ```yaml
 canonical_phrasing: |

@@ -613,11 +613,11 @@ reference_skill:
       summary: Layered configs merge by identity key for arrays, deep-merge for objects, override for scalars.
       keywords: [merge semantics, union, identity key, deep merge, path entries, scalar override]
       detail: |
-        - Arrays (tools, plugins, marketplaces): unioned by identity key (name, ref). Same identity in multiple layers is DEEP-merged -- a user override for `tools[name=jq].download[macos-arm64].url` keeps every other download key and the sha256 intact. Higher priority wins at any leaf.
+        - Arrays (tools, plugins, marketplaces): unioned by identity key (name, ref). Same identity in multiple layers is DEEP-merged -- a user override for `tools[name=jq].download[macos-arm64].url` keeps every other download key and the sha256 a lower layer declared. Higher priority wins at any leaf.
         - Objects (venv, config): deep-merged; higher priority wins for conflicts.
         - path_entries: string-list union, deduplicated, order preserved.
         - Scalars: higher priority wins.
-        Layered configs are merged before plugin bootstrap.json files are processed.
+        Layered configs merge with each other and are processed before plugin bootstrap.json files, which are never merged with them (references/layered-overrides.md).
   groupings:
     - name: engine_behavior
       keywords: [engine, session start, processing order, messages, remediation flow, update, harvest, restart, claude --resume, reset the cooldown, bootstrap command, is a pass running, run from the terminal]
