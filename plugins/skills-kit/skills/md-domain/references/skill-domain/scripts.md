@@ -124,15 +124,13 @@ python -m skills_kit_lib.tag <path-to-SKILL.md> <skill-type> --force
 
 ## HTML hierarchy report
 
-The interactive HTML hierarchy report ships with the `md-domain` skill's `audit_skill` lane (the umbrella for skill analysis, reports, and fixes; reached via `/md-domain audit skill`). Since v0.7.0 the renderer (`render_html(corpus)`) sits in `skills-kit/skills/md-domain/scripts/skill_hierarchy_report.py` and is invoked via the `hierarchy` subcommand:
+The interactive HTML hierarchy report ships with the `md-domain` skill's `audit_skill` lane (the umbrella for skill analysis, reports, and fixes; reached via `/md-domain audit skill`). The renderer (`render_html(corpus)`) sits in `skills-kit/skills/md-domain/scripts/skill_hierarchy_report.py` and is invoked via the `hierarchy` subcommand:
 
 - `/md-domain audit skill hierarchy` -- write `<project-root>/tmp/skill-hierarchy.html` and echo the path.
 - `/md-domain audit skill hierarchy <path>` / `/md-domain audit skill hierarchy -` -- explicit path / stdout.
 - `(cd plugins/skills-kit && "${BOOTSTRAP_PROJECT_PYTHON:-${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}}" skills/md-domain/scripts/skill_hierarchy_report.py [...flags])` -- direct invocation for dev iteration from a synced dev tree (`uv sync --extra dev` once first; default output `<project-root>/tmp/skill-hierarchy.html`).
 
 See `report-usage.md` (in this same skill-domain/ directory) for the full reference, including the companion `roster` subcommand for the markdown view.
-
-The `skill-report` slash command from 0.6.x has been retired -- both reports moved under the skill-audit lane (now the `audit_skill` lane) because the namespace covers analysis broadly (single-skill audits, corpus-wide reports, future auto-fixes); skill-audit's own slash command was later collapsed into the `/md-audit` front door, and that front door dissolved in turn into `/md-domain audit skill` at the phase-3 restructure.
 
 The hierarchy is three levels deep:
 
@@ -174,12 +172,4 @@ The helper does not read CLAUDE.md, does not walk cwd-downward (the audit-flow `
 
 When extending the heuristics (new structural marker, new type signal), modify `markdown_heuristics.py` first, then add the row to whichever consumer needs the new signal.
 
-[Remediation content-loss check](check-content-loss.md). Must read when running audit-lane.md Step 5a.
-
-## Calibration history
-
-The scripts are v1. Friction surfaced during smoke-testing on existing plugins-kit skills will feed Phase 4 calibration:
-
-- The skill-authoring SKILL.md itself classifies as mixed-type because its orientation sections include ordered steps and a "recognize and split" callout. This is the SSOT-extension orientation-summary case in action -- the script flags for judgment, not for failure.
-- The cache-report SKILL.md classifies as `indeterminate` because its content uses formatting the heuristics don't yet recognize (e.g. user-objective descriptions without ordered-list steps). Phase 4 audits will surface whether this is a heuristic gap or a genuine gap in the skill's structure.
-- The bootstrap SKILL.md scores tied between technique-content and reference-content. It declares reference-skill but contains both shapes. This is a real mixed-type finding, separate from script calibration.
+[Remediation content-loss check](check-content-loss.md). Must read when running audit-lane-remediate.md Step 5a.

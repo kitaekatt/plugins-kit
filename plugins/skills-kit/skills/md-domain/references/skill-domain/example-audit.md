@@ -67,7 +67,7 @@ but the skill's content also includes substantial reference material
 
 **Not well-formed** as a discipline-skill under the strict contract:
 - 2 of 3 required blocks fail
-- 4 of 7 required patterns fail or partial
+- 6 of 7 required patterns fail or partial (3 fail, 3 partial)
 - 2 prohibited patterns are present (with ambiguity)
 
 The audit also flags this as a **mixed-type skill** under the audit's
@@ -121,4 +121,4 @@ framework versions.
 5. **Mixed-type skills are likely common.** writing-skills is one. The
    framework's mixed-type-flag rule should probably be promoted from a
    late audit step to a more prominent position. **Applied in framework
-   v1: the auditing section now opens with a mixed-type-check preamble.**
+   v1: the auditing section opens with a mixed-type-check preamble.**

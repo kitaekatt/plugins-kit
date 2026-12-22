@@ -27,7 +27,7 @@ Redirectors are pointers, and pointers get referenced from places the on-disk as
 
 ### Known reference channels
 
-What the skill sees in the current implementation:
+What the skill sees:
 
 - **Hard refs in other `.uasset` files** -- caught by phase-1 discovery via the UE asset registry. The redirector's own referencer list comes from here. Reliable for assets that import each other through standard UE serialization.
 - **Soft object paths in other `.uasset` files** -- also caught by phase-1 discovery (the asset registry tracks soft refs). Phase 4's `rename_referencing_soft_object_paths` handles the rewrite.
@@ -94,9 +94,8 @@ P4 calls use two independent optional budgets. Set
 `changes`. Set `UNREAL_KIT_P4_MUTATION_TIMEOUT_S` for `change`, `edit`,
 `delete`, and `reopen`. Values must be finite and positive. An explicit
 `run_p4(..., timeout_s=...)` value takes precedence over either environment
-setting. If a setting is unset, the historical unbounded subprocess behavior
-is preserved. That legacy behavior is not a guarantee that a command will
-finish, so unattended use must supply both budgets.
+setting. If a setting is unset, the subprocess is unbounded. Unbounded runs
+are not guaranteed to finish, so unattended use must supply both budgets.
 
 The commandlet runner accepts the independent optional
 `--commandlet-timeout <seconds>` budget. A timed-out query fails closed. A
@@ -107,8 +106,7 @@ follow-up action. These budgets do not bound the raw P4 retry command in the
 Phase 4 tail; that command runs after the UE process exits.
 
 For each Phase 1 or Phase 4 runner invocation below, set the optional argument
-array once in the shell. Leave the variable unset to preserve the legacy
-unbounded behavior:
+array once in the shell. Leave the variable unset for an unbounded run:
 
 ```bash
 ue_timeout_args=()
@@ -130,7 +128,7 @@ The skill takes up to two positional args: an optional **mode keyword** and an o
 
 Anything that isn't the literal string `orphaned_safe` is treated as a scope. The mode keyword, if present, must come first.
 
-Future mode keywords (e.g. `fix_up_safe` to skip the orphan path, `referenced_broken` to dump a manual-cleanup report) plug into this same table -- add a row, branch the affected phases.
+Further mode keywords (e.g. `fix_up_safe` to skip the orphan path, `referenced_broken` to dump a manual-cleanup report) plug into this same table -- add a row, branch the affected phases.
 
 ## Common operations (printed when invoked with no args)
 
@@ -204,7 +202,7 @@ mkdir -p tmp/redirectors
 MSYS_NO_PATHCONV=1 SCOPE="${1:-/Game}" \
   "${CLAUDE_PLUGIN_ROOT}/skills/ue-python-api/scripts/ue-runner.cmd" \
   "${CLAUDE_SKILL_DIR}/scripts/discover_redirectors.py" \
-  "${ue_timeout_args[@]}" \
+  ${ue_timeout_args[@]+"${ue_timeout_args[@]}"} \
   --copy-output tmp/redirectors/
 ```
 
@@ -318,7 +316,7 @@ For the fix-up safe set, use `safe_filtered.json` from Phase 3.5, NOT the raw `s
 SAFE_JSON="$PWD/tmp/redirectors/safe_filtered.json" \
   "${CLAUDE_PLUGIN_ROOT}/skills/ue-python-api/scripts/ue-runner.cmd" \
   "${CLAUDE_SKILL_DIR}/scripts/apply_fixups.py" \
-  "${ue_timeout_args[@]}"
+  ${ue_timeout_args[@]+"${ue_timeout_args[@]}"}
 ```
 
 For the orphaned safe set (delete-only), point `SAFE_JSON` at `orphaned_filtered.json` from Phase 3.5. The script auto-detects the input shape and switches to delete-only mode:
@@ -327,7 +325,7 @@ For the orphaned safe set (delete-only), point `SAFE_JSON` at `orphaned_filtered
 SAFE_JSON="$PWD/tmp/redirectors/orphaned_filtered.json" \
   "${CLAUDE_PLUGIN_ROOT}/skills/ue-python-api/scripts/ue-runner.cmd" \
   "${CLAUDE_SKILL_DIR}/scripts/apply_fixups.py" \
-  "${ue_timeout_args[@]}"
+  ${ue_timeout_args[@]+"${ue_timeout_args[@]}"}
 ```
 
 To prepend a project-specific CL tag (e.g. for naming conventions like `[Mix, Tool]`), pass it via env:
@@ -336,7 +334,7 @@ To prepend a project-specific CL tag (e.g. for naming conventions like `[Mix, To
 CL_DESC_SUFFIX="[Mix, Tool]" SAFE_JSON="$PWD/tmp/redirectors/safe_filtered.json" \
   "${CLAUDE_PLUGIN_ROOT}/skills/ue-python-api/scripts/ue-runner.cmd" \
   "${CLAUDE_SKILL_DIR}/scripts/apply_fixups.py" \
-  "${ue_timeout_args[@]}"
+  ${ue_timeout_args[@]+"${ue_timeout_args[@]}"}
 ```
 
 The apply script does (fix-up mode):
@@ -393,7 +391,7 @@ If there are blocked redirectors, suggest: **"Tell the blocked users to run `/fi
 - **Phase-4 validation mismatch:** if `p4 opened -c <CL>` doesn't match the expected set, abort and tell the user. Do NOT call `fixup_referencers` against an unverified CL.
 - **fixup_referencers reports failures:** UE returns a failure list; note them in the manifest. The CL still contains the partial fixup. The user can decide whether to submit or revert.
 - **Re-running mid-fix:** if there's already a pending CL with description starting `Fix up redirectors:`, refuse phase 4 and ask the user to either submit/revert that one first, or pass `--force-new-cl`.
-- **UE file-lock errors during `p4 delete`:** UE has been observed to keep Windows file handles open on referencer packages even after `delete_asset` and a GC pass. The apply script catches the OS-level lock errors -- the Windows P4 client emits the message as "being used by another process" (note: not the older "in use by another process"), and "access is denied" is the generic fallback -- per file, writes the affected paths to `redirectors_lock_retry_<CL>.txt`, and prints the exact `p4 -x - delete -c <CL>` command to run after the commandlet exits. **Empirically the locked files are still on disk when the commandlet exits** (UE held the handle long enough that the disk-delete never finished), so the retry uses `p4 delete` (which marks the depot delete and removes the local file in one step), NOT `p4 reconcile` (which would see an unchanged local file and do nothing). If a future UE version actually finishes the on-disk delete before exiting, `p4 delete` will error per-file with "file not found" -- in that case fall back to `p4 -x - reconcile -c <CL> < <list>` against the same list.
+- **UE file-lock errors during `p4 delete`:** UE has been observed to keep Windows file handles open on referencer packages even after `delete_asset` and a GC pass. The apply script catches the OS-level lock errors -- the Windows P4 client emits the message as "being used by another process" (note: not "in use by another process"), and "access is denied" is the generic fallback -- per file, writes the affected paths to `redirectors_lock_retry_<CL>.txt`, and prints the exact `p4 -x - delete -c <CL>` command to run after the commandlet exits. **Empirically the locked files are still on disk when the commandlet exits** (UE held the handle long enough that the disk-delete never finished), so the retry uses `p4 delete` (which marks the depot delete and removes the local file in one step), NOT `p4 reconcile` (which would see an unchanged local file and do nothing). If a future UE version actually finishes the on-disk delete before exiting, `p4 delete` will error per-file with "file not found" -- in that case fall back to `p4 -x - reconcile -c <CL> < <list>` against the same list.
 - **Level redirectors (`.umap`):** the classifier snapshots the complete
   on-disk pair, including `.umap`-native packages where only the map exists.
   Apply revalidates that snapshot before creating a CL, so a newly appearing

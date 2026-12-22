@@ -34,6 +34,9 @@ _spec = importlib.util.spec_from_file_location("gen_code_review_skills_effort", 
 gen = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gen)
 
+SHIPPED_PROFILES = (
+    REPO_ROOT / "plugins" / "bootstrap" / "bootstrap_lib" / "code_review" / "defaults" / "review_profiles.yaml"
+)
 VCS = ("git", "p4")
 KIT = {"git": "git-kit", "p4": "p4-kit"}
 
@@ -250,17 +253,33 @@ def _example_blocks(ref: str) -> list[dict]:
 
 @pytest.mark.parametrize("vcs", VCS)
 def test_worked_overrides_use_the_entry_shape_with_a_level_placeholder(vcs: str) -> None:
+    """A worked override restates a reviewer's whole model list, so it leaves the
+    effort to the user (at least one `<level>` placeholder) and copies every other
+    entry from the shipped table unchanged."""
     examples = _example_blocks(gen.render_configuration(vcs))
     assert len(examples) >= 3
+    shipped = {
+        (profile["id"], reviewer["name"]): reviewer["model"]
+        for profile in yaml.safe_load(SHIPPED_PROFILES.read_text(encoding="utf-8"))["profiles"]
+        for reviewer in profile["reviewers"]
+    }
     for example in examples:
         for profile in example.get("profiles", []):
             for reviewer in profile["reviewers"]:
                 assert "effort" not in reviewer, "lane-level effort was removed"
-                assert isinstance(reviewer["model"], list) and reviewer["model"]
-                for entry in reviewer["model"]:
+                model = reviewer["model"]
+                assert isinstance(model, list) and model
+                for entry in model:
                     assert set(entry) == {"id", "effort"}, entry
-                    assert entry["effort"] == "<level>", (
-                        "worked examples choose no effort value; the user picks it"
+                assert any(entry["effort"] == "<level>" for entry in model), (
+                    "worked examples choose no effort value; the user picks it"
+                )
+                fixed = [entry for entry in model if entry["effort"] != "<level>"]
+                table = shipped.get((profile["id"], reviewer["name"]), [])
+                for entry in fixed:
+                    assert entry in table, (
+                        f"{profile['id']}/{reviewer['name']}: {entry} is not the shipped entry; "
+                        "a worked example copies the entries it does not change"
                     )
 
 

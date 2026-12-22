@@ -4,7 +4,7 @@
 > into md-domain as `references/cohesion-principles.md`, 2026-07-29).
 
 Decision provenance for the cohesion-principles skill (the placement spine).
-The canonical content lives in SKILL.md; this file records the decisions about
+The canonical content lives in `references/cohesion-principles.md` (formerly the skill's SKILL.md); this file records the decisions about
 the skill's own shape so they do not bleed into the SKILL.md body.
 
 ```yaml
@@ -15,7 +15,7 @@ claude_md:
     covers:
       - shape decisions about the cohesion-principles SKILL.md itself
     excludes:
-      - the placement framework content (lives in SKILL.md)
+      - the placement framework content (lives in references/cohesion-principles.md)
   insights:
     - id: crp_verdict_keep_whole
       keywords: [crp verdict, no references dir, over threshold, keep whole, split evaluated, tool-call doubling, dec-11]
@@ -40,7 +40,7 @@ claude_md:
         discussion before this one was settled (rationale in
         tmp/improve-md-audit/log.md -- gitignored working task); the
         surviving form is the one whose steps are each auditable (see
-        skill_packaging_razor.declared_evidence in SKILL.md). The
+        skill_packaging_razor.declared_evidence in references/cohesion-principles.md). The
         declared_evidence fields it names on folded techniques are a
         documentation contract; mechanical checking of those fields is
         part of the planned md-domain restructure, not shipped with the

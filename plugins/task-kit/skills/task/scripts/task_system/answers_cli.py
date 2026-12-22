@@ -1,6 +1,6 @@
 """``task-kit answers``: the command line of the task answers engine.
 
-Contract: ``skills/task/references/task-export-protocol.md``, section "Answers commands" (normative). The
+Contract: ``skills/task/references/task-answers-protocol.md``, section "Answers commands" (normative). The
 stdout, stderr, exit-code and error-code rules are the export's (``export_cli``): every outcome this module
 handles writes exactly one JSON document and a newline to stdout, and stderr carries human diagnostics only.
 

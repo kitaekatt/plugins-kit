@@ -2391,7 +2391,7 @@ class TestCodexDispatchDocMatchesTheShippedCommand:
 
     def test_doc_names_its_command_source(self):
         text = self._REF_PATH.read_text(encoding="utf-8")
-        assert "Command source: `llm_kit.adapters.harness_adapters.CodexAdapter`" in text
+        assert "Command source: `llm_kit.adapters.codex_command.build_codex_exec_argv`" in text
 
 
 # --------------------------------------------------------------------------

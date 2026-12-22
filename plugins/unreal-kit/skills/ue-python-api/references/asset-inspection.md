@@ -56,12 +56,12 @@ def print_class_hierarchy(asset_path):
     while cls:
         chain.append(cls.get_name())
         cls = cls.get_super_class()
-    unreal.log(" → ".join(chain))
+    unreal.log(" -> ".join(chain))
 ```
 
 ## Blueprint Asset Inspection
 
-Blueprint assets need special handling — they are `UBlueprint` wrapping a generated class:
+Blueprint assets need special handling -- they are `UBlueprint` wrapping a generated class:
 
 ```python
 bp = unreal.EditorAssetLibrary.load_asset('/Game/Blueprints/BP_MyActor')
@@ -105,7 +105,7 @@ def list_subobjects(asset_path):
             unreal.log(f"  Component: {comp.get_name()} ({comp.get_class().get_name()})")
 ```
 
-## Asset Metadata (Fast — No Full Load)
+## Asset Metadata (Fast -- No Full Load)
 
 ```python
 registry = unreal.AssetRegistryHelpers.get_asset_registry()

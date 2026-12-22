@@ -28,7 +28,7 @@ claude_md:
       - SSOT discipline between glossary, framework, schemas, and the scripts directory
     excludes:
       - validator / audit / classify / tag script internals (covered by skills_kit_lib/CLAUDE.md)
-      - per-plugin-dependency posture (covered by plugins-kit/CLAUDE.md and ${CLAUDE_PLUGIN_ROOT}/CLAUDE.md)
+      - per-plugin-dependency posture (covered by plugins-kit/CLAUDE.md and skills-kit's own CLAUDE.md)
       - per-skill SKILL.md insights for other skills
   insights:
     - id: dec_1_form_choice_bias_structured
@@ -61,6 +61,11 @@ claude_md:
 
         Codified in: glossary.md (Audience-Claude entry, Form choice subsection);
         framework.md (Content-form choice section).
+
+        Relocated from framework.md content_form_choice.note_on_old_default
+        (SR-4 remediation): "The previous default ("if unclear, prose") was
+        wrong-direction for an Audience-Claude framework. Structure is the
+        default; prose is the documented exception."
       origin: |
         Audit-prep work unit 2026-04-29. Surface: review of plugins-kit's advocated
         principles against its own canonical content (framework advocated
@@ -88,7 +93,7 @@ claude_md:
         (output-shape contract) that stays as an optional companion field, not a
         substitute.
 
-        Implementation: skills_kit_lib/schemas/skill_types.py TECHNIQUE_SKILL_SCHEMA now requires steps: with min_len
+        Implementation: skills_kit_lib/schemas/skill_types.py TECHNIQUE_SKILL_SCHEMA requires steps: with min_len
         1 on every technique. trigger_model is metadata. output_template: is optional
         with a note clarifying it's a companion to steps. The trigger-model conditional
         was dropped from framework.md technique-skill row; audit.py and classify.py
@@ -145,7 +150,7 @@ claude_md:
         cannot be promoted to documented optional fields. anti_patterns: is the first
         such promotion. Authors can still add an inline anti-patterns list under any
         skill type as an extra (per Dec-3), but technique_skill and discipline_skill
-        now carry a recommended structured shape with the keys id / name / keywords /
+        carry a recommended structured shape with the keys id / name / keywords /
         why_it_seems_right / why_it_is_wrong / alternative.
 
         The promotion exists because anti-patterns are the canonical example of "structure
@@ -158,7 +163,7 @@ claude_md:
         do X" bullets without rationalization counters cannot survive a pressure test.
 
         Codified in: skills_kit_lib/rule_fragments.py ANTI_PATTERNS_RULE (constant, reused by both schemas);
-        framework.md schemas_are_floors.promoted_extensions block listing the new field
+        framework.md schemas_are_floors.promoted_extensions block listing the anti_patterns: field
         and its rationale.
       origin: |
         Phase 4.6 P4 work (2026-04-30). Surface: the session dialog that named four new
@@ -212,7 +217,7 @@ claude_md:
         plan is parked as a reference artifact, not a live workstream.
 
         Codified in: yaml-refactor-design-spec.md Y7 section marked superseded;
-        project-plan.md P7 row marked killed and Phase 4.6 closed; new "Phase 6
+        project-plan.md P7 row marked killed and Phase 4.6 closed; a "Phase 6
         -- Post-rollout optimizations" section in project-plan.md queues the
         intelligent-YAML-navigation work.
     - id: dec_6_capability_skill_type_and_layering
@@ -250,7 +255,7 @@ claude_md:
         (unit) -> capability-skill (type that aggregates them).
 
         L1/L2/L3 content layering principle ships in the same change as a
-        new framework section. The principle is general (applies to any
+        framework section. The principle is general (applies to any
         skill with multi-load-level potential) but most load-bearing for
         capability-skills (which have significant L1 territory because
         the wrapped thing is used widely). The schema's required
@@ -286,12 +291,17 @@ claude_md:
         anti-patterns need a visibility criterion at their own grain, not
         just at the major-content grain.
 
-        Rule codified verbatim in framework.md, "Visibility criterion for
-        examples and anti-patterns" section (under the L1/L2/L3 content
-        allocation block): L1 if COMMON (frequency dominates), L2 if
+        Rule codified in ../standards/skill-standards.md section 3.2,
+        "Visibility criterion for examples and anti-patterns": L1 if COMMON (frequency dominates), L2 if
         DIRECTLY RELATED to why the agent invokes the skill (trigger-
         relevance dominates frequency when both fire), L3 if ESOTERIC
         (specificity dominates).
+
+        Relocated from framework.md's "Visibility criterion" counter-worked-
+        example (SR-4 remediation): "The audit surfaced that the framework
+        named the levels but did not articulate the visibility-decision
+        criterion at the example/anti-pattern grain; this section closes that
+        gap."
       origin: |
         Surface: a tool-wrapper skill layering audit (April 2026) found 5
         of 7 SKILL.md gotchas should have been in CLAUDE.md (frequency
@@ -321,8 +331,8 @@ claude_md:
         TaskCreate, a scratch file) at the start of the procedure -- either
         satisfies the underlying goal of preventing premature completion
         claims; the markdown syntax is one path, not the only one. Rule
-        codified verbatim in framework.md's conditionally-required-patterns
-        row for technique-skills (explicit step-tracking).
+        codified in ../standards/skill-standards.md section 2.4
+        (explicit step-tracking).
 
         Implementation:
         - framework.md technique-skill table row + conditional_requirements
@@ -464,7 +474,7 @@ claude_md:
       detail: |
         The three-principle tension (context efficiency vs tool-call efficiency vs
         size threshold) and the worked CRP-pass / CRP-fail split shapes are owned by
-        framework.md -- see "CRP is the test for L2 -> L3 splits". The decision-specific
+        ../standards/skill-standards.md section 3.1 -- see "CRP is the test for L2 -> L3 splits". The decision-specific
         delta: the >500-line / >3000-token threshold is a SIGNAL that triggers
         evaluation, not a verdict that mandates a split; CRP gates the split.
 
@@ -538,8 +548,8 @@ claude_md:
         Codified in: skills_kit_lib/schemas/skill_types.py CAPABILITY_SKILL_SCHEMA `subdomain_config`
         block; framework.md capability-skill required-blocks row
         (subdomain_config: noted as optional with cross-reference);
-        glossary.md new `subdomain_config` record under Patterns >
-        Procedural composition; references/subdomain-schema.md (new) with
+        glossary.md `subdomain_config` record (added 2026-05-01) under Patterns >
+        Procedural composition; references/subdomain-schema.md (added 2026-05-01) with
         per-field definitions, two worked examples, and audit hooks.
       origin: |
         Surface: dialog-domain extraction audit (2026-05-01) flagged the
@@ -577,9 +587,8 @@ claude_md:
         sub-trigger.
 
         Rule, consequences table, and the /skill-audit hierarchy hook
-        codified verbatim in framework.md, "When to consolidate skills into
-        a domain (the merge direction)" section, under the L1/L2/L3 content
-        allocation block.
+        codified in ../standards/skill-standards.md section 4.3, "When to
+        consolidate skills into a domain (the merge direction)".
       origin: |
         Surface: a repository domain-structure design session (2026-05-30)
         that pulled back from "should these specific skills merge" to "what
@@ -613,14 +622,25 @@ claude_md:
 
         Decision: a reference cited by 2+ sibling domains stays standalone,
         exactly as a pattern-skill does, and every consuming domain cites
-        it -- structurally a pattern in the merge table's sense. Live
-        example: cohesion-principles (placement CCP/CRP/ADP) is cited by
-        both md-authoring and md-audit; folding it into either would orphan
-        the other.
+        it -- structurally a pattern in the merge table's sense. Example at
+        decision time (expired; see the relocated worked example below):
+        cohesion-principles (placement CCP/CRP/ADP) was cited by both
+        md-authoring and md-audit, so folding it into either would have
+        orphaned the other.
 
-        Rule and test codified verbatim in framework.md, "Shared references
-        across sibling domains stay standalone" section, under the
-        merge-direction block.
+        Rule and test codified in ../standards/skill-standards.md section
+        4.4, "Shared references across sibling domains stay standalone".
+
+        Relocated from that framework.md section's historical worked example
+        (SR-4 remediation): `cohesion-principles` (placement: CCP/CRP/ADP) was
+        cited by both `md-authoring` (placement while authoring) and `md-audit`
+        (placement criteria while auditing) -- two sibling domains -- so it
+        stayed a standalone reference-skill rather than folding into either.
+        That justification expired when the two domains merged into
+        `md-domain` (the phase-3 restructure): with a single consuming domain,
+        cohesion-principles folded in as an ordinary reference doc, per
+        decision 5's retirement of the standalone-reference-skill type
+        wherever a domain exists to host the content.
       origin: |
         Surface: the skills-kit verb x artifact reorg design session (2026-05-31);
         P1 re-read of the framework merge table (lines ~269-291) found it did not
@@ -647,10 +667,10 @@ claude_md:
         specializations that are still that artifact plus a contract -- skill is-a
         md + the SKILL.md contract; claude_md is-a md + the CLAUDE.md contract. A
         domain organized along this axis routes by artifact specialization rather
-        than by operation: md-authoring indexes skill-authoring (the skill
-        specialization) and claude-md-authoring (the claude-md specialization); the
-        shared general-md content lives as the domain's own reference, inherited by
-        every member.
+        than by operation: at decision time md-authoring indexed skill-authoring (the
+        skill specialization) and claude-md-authoring (the claude-md
+        specialization); the shared general-md content lived as the domain's own
+        reference, inherited by every member.
 
         This COMPOSES with merge-by-subject, it does not compete. A domain may group
         members along either axis -- by operation (technique/audit doers over one
@@ -659,8 +679,17 @@ claude_md:
         sub-trigger (here "which artifact") so a typical invocation loads the domain
         plus one member.
 
-        Codified in: framework.md new section "Specialization by artifact (a second
-        merge axis)" under the merge-direction block.
+        Codified in: ../standards/skill-standards.md section 4.5,
+        "Specialization by artifact (a second merge axis)".
+
+        Relocated from that framework.md section (SR-4 remediation), the
+        historical example: pre-restructure, `md-authoring` indexed
+        `skill-authoring` and `claude-md-authoring` as member sub-domains, one
+        per artifact. Since the phase-3 restructure (2026-07-29), `md-domain`
+        expresses the same specialization flatter
+        -- as artifact columns in its verb x artifact dispatch table rather than
+        as nested member domains -- with the general-`md` content living as the
+        domain's own shared references, loaded by every lane.
       origin: |
         Surface: the skills-kit verb x artifact reorg design session (2026-05-31) --
         the target tree was a specialization hierarchy the merge table did not name.
@@ -689,16 +718,24 @@ claude_md:
         router loads itself plus exactly one sub-domain) vs force-co-load
         (NEST, prohibited), not whether the member is itself a domain; a
         union's sub-domain member may legitimately carry `type:
-        domain-skill`. This is what licenses md-authoring (broader union
-        domain) over skill-authoring (kept whole as a domain-skill) +
-        claude-md-authoring via index.members[], and the parallel md-audit.
+        domain-skill`. At decision time this licensed md-authoring (broader
+        union domain) over skill-authoring (kept whole as a domain-skill) +
+        claude-md-authoring via index.members[], and the parallel md-audit
+        (all later folded into md-domain; see the relocated example below).
         Refines, does not delete, dec_13's "domain never nests" cell.
 
-        Rule, the two sub-domain backings (reference sub-area vs member
-        skill), and the worked example codified verbatim in framework.md,
-        merge-table `domain` row (rewritten union-vs-nest) + new section
+        Rule and the two sub-domain backings (reference sub-area vs member
+        skill) codified in ../standards/skill-standards.md: the merge-table
+        `domain` row in section 4.3 (rewritten union-vs-nest) + section 4.6,
         "Broader union domains over sub-domains (union vs nest)"; the two
         backings also documented in domain-layering.md.
+
+        Relocated from that framework.md section's worked example (SR-4
+        remediation): the union-of-member-domains form this example once
+        illustrated -- `md-authoring` routing to `skill-authoring` and
+        `claude-md-authoring` as `index.members[]` -- was folded away in the
+        md-domain restructure; the selective-dispatch discipline it taught
+        survives as the dispatch table's own rule.
       origin: |
         User correction during the reorg (2026-05-31): "domains do not nest, but we
         can have a broader domain so it's a union not a nest" + "domains can have
@@ -722,7 +759,7 @@ claude_md:
         files, authored twice to satisfy both, guaranteed to drift. Resolution:
         the schema is the single authority (consistent with ssot_canonical_split
         -- schemas win); domain-layering.md's routing behaviors (greeting menu,
-        argument dispatch, overview detection) now consume the index: block
+        argument dispatch, overview detection) consume the index: block
         directly (id = identifier, summary = menu line, keywords = routing cues,
         path = deeper doc). A parallel sub_domains: block is itself an audit
         finding. The layering audit hooks and both worked examples were rewritten
@@ -742,7 +779,7 @@ claude_md:
         - tools tests path
         - skill-shipped tests convention
         - resolve check
-      summary: "New portable unit asset_dependencies: ({path, consumer?, purpose, invariant?}) declares repo files a skill consumes at RUNTIME (bundled scripts, tool-args examples) -- an edge invisible to md-citation checks. audit.py resolves every declared path (skill dir, then project root); a move/rename FAILs the consumer's audit instead of breaking silently. The invariant field carries the mirrors-style sync contract a bundled script must uphold against a doc section. domain_skill tools[] gains an optional tests path (resolved the same way); convention: skill-shipped script tests live next to the script under scripts/, stdlib-only, and the project's test inventory names skill test roots alongside the main suite."
+      summary: "Portable unit asset_dependencies: ({path, consumer?, purpose, invariant?}) declares repo files a skill consumes at RUNTIME (bundled scripts, tool-args examples) -- an edge invisible to md-citation checks. audit.py resolves every declared path (skill dir, then project root); a move/rename FAILs the consumer's audit instead of breaking silently. The invariant field carries the mirrors-style sync contract a bundled script must uphold against a doc section. domain_skill tools[] gains an optional tests path (resolved the same way); convention: skill-shipped script tests live next to the script under scripts/, stdlib-only, and the project's test inventory names skill test roots alongside the main suite."
       detail: |
         Two stress-test gaps, one mechanism. Gap 5: a workflow script consumed a
         reference owned by a SIBLING skill (right design -- the asset stays with
@@ -842,7 +879,7 @@ claude_md:
         still discriminates. Document audit and code review are both audits and
         remain separately named.
 
-        Why the guard is written down rather than left inferable: today the CV-8
+        Why the guard is written down rather than left inferable: as of 2026-08-09 the CV-8
         boundary -- md-domain INFORMS code review and must never identify code
         issues -- is carried by two different WORDS over two different SUBJECTS
         (md-domain audits documents; git-kit and p4-kit review diffs). Unifying the
@@ -856,13 +893,13 @@ claude_md:
 
         KNOWN COLLISION (RESOLVED) -- "generated" was already occupied, in the
         OPPOSITE sense. cohesion-principles.md defined the per-artifact role
-        `generated_artifact` (now `machine_emitted_artifact`) as machine-emitted and
+        `generated_artifact` (renamed `machine_emitted_artifact` on 2026-08-10) as machine-emitted and
         NOT hand-maintained: the authored-doc placement and audit rules do not apply
         to it, and review of it belongs on its generator. The code-review kits
         carried the same sense in the bundle fields `generated_files` /
-        `generated_axis` / `generated_signature` (now `machine_emitted_files` /
-        `machine_emitted_axis` / `machine_emitted_signature`) and the
-        `--review-generated` flag (now `--review-machine-emitted`). A CLAUDE.md this
+        `generated_axis` / `generated_signature` (renamed `machine_emitted_files` /
+        `machine_emitted_axis` / `machine_emitted_signature` on 2026-08-10) and the
+        `--review-generated` flag (renamed `--review-machine-emitted` on 2026-08-10). A CLAUDE.md this
         framework calls "generated" is the exact opposite: hand-maintained,
         load-bearing, and reviewed. The chosen qualifier for the machine-emitted
         sense is `machine_emitted` (snake_case) / `machine-emitted` (kebab and
@@ -904,21 +941,25 @@ claude_md:
         - schemas authoritative
         - markdown table review
         - divergence rule
-      summary: Vocabulary lives in glossary.md, contracts in framework.md, machine-readable schemas in skills_kit_lib/schema_registry.py. Schemas win on divergence with framework.md tables; framework.md tables stay for human review.
+      summary: Vocabulary lives in glossary.md, contract tables in ../standards/skill-standards.md section 6, machine-readable schemas in skills_kit_lib/schema_registry.py. Schemas win on divergence with those tables; the tables stay for human review.
       detail: |
         The three artifacts have different jobs and one canonical owner per fact:
         - glossary.md owns vocabulary (terms, principles, patterns, type names,
           attributes). Other documents reference terms by name without redefining.
-        - framework.md owns contracts (per-type required/conditional/prohibited rows,
-          description requirements, content-form choice, schemas-as-floors section).
-          The markdown contract tables are kept for human review clarity.
+        - ../standards/skill-standards.md owns contracts: the per-type
+          required/conditional/prohibited tables are in its section 6, and the
+          description requirements, content-form choice and schemas-as-floors
+          rules are in its section 2. The markdown contract tables are kept for
+          human review clarity. framework.md keeps summaries and pointers.
         - skills_kit_lib/schema_registry.py owns the machine-readable contract. When schema_registry.py and
-          framework.md tables diverge, schema_registry.py wins. Framework tables get updated
+          skill-standards.md tables diverge, schema_registry.py wins. Those tables get updated
           to match; the schema does not get loosened to match an out-of-date table.
 
-        This split is what makes audits deterministic: audit.py validates against
-        schema_registry.py, not against markdown heuristics. The markdown surface is for the
-        human reviewer; the YAML schema is for the agent.
+        This split is what makes audits deterministic for YAML-contract skills: audit.py
+        validates a contract block against schema_registry.py; markdown heuristics
+        (skills_kit_lib/markdown_heuristics.py) serve only its legacy-fallback path and
+        body-level checks such as the Dec-8 step-tracker detector. The markdown surface is
+        for the human reviewer; the YAML schema is for the agent.
       origin: |
         Phase Y5 schema v1 lock 2026-04-28. Codified in framework.md "Canonical
         contract surface (schema v1, locked 2026-04-28)" section.
@@ -952,11 +993,11 @@ claude_md:
         audit-driven decisions, not theoretical ones).
       added: "2026-04-28"
   conventions:
-    - rule: When changing a schema in skills_kit_lib/schema_registry.py, update framework.md table rows in the same change so the human-review surface stays in sync.
+    - rule: When changing a schema in skills_kit_lib/schema_registry.py, update the skill-standards.md section 6 table rows in the same change so the human-review surface stays in sync.
       keywords:
         - schema change
         - framework sync
         - SSOT discipline
         - paired update
-      why: skills_kit_lib/schema_registry.py is authoritative on divergence, but a stale framework.md table is the most common drift source and confuses reviewers. Pair the updates so the divergence window is zero.
+      why: skills_kit_lib/schema_registry.py is authoritative on divergence, but a stale skill-standards.md section 6 table is the most common drift source and confuses reviewers. Pair the updates so the divergence window is zero.
 ```

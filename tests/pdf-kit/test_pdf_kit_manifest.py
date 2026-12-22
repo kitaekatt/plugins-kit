@@ -44,7 +44,12 @@ def test_html_pdf_skill_pins_provisioned_python_and_deferred_browser_contract() 
     skill = (_PDF_ROOT / "skills" / "html-pdf" / "SKILL.md").read_text(encoding="utf-8")
 
     assert "uv run" not in skill
-    assert ".venv/bin/python" in skill
+    launch = '"${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${CLAUDE_SKILL_DIR}/scripts/html_to_pdf.py"'
+    assert launch in skill
+    # The bootstrap interpreter has no Playwright: the launch works only because the
+    # script re-execs into the plugin venv.
+    script = (_PDF_ROOT / "skills" / "html-pdf" / "scripts" / "html_to_pdf.py").read_text(encoding="utf-8")
+    assert 'reexec_under_plugin_venv("pdf-kit")' in script
     assert "deferred_requirements.json" in skill
     assert "satisfied_by" in skill
     assert "playwright install" not in skill.lower() or "bootstrap-owned" in skill.lower()

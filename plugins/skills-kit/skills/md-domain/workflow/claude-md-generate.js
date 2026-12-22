@@ -6,7 +6,7 @@
 // directory is COMPOSED from two inputs -- its own direct code AND every child
 // directory's FINISHED CLAUDE.md -- so a directory at depth N cannot start until
 // every directory beneath it has a written document
-// (see ../references/lanes/generation-lane.md, "Parent composition").
+// (see ../references/lanes/generation-parent-composition.md).
 //
 // That is a topological dependency, and the two obvious primitives each express
 // the wrong thing:

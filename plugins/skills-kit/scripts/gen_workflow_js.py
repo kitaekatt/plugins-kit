@@ -502,7 +502,7 @@ if (input.fixMode === 'propose') {
 // relocation. It is NOT executable: it is reported
 // in notExecuted and never dispatched, so no lane applies a partial plan as if it
 // were complete. A file whose only @ITEMS@ were shortfalls dispatches no lane.
-const SHORTFALL_REASON = 'shortfall: the size plan cannot reach its target by relocation; reported, never dispatched (audit-lane.md, Size remediation target)'
+const SHORTFALL_REASON = 'shortfall: the size plan cannot reach its target by relocation; reported, never dispatched (audit-lane-remediate.md, Size remediation target)'
 const notExecuted = []
 const runnable = []
 for (const f of actionable) {
@@ -1164,7 +1164,7 @@ DETECT_SIZE_VIOLATION_CHUNK = (
     "}\n"
 )
 
-# The size remediation target (references/lanes/audit-lane.md, "Size
+# The size remediation target (references/lanes/audit-lane-remediate.md, "Size
 # remediation target"): the size goes to 0.8 of each breached limit, reached by
 # RELOCATING content, and the finding states the number. The detect prompts
 # state the numbers so the lane model computes none.
@@ -1253,7 +1253,7 @@ for _name, _text in DETECT_RULE_CONSTANTS.items():
 
 DETECT_SIZE_TARGET_CHUNK = """\
 // sizeTargetClause states the size target for each breached size limit as a
-// number: 0.8 of the limit (audit-lane.md, "Size remediation target"), reached
+// number: 0.8 of the limit (audit-lane-remediate.md, "Size remediation target"), reached
 // by relocating content (SIZE_RELOCATION_RULE), never by cutting it. lines and
 // tokens are the measured counts, or null when not precomputed; then each limit
 // gets a conditional target.
@@ -1274,7 +1274,7 @@ function sizeTargetClause(maxLines, maxTokens, lines, tokens) {
 )
 
 # The optional plan fields every detect lane's finding schema declares. A
-# remediation item carries them verbatim (audit-lane.md Step 5).
+# remediation item carries them verbatim (audit-lane-remediate.md Step 5).
 DETECT_PLAN_FIELDS_SCHEMA = """\
           destinations: { type: 'array', items: { type: 'string' }, description: 'project-relative paths the remediation writes besides the target (move destinations, new files, siblings it edits); omit when it edits only the target' },
           size_target: { type: 'object', additionalProperties: false, properties: { lines: { type: 'integer' }, tokens: { type: 'integer' }, chars: { type: 'integer' } }, description: 'size findings only: the numeric target the relocation plan reaches for (0.8 of each breached limit)' },

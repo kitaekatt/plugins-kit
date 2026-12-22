@@ -1,9 +1,6 @@
 # md-domain operator guide
 
-On-demand details extracted from the SKILL.md front door. The current binding
-rules are in SKILL.md; use this guide for dispatch, argument grammar, and domain
-contract detail. Size failures are hard FAILs as stated in SKILL.md and the
-artifact standards.
+Dispatch, argument grammar, lane registry and domain contract detail for md-domain. Size thresholds, their default (FAIL) and the size_violation setting: references/configuring-standards.md, "Size violations".
 
 # md-domain
 
@@ -22,8 +19,7 @@ The single front door for five dispatch verbs over project markdown:
 `audit` crosses four artifacts (`skill`, `claude-md`, `project-doc`,
 `references`) and `author` crosses three (cross-references are not authored).
 `generate` crosses `claude-md`, `render` crosses `skill`, and `analyze` has the
-non-artifact subject `code_directory`. This replaces the former `md-audit` / `md-authoring` routers and
-the member skills they dispatched into.
+non-artifact subject `code_directory`.
 
 **Coverage's subject is ONE DIRECTORY'S OWN DIRECT code files -- never a
 subtree.** Assessing a directory never descends into its subdirectories: each of
@@ -154,12 +150,8 @@ skills' job; md-domain informs that review and does not front-door it. An
 inventory renders no verdict, so it is not an audit at all. Offering either
 here invites a user to run the wrong skill.
 
-**The producing verbs ARE offered, and must stay offered.** An earlier revision
-omitted them, reasoning that "nobody arrives wanting to run generate -- they
-arrive wanting a document written". A user arrived wanting to run generate, which
-falsified it: the menu gave them nothing to point at, and the only mention was a
-footnote below the whole audit list. Authoring and generation now appear per
-artifact. Do not re-collapse them into a footnote -- see `CLAUDE.md`,
+**The producing verbs ARE offered, and must stay offered**, per artifact. Do not
+re-collapse them into a footnote -- see `CLAUDE.md`,
 `producing_verbs_are_offered_not_footnoted`.
 
 The canonical analysis name that "Naming and scope announcement" below requires
@@ -245,8 +237,8 @@ silently returns a SMALLER corpus, which then reads as the whole corpus.
 
 For audit and author, route by verb AND artifact. `generate` takes `claude-md`;
 `render` takes `skill`; `analyze` has the non-artifact subject `code_directory`. In
-every case but `render` load the selected procedure plus its standards doc --
-exactly those two, never the whole tree. `render` loads its procedure only, because
+every case but `render` load the selected procedure, the parts of it whose "Must read
+when" trigger fires, and its standards doc -- never the whole tree. `render` loads its procedure only, because
 it judges nothing and so has no standards doc.
 
 | Verb x artifact or subject | Lane id | Procedure | Standards doc |
@@ -254,7 +246,7 @@ it judges nothing and so has no standards doc.
 | audit x skill | `audit_skill` | `references/lanes/audit-lane.md` | `references/standards/skill-standards.md` |
 | audit x claude-md | `audit_claude_md` | `references/lanes/audit-lane.md` | `references/standards/claude-md-standards.md` |
 | audit x project-doc | `audit_project_doc` | `references/lanes/audit-lane.md` | `references/standards/project-doc-standards.md` |
-| audit x references | `audit_references` | `references/lanes/audit-lane.md` (references special case) | `references/standards/references-standards.md` |
+| audit x references | `audit_references` | `references/lanes/audit-lane.md` (references special case: `audit-lane-references-case.md`) | `references/standards/references-standards.md` |
 | author x skill | `author_skill` | `references/lanes/generation-lane.md` | `references/standards/skill-standards.md` |
 | author x claude-md | `author_claude_md` | `references/lanes/generation-lane.md` | `references/standards/claude-md-standards.md` |
 | author x project-doc | `author_project_doc` | `references/lanes/generation-lane.md` | `references/standards/project-doc-standards.md` |
@@ -285,9 +277,10 @@ audited only when the user asks (`--project-docs unread`), and size is not a
 criterion for it. Announce the per-lane counts, both read-reach groups with
 their counts (`counts.projectDocAgentRead`, `counts.projectDocUnread`) and the
 skipped list as "Naming and scope announcement" requires, then make one top-level Workflow call per lane, staged with `lanes.<lane id>`
-as its embedded args (audit-lane.md, "Passing a lane script to the Workflow
+as its embedded args (audit-lane-detect.md, "Passing a lane script to the Workflow
 tool"). Never nest the lane scripts into one driver. The gate, remediation and
-review-mode rules stay in `references/lanes/audit-lane.md`. `analyze` is not part
+review-mode rules stay in `references/lanes/audit-lane-review-page.md`,
+`audit-lane-remediate.md` and `audit-lane-review-mode.md`. `analyze` is not part
 of it: it reads one directory and has no whole-repo default.
 
 **`author x references` has no lane, deliberately.** Cross-references are not an
@@ -567,15 +560,16 @@ ambiguous, ask rather than guessing.
   optional output path or `-` for stdout) for corpus inventory. `audit
   project-doc` accepts `jobs <directory>` to emit an unattended llm-kit run
   over that directory's docs instead of auditing inline -- procedure and CLI
-  flags: `references/lanes/audit-lane.md`. The grammar puts each of these
+  flags: `references/lanes/audit-lane-unattended.md`. The grammar puts each of these
   under its audit lane because it shares that lane's subject; none of them
   renders a verdict, so none is an audit -- announce it as its own operation.
 - **Analyze subject** -- a named directory or `--diff`. There is NO whole-repo
   default: if neither is present, say so and stop rather than choosing the cwd.
 - **`--diff` / `--json`** -- `--diff` is analyze-only: it resolves changed code
-  into per-directory subjects. `--json` belongs to two lanes: on analyze it emits
-  the report as structured JSON, and on render it prints the provenance report
-  instead of the text block.
+  into per-directory subjects. `--json` belongs to three lanes: on analyze it emits
+  the report as structured JSON, on render it prints the provenance report
+  instead of the text block, and on audit_references it is a scanner
+  pass-through (below).
 - **`--advanced`** -- analyze-only exhaustive reads, invariant discovery, and
   the refutation stage that tries to falsify every surviving candidate in fresh
   context. Only this depth earns "verified absent". Without an explicit depth,
@@ -604,7 +598,7 @@ Review mode audits a CHANGE rather than a file: same criteria, same lanes, but
 findings the change did not cause are suppressed and nothing is auto-applied. It
 exists to gate a submit / publish / handback. The full mechanics (attributability
 filter, pre-image materialization, the two documented limits) live in
-`references/lanes/audit-lane.md`. The routing rules that belong HERE:
+`references/lanes/audit-lane-review-mode.md`. The routing rules that belong HERE:
 
 - `--review` flows to the `audit_skill`, `audit_claude_md`, and
   `audit_project_doc` lanes.
@@ -615,7 +609,7 @@ filter, pre-image materialization, the two documented limits) live in
   change-scoped gate. A fake gate is worse than no gate.
 - **`NOT-AUDITED` is not a pass.** It is the verdict a detect lane returns for a
   file it DECLINED as outside its artifact shape (see the decline contract in
-  `references/lanes/audit-lane.md`). A declined file was never read. It is counted
+  `references/lanes/audit-lane-detect.md`). A declined file was never read. It is counted
   APART from `diffClean` and must never be folded into the clean count or reported
   as a pass -- a caller gating on `DIFF-CLEAN` must be able to tell "clean" from
   "nobody read it". This is the same fake-gate failure as the `references` case above.
@@ -631,8 +625,7 @@ domain_skill:
   companions:
     siblings: []
     note: |
-      No sibling domains. The former md-audit / md-authoring routers and their member
-      skills are folded in here. Adjacent non-member skills in skills-kit:
+      No sibling domains. Adjacent non-member skills in skills-kit:
       knowledge-encoding (encoding a newly discovered insight into a persistent home),
       update-documentation (end-of-session doc review), materialized-output (the
       insight-view pattern). This domain owns placement, content shape, and the
@@ -675,13 +668,13 @@ domain_skill:
       - Author and generate are chosen by INPUT PROVENANCE, never by the word the user typed. Content the user supplies is authored; coverage from an analyze run is generated. "Generate a skill" and "generate a README" are author dispatches, because no analysis produces coverage for those artifacts -- say which lane you are taking and why, rather than silently honouring or silently overriding the token.
       - >-
         CLAUDE.md regeneration never deletes and never blocks. Generating over a CLAUDE.md that already exists SORTS every unit: content a DIRECTED check confirms against the code it describes is kept in place, marked content is kept verbatim, and everything else moves verbatim into the document's `## Unverified` section with the reason its check failed (NOT LOCATED, or CONTRADICTED at a named file:line). Verify by reading the code the claim describes -- never by whether this run's coverage happened to re-derive it, because coverage is a non-idempotent sample and sorting on coincidence churns the document. There is no proposal round and no pre-write marking chore; `retain` is how a user resolves a unit OUT of the Unverified section, never a precondition to running. Report the section with a count every run.
-      - One lane at a time. On a bare invocation show the menu and wait; do not co-load standards docs or verb procedures. A typical invocation loads this SKILL.md plus one lane plus one standards doc.
+      - One lane at a time. On a bare invocation show the menu and wait; do not co-load standards docs or verb procedures. A typical invocation loads SKILL.md, this guide, one lane (with its triggered parts) and one standards doc.
       - Detection and remediation are separate phases for audit. The audit pass produces a verdict; it does not silently mutate the subject. Remediation is dispatched after the Q&A gate, as its own work. Analyze has no remediation phase and must stop after reporting.
       - An affirmative verdict is never emitted over inputs the run did not have. Analyze refuses DISCOVERY-FAILED directories, and that refusal is computed from an inventory the report carries in full, not asserted by the assessment.
-      - Audit findings carry a four-disposition classification (FIX / SERIOUS / IMPROVE / SILENT; K -> SPECIAL), assigned instance-level by the lane's detect classifier -- the taxonomy `bucket` is only the default. Report contract, in this order and with no hedging - SERIOUS summarized at the TOP (never auto-fixed), FIX as an applied count landing in a reviewable CL (review mode - PROPOSED, never applied), IMPROVE as a count plus one-line pitches (opt-in discussion), SILENT omitted entirely. The references lane retains the legacy AUTO / DISCUSS / SPECIAL lanes. Analyze uses only GAPS-FOUND / COVERAGE-ASSESSED and never remediates.
+      - Audit findings carry a four-disposition classification (FIX / SERIOUS / IMPROVE / SILENT; K -> SPECIAL), assigned instance-level by the lane's detect classifier -- the taxonomy `bucket` is only the default. Report contract, in this order and with no hedging - SERIOUS summarized at the TOP with its recommended decision and one-line reason (applied only when the user's answer takes it; "do the defaults" does), FIX as an applied count landing in a reviewable CL (review mode - PROPOSED, never applied), IMPROVE as a count plus one-line pitches (opt-in discussion), SILENT omitted entirely. The references lane retains the legacy AUTO / DISCUSS / SPECIAL lanes. Analyze uses only GAPS-FOUND / COVERAGE-ASSESSED and never remediates.
       - Defer placement to references/cohesion-principles.md -- which CLAUDE.md, which skill, whether content graduates. Do not re-derive the placement algorithm inside a lane, a standards doc, or from memory. A placement already resolved upstream (an audit remediation naming the destination, an orchestrator directive) is followed, not re-derived.
       - Summarize-and-reference, do not restate. Keep a fact in its SSOT and reference it elsewhere; the compact form is a reminder plus a reference, and only when the fact fits about a dozen tokens -- beyond that, reference only. See cohesion-principles `summarize_and_reference` and its loss-free-deletion guard.
-      - Every size overage is a hard FAIL and routes to FIX. Apply the audit-lane 0.8X remediation target; CRP may guide where content moves but never waives the limit.
+      - Every size overage is FAIL by default and routes to FIX; `size_violation: improve` makes it advisory with disposition IMPROVE (configuring-standards.md, "Size violations"). Apply the audit-lane 0.8X remediation target; CRP may guide where content moves but never waives the limit.
       - Do not author a recommended pattern -- only required, conditionally required, prohibited.
   index:
     references:
@@ -712,7 +705,7 @@ domain_skill:
       - id: capability_boundaries
         path: references/capability-boundaries.md
         keywords: [what md-domain does not do, code review, code audit, does not exist, division of labour, external capability, informs review, accountable for covering, subject is a change, subject is a codebase, who verifies a defect]
-        summary: The capability boundaries -- md-domain owns a document, code review owns a CHANGE (git-kit, p4-kit), and code audit owns a CODEBASE at rest and DOES NOT EXIST YET. Carries the specification for that absent capability so its absence is not read as an md-domain gap, the one-directional relationship to review (md-domain informs, review raises), and the accountable-for-covering test. Read before letting any lane report a code defect; for the CLAUDE-potential-defects.md file itself, see deferred_defects.
+        summary: The capability boundaries -- md-domain owns a document, code review owns a CHANGE (git-kit, p4-kit), and code audit owns a CODEBASE at rest and DOES NOT EXIST. Carries the specification for that absent capability so its absence is not read as an md-domain gap, the one-directional relationship to review (md-domain informs, review raises), and the accountable-for-covering test. Read before letting any lane report a code defect; for the CLAUDE-potential-defects.md file itself, see deferred_defects.
       - id: deferred_defects
         path: references/deferred-defects.md
         keywords: [CLAUDE-potential-defects.md, deferred defect, known defect, gotcha not fixed now, known gotcha, defect deliberately deferred, sidecar file, defect placement rule, source field, verified field, why_deferred, schema v2, hazard-durability route]
@@ -744,7 +737,7 @@ domain_skill:
       - id: references_finding_taxonomy
         path: references/references-finding-taxonomy.md
         keywords: [references finding taxonomy, A-K categories, hard dep missing, soft ref missing, name mismatch, shadowing, detection signals, disposition defaults, background-agent brief]
-        summary: The references lane's A-K classification taxonomy -- detection signals, default remediations, the scanner-rule disposition table, and the background-agent brief template for cross-reference findings.
+        summary: The references lane's A-K classification taxonomy -- the disposition model and the scanner-rule disposition table for cross-reference findings, with Must-read pointers to references-finding-categories.md (the A-K detection signals and default remediations) and references-remediate-brief.md (the background-agent brief template).
       - id: render_lane
         path: references/lanes/render-lane.md
         keywords: [render procedure, skill as prompt text, material command, token budget, declared resources, text block, provenance report, exit codes, over budget, refused, unavailable, usage error]

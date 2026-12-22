@@ -52,7 +52,15 @@ references:
   - id: optional_plugin_dependencies
     path: references/optional-plugin-dependencies.md
     keywords: [optional plugin dependency, REQUIRED REFUSE DEGRADE, frontier probe, artifact disclosure, cross-plugin import]
-    summary: Contract and mechanics for required or optional cross-plugin imports, including REFUSE, DEGRADE, state diagnosis, and review checks.
+    summary: Decision rule for required or optional cross-plugin imports (REQUIRED, REFUSE, DEGRADE), the vocabulary, and the absent, too-old and stale runtime states.
+  - id: optional_dependency_mechanics
+    path: references/optional-dependency-mechanics.md
+    keywords: [REQUIRED mechanics, optional mechanics, shared_lib_imports, install auto, venv.extras, lazy import, frontier probe, remedy command, absent and too-old tests]
+    summary: Manifest, import, probe, disclosure, and test mechanics for a REQUIRED or optional (REFUSE or DEGRADE) cross-plugin edge. Must read when implementing those mechanics.
+  - id: optional_dependency_review
+    path: references/optional-dependency-review.md
+    keywords: [reviewer checklist, cross-plugin import review, shipped cases, REFUSE DEGRADE examples]
+    summary: How the decision rule applies to the shipped consumers, and the reviewer checklist for a cross-plugin import. Must read when reviewing a change that adds or edits one.
   - id: skill_embedded_enabling
     path: references/enabling.md
     keywords: [skill enabling, consented probe, silent absence, capability advertisement, stale capability, disclosure scope, EN criteria, enabling reviewer checklist]
@@ -63,12 +71,36 @@ references:
     summary: The one format every plugin uses to declare which models may do a unit of work -- a list of registry ids -- plus the core ids, the deprecated prefixes, and the stdlib-only structural validator.
   - id: execution_events
     path: references/execution-events.md
-    keywords: [execution event, event envelope, run identity, seq ordering, usage payload, zero versus unknown, JsonlSink, Emitter, extension event name, schema revision, schema v2, interrupt, schema v3, contract, bootstrap_lib.execution_event]
-    summary: The shared envelope every plugin uses to record execution facts (dispatch, call start, usage, result, terminal, interrupt, contract) in its own store -- the frozen v1 vocabulary, its v2 revision (the interrupt event, its closed payload, and its lifecycle rules) and its v3 revision (the unit-scoped contract event, its closed payload, and its stream rules), the extension and revision rules, ordering and identity, the zero-versus-unknown usage rule, the sinks, and the consumer probe.
+    keywords: [execution event, event envelope, run identity, seq ordering, usage payload, zero versus unknown, extension event name, schema revision, bootstrap_lib.execution_event]
+    summary: The shared envelope every plugin uses to record execution facts in its own store -- the frozen v1 vocabulary, the extension and revision rules, ordering and identity, and the zero-versus-unknown usage rule.
+  - id: execution_events_revisions
+    path: references/execution-events-revisions.md
+    keywords: [schema v2, interrupt event, interrupt phases, INTERRUPT_PAYLOAD_KEYS, schema v3, contract event, CONTRACT_KINDS, CONTRACT_VERDICTS, CONTRACT_PAYLOAD_KEYS, mixed-revision stream]
+    summary: The v2 and v3 execution-event revisions -- the attempt-scoped interrupt event, its closed payload and lifecycle rules, and the unit-scoped contract event, its closed payload and stream rules. Must read when emitting or validating a v2 interrupt or v3 contract event.
+  - id: execution_events_api
+    path: references/execution-events-api.md
+    keywords: [make_event, Emitter, emit, EventError, utc_timestamp, usage_payload, validate_stream, InMemorySink, JsonlSink, read_jsonl]
+    summary: The bootstrap_lib.execution_event names (constants, vocabulary sets, make_event, Emitter, validators) and its sinks (InMemorySink, JsonlSink modes, read_jsonl). Must read when calling make_event, Emitter, a sink or read_jsonl.
+  - id: execution_events_probe
+    path: references/execution-events-probe.md
+    keywords: [consumer probe, REQUIRED_SCHEMA, SUPPORTED_SCHEMAS, too old, stale module, katsoft-contracts, shared_lib_imports, requires_bootstrap]
+    summary: The consumer probe for bootstrap_lib.execution_event -- its states, the remedy each names, a worked v1 example, the manifest declarations, and why a stale module is safe. Must read when writing a consumer probe for bootstrap_lib.execution_event.
   - id: interrupt_contract
     path: references/interrupt-contract.md
     keywords: [interrupt contract, durable interrupt, waiting state, interrupt request, request envelope, request_schema, resolution document, injected validator, json schema subset, decision outcome, replay, expiry, lapse, bootstrap_lib.interrupt_contract]
-    summary: The shared contract a plugin checks a durable wait against while keeping the wait in its own store -- the frozen v1 request shape, field rules and limits, the three per-store inputs, the injected validator and the subset literal it must advertise, decisions and outcomes, input validation, the replay test, the lapse rule, the resolution document, what stays in the implementing plugin (store, continuation, outcome policy, event phases), the consumer probe, and the revision rule.
+    summary: The shared contract a plugin checks a durable wait against while keeping the wait in its own store -- the frozen v1 request shape, field rules and limits, the three per-store inputs, the injected validator and the subset literal it must advertise, and what stays in the implementing plugin (store, continuation, outcome policy, event phases).
+  - id: interrupt_contract_resolution
+    path: references/interrupt-contract-resolution.md
+    keywords: [decision_outcome, validate_input, same_resolution, replay, expiry, lapsed, resolution document, canonical JSON]
+    summary: Decisions and outcomes, input validation, the replay test, the lapse rule, the resolution document and canonical JSON. Must read when your store resolves an interrupt, tests a replay or a lapse, or writes a resolution document.
+  - id: interrupt_contract_probe
+    path: references/interrupt-contract-probe.md
+    keywords: [consumer probe, REQUIRED_CONTRACT, SUPPORTED_CONTRACTS, SUPPORTED_SUBSETS, too old, requires_bootstrap]
+    summary: The consumer probe for bootstrap_lib.interrupt_contract and the validator. Must read when your plugin probes for bootstrap_lib.interrupt_contract or the validator before it records a wait.
+  - id: interrupt_contract_api
+    path: references/interrupt-contract-api.md
+    keywords: [CONTRACT_V1, check_request, parse_request_document, ContractError, RequestError, ValidatorError, REASON_LIMIT, contract revision]
+    summary: The bootstrap_lib.interrupt_contract constants, error classes and function signatures, and the revision rule. Should read when you look up a constant, error class or function signature, or add a contract revision.
   - id: skill_material
     path: references/skill-material.md
     keywords: [skill material, skill context, token budget, declared resources, catalog level, full level, provenance report, format version, strict frontmatter, PyYAML, bootstrap_lib.skill_material]

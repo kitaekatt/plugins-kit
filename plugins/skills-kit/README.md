@@ -144,9 +144,9 @@ and installs automatically.
 /md-domain
 ```
 
-Bare invocation shows the menu: audit or generate a SKILL.md, a CLAUDE.md, a
-project doc, or (audit only) cross-references, and render a skill as text. Point it at your root
-CLAUDE.md.
+Bare invocation shows the menu: audit or author a SKILL.md, a CLAUDE.md, or a
+project doc, generate a CLAUDE.md from analysis, audit cross-references, and
+render a skill as text. Point it at your root CLAUDE.md.
 
 ## When not to use it
 

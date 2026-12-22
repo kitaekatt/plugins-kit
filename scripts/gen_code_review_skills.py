@@ -420,8 +420,7 @@ CLAIM_PROBE = """\
             shape no lane can audit, because a declined file returns NOT-AUDITED and a caller can
             misread it as a pass. A second `!**/skills/*/references/*.md` glob is NOT part of the
             default claim; it survives only as the step-6 skill-reference-skew compatibility shim,
-            and references/md-domain-review.md carries both that tier and why the shape was once
-            excluded. The single
+            and references/md-domain-review.md carries that tier. The single
             `**/*.md` glob supersedes the older two-glob form; `.md.html`
             (Markdeep) is NOT `.md`, so it is deliberately left to the generic reviewers. If
             md-domain is NOT available, invoke
@@ -587,7 +586,7 @@ GENERATED_GOTCHAS = """
         - A machine-emitted file is NEVER a pass. `bundle.machine_emitted_files` means "not reviewed", exactly like a `NOT-AUDITED` verdict or the `## Mechanical checks (audit skipped)` section: render it as its own honest line, never inside the clean count, never as DIFF-CLEAN, and never as satisfying a submit gate.
         - Detection is a UNION of three axes, decided by prepare_review, and the skill never re-judges it -- `content` (a generated-artifact banner), `declared_path` (the file lives under a path a plugin declares that it writes, such as a project's durable plugin-data directory) OR `configured_path` (its path matches a glob in `~/.claude/config/review_exclusions.yaml`, `<project root>/.claude/review_exclusions.yaml` or its per-developer `review_exclusions.local.yaml`; see references/configuration.md). Any one is sufficient. The second catches a generator that emits no banner at all; the third catches an asset the project's own tooling regenerates with neither a banner nor a plugin declaration.
         - Size is NEVER a criterion on any axis. A large hand-written file is chunked and fully reviewed as always; a small machine-emitted file is still excluded. The argument is authorship, not cost.
-        - Either axis OUTRANKS a claim, so a claimed `.md` that is machine-emitted arrives in `bundle.machine_emitted_files` and NOT in `bundle.claimed_files` -- the two lists are disjoint. Do not send it to a detect lane and do not treat its absence from `claimed_files` as a bug in the claim globs. A claim promises a specialist reviewer only for AUTHORED files: a subject-lens auditor can act on a finding in generated Markdown no more than the generic lanes can, because the fix belongs in the generator and an edit to the artifact is reverted by its drift guard.
+        - Any of the three axes OUTRANKS a claim, so a claimed `.md` that is machine-emitted arrives in `bundle.machine_emitted_files` and NOT in `bundle.claimed_files` -- the two lists are disjoint. Do not send it to a detect lane and do not treat its absence from `claimed_files` as a bug in the claim globs. A claim promises a specialist reviewer only for AUTHORED files: a subject-lens auditor can act on a finding in generated Markdown no more than the generic lanes can, because the fix belongs in the generator and an edit to the artifact is reverted by its drift guard.
         - Do not review a machine-emitted artifact by reading it. If its content looks wrong, the finding belongs on the generator, or on the decision to check the artifact in -- say that, and name the generator when this change contains one.
         - The `--review-machine-emitted` flag is the override and it is the AUTHOR's call, never an inference. Pass it only when the user or the author explicitly asks for the machine-emitted files to be reviewed."""
 
@@ -677,8 +676,8 @@ PROFILE_GOTCHAS = """
 LAUNCH_NARRATION = """\
     launch_message:
       note: |
-        Emit ONE short rationale line at launch -- with, or just before, the step-2 prepare
-        narration and BEFORE any reviewer subagent or md-domain Workflow spins up -- so the user
+        Emit ONE short rationale line at launch -- right after prepare returns in step 2 and
+        BEFORE any reviewer subagent or md-domain Workflow spins up -- so the user
         sees WHY a review is running on THIS change. It exists because a user editing documentation
         can see "code review" launch and cancel it, thinking it a mistake. The table rows below are
         the exact lines to emit -- copy the selected one verbatim.
@@ -757,9 +756,8 @@ technique_skill:
 FULL_REVIEW_TEMPLATE = """\
 # @TITLE@: full review procedure
 
-The `--runner` agent and the `--inline` path follow this reference. The main thread following technique
-`background_review` in SKILL.md does not need it. A path written `references/<file>` is relative to the
-skill directory.
+The `--runner` agent and the `--inline` path follow this reference; the main thread's default
+background review does not. A path written `references/<file>` is relative to the skill directory.
 
 ```yaml
 full_review_reference:
@@ -883,11 +881,11 @@ full_review_reference:
             Named checks with an empty findings list mean those
             checks ran cleanly. These states are different and neither may be omitted.
             Preserve each record's `mechanical_contract: 2` marker in endpoint arguments.
-            Tell the lane to use each file/check answer only for its explicitly declared
+            The brief tells the lane to use each file/check answer only for its explicitly declared
             covered question and not to repeat that question. An unlisted-hit restriction
             applies only where a check enumerates hits within its declared scope.
             A check omitted for one file remains reviewer scope for that
-            file, regardless of another file's coverage. State explicitly that the scan
+            file, regardless of another file's coverage. The brief states explicitly that the scan
             DETECTS but does not DECIDE: a listed hit is a location. The lane judges
             whether the diff introduced a reportable issue within its assigned scope;
             standards findings require a quotable rule, and bugs require its bug criteria.
@@ -901,7 +899,7 @@ full_review_reference:
             and its first diagnostic, including on unchanged lines or at EOF; later
             hidden errors remain reviewer scope and may be reported; causation is not
             covered. Other shipped checks retain their
-            added-line scope. Omit the
+            added-line scope. The brief omits the
             section ENTIRELY only for reviewer_c, which is not assigned mechanical checks.
             Reviewers not listed in the selected profile are
             NOT launched. If bundle.diff_chunks is empty (@RANGE_OR_CL@ has no diff content) and
@@ -1219,7 +1217,8 @@ GIT_INTRO = (
     'reviewer subagents (set by the selected review profile) '
     'run **once per (role @X@ chunk)**, and an independent validator confirms each flagged issue. '
     'Path-scoped pre-submit reminders (submit gates) authored in ancestor CLAUDE.md files are '
-    'discharged against the change. Chunks, bundle.json, and pre-images in '
+    'discharged against the change. Should read when authoring a submit-gate block in a '
+    'CLAUDE.md or AGENTS.md: references/submit-gates.md. Chunks, bundle.json, and pre-images in '
     'bundle.bundle_dir are transient scratch; declined findings persist '
     'in a durable ledger (references/declined-ledger.md).'
 )
@@ -1235,7 +1234,8 @@ P4_INTRO = (
     'reviewer subagents (set by the selected review profile) run '
     '**once per (role @X@ chunk)**, and an independent validator confirms each flagged issue. '
     'Path-scoped pre-submit reminders (submit gates) authored in ancestor CLAUDE.md files are '
-    'surfaced alongside the review for author confirmation. The diff chunks, bundle.json, and '
+    'surfaced alongside the review for author confirmation. Authoring format for submit-gate '
+    'blocks: references/submit-gates.md. The diff chunks, bundle.json, and '
     'pre-images in bundle.bundle_dir are transient scratch under the plugin data root; declined '
     'findings persist in a durable ledger (references/declined-ledger.md).'
 )
@@ -1266,14 +1266,14 @@ P4_SCOPE_EXCLUDES = """\
 GIT_PRECONDITIONS = (
     "        - cwd is inside a git repository.\n"
     "        - \"Mode: unless `--inline` or `--runner` was passed, or a merge or rebase is in progress,"
-    " follow technique `background_review` on the main thread and do not run the steps below"
-    " there. They are the runner's (`--runner`) and the inline path's.\""
+    " follow technique `background_review` on the main thread and do not run the steps below there."
+    " They are the runner's (`--runner`) and the inline path's.\""
 )
 P4_PRECONDITIONS = (
     "        - User has at least one pending CL OR has passed a CL number argument.\n"
     "        - \"Mode: unless `--inline` or `--runner` was passed, follow technique `background_review`"
-    " on the main thread and do not run the steps below there. They are the runner's (`--runner`)"
-    " and the inline path's.\""
+    " on the main thread and do not run the steps below there. They are the runner's (`--runner`) and"
+    " the inline path's.\""
 )
 
 # Step 0 resolves the review-profile table before prepare_review.py runs, so it
@@ -1345,9 +1345,11 @@ GIT_STEP1 = """\
 P4_STEP1 = """\
         - n: 1
           action: |
-            Resolve the CL number as technique `background_review` step 1 states: the argument, else the
-            invoker rule (a Claude-invoked review picks the CL and asks nothing; a user-invoked review asks
-            which CL, listing the pending CLs).
+            Resolve the CL number. A CL given in the arguments is used as given. Without one, a
+            Claude-invoked review picks the CL and asks nothing: the pending CL that holds the files
+            this session changed (`p4 opened <file>` names a file's CL), else the newest of
+            `p4 changes --me -s pending -m 20`. A user-invoked review (the turn carries a
+            `<command-name>` tag naming this skill) asks which CL, once, listing that output.
             Runner mode (`<CL> --runner [--snapshot <record>]`): the CL is given; never prompt. Go to step 2
             and pass `--snapshot <record>` to prepare when one was given.
           tool: p4
@@ -1397,7 +1399,23 @@ P4_CLAIM_PROBE = _substitute(
     ),
     "noting the degradation in one line. Do NOT run prepare\n            twice.",
     "noting the degradation in one line. A second prepare invocation is\n"
-    "            reserved for the foreign-client claim refusal below.",
+    "            reserved for the foreign-client claim refusal below, the step-3 post-fold re-run,\n"
+    "            and the step-6 version-skew fallbacks.",
+)
+
+# The same foreign-client re-run makes the shared step-6 and gotcha wording
+# ("the only sanctioned second prepare invocations", "the only re-runs") an
+# incomplete list for p4, so p4 enumerates the full set in each place.
+P4_MD_DOMAIN_LAUNCH = _substitute(
+    MD_DOMAIN_LAUNCH,
+    "Those\n            are the only sanctioned second prepare invocations.",
+    "These,\n            the step-2 foreign-client re-run and the step-3 post-fold re-run are the only\n"
+    "            sanctioned second prepare invocations.",
+)
+P4_MD_DOMAIN_GOTCHAS = _substitute(
+    MD_DOMAIN_GOTCHAS,
+    "the only re-runs are the version-skew FALLBACKS",
+    "the only claim-related re-runs are the step-2 foreign-client re-run and the version-skew FALLBACKS",
 )
 
 P4_STEP2 = """\
@@ -1794,7 +1812,7 @@ P4_GOTCHAS = f"""\
         - A NOT MET gate is a finding. Render it and do not describe the review as clean.
         - Unresolved merges are NOT findings -- they do NOT go through reviewer or validator subagents. They are detected deterministically by prepare_review.py (`p4 resolve -n -c <CL>`) and rendered verbatim in a separate output section. The reviewers see the raw diff (including any conflict markers) and may legitimately flag bugs in it; the unresolved section is a separate informational warning to the user.
         - Auto-shelf cleanup (step 10) must run whenever `bundle.auto_shelved` is true, no matter what happened in steps 3-9. The cleanup script is deterministic and safe (it only deletes the shelf when the live fingerprint exactly matches what we recorded), so there is no scenario where skipping it is the right call. Skipping leaves an orphan shelf the author didn't ask for.
-        - --claim requires a PENDING CL. On a submitted CL, `#have` pre-images are POST-change once the workspace synced past the CL, so prepare_review exits with an error when --claim is passed on a submitted CL; re-run without --claim for a plain informational review.""" + GATE_GOTCHAS + MD_DOMAIN_GOTCHAS + GENERATED_GOTCHAS + LEDGER_GOTCHAS + PROFILE_GOTCHAS
+        - --claim requires a PENDING CL. On a submitted CL, `#have` pre-images are POST-change once the workspace synced past the CL, so prepare_review exits with an error when --claim is passed on a submitted CL; re-run without --claim for a plain informational review.""" + GATE_GOTCHAS + P4_MD_DOMAIN_GOTCHAS +GENERATED_GOTCHAS + LEDGER_GOTCHAS + PROFILE_GOTCHAS
 
 GIT_NARRATION_TEMPLATES = f"""\
       - when: "Before step 2"
@@ -1952,12 +1970,13 @@ GIT_OUTPUT_FORMAT = f"""\
 
 P4_OUTPUT_FORMAT = f"""\
   output_format:
-    description: "Final markdown rendered to chat. Unresolved merges (when applicable) and Submit checklist (when applicable) above the per-file review body."
+    description: "Final markdown rendered to chat. CL-not-submittable (when applicable) and Submit checklist (when applicable) above the per-file review body."
     template: |
-      ## Unresolved merges
-      CL is not submittable until each file below is run through `p4 resolve`.
+      ## CL is not in a submittable state -- fix before review
+      CL is not submittable until each file below is repaired: `p4 resolve` for a pending resolve, or the command its line names.
       - `path/to/file.cpp` -- content resolve pending (from `//depot/branch/file.cpp`)
       - `path/to/other.csv` -- branch resolve pending
+      - `path/to/gone.cpp` -- open for edit, missing on disk: `p4 reconcile` or `p4 revert`
 
       ## Submit checklist
       - **[{CHK}] ./build.sh configbinaries must pass before submit** -- per `<path>/CLAUDE.md`, triggered by `GameConfigs/Real/x.csv`.
@@ -1979,7 +1998,7 @@ P4_OUTPUT_FORMAT = f"""\
 
       No issues found. Reviewed for bugs and CLAUDE.md compliance.
     notes:
-      - "Omit the Unresolved merges section entirely when bundle.unresolved is empty."
+      - "Omit the CL-not-submittable section entirely when bundle.unresolved and bundle.stale_open are both empty."
       - "Omit the Submit checklist section entirely when bundle.submit_gates is empty."
       - "When matched_files has >3 entries, render the first 3 then '(+N more)'."
       - "Rationale renders as a markdown blockquote (`> `) indented one level below the bullet, only if non-empty."
@@ -2046,6 +2065,8 @@ FRAGMENTS = {
         "STEP10": P4_STEP10,
         "CHECKLIST": P4_CHECKLIST,
         "GOTCHAS": P4_GOTCHAS,
+        # Overrides the shared block: p4 also re-runs prepare on a foreign client.
+        "MD_DOMAIN_LAUNCH": P4_MD_DOMAIN_LAUNCH,
         "NARRATION_TEMPLATES": P4_NARRATION_TEMPLATES,
         "NARRATION_VARIABLES": P4_NARRATION_VARIABLES,
         "DIFF_OR_CL": "CL",
@@ -2256,6 +2277,9 @@ def render_submit_gates(vcs: str) -> str:
 # md-domain-review.md -- one parameterized source rendering both references.
 # The full args/plugin-root/fallback detail the SKILL step-6/step-9 prose points
 # at, kept out of the drift-tested SKILL body so that body stays legible.
+# The 2026-07-28 incident and the skill-reference carve-out history behind its
+# "never claim a shape no lane can audit" rule are maintainer-only material and
+# live in docs/reference/code-review-md-domain-claim-history.md.
 # ===========================================================================
 MD_DOMAIN_REVIEW_TEMPLATE = """\
 # Subject-lens md-domain contributor
@@ -2267,30 +2291,23 @@ are NOT `.md` and stay with the generic reviewers). Those files are CLAIMED out 
 reviewer fan-out (prepare_review.py's `--claim '**/*.md'` flag) and audited
 by md-domain's headless per-artifact detect lanes (`workflow/*-detect.js`)
 instead; their findings render as a separate labeled section. When md-domain is ABSENT the
-mechanism degrades silently -- no `--claim`, no claimed files, the md files get the ordinary thin
-data_only coverage. This doc is the operational detail behind step 6 (launch) and step 9 (render);
-references/full-review.md carries the decision flow.
+mechanism degrades without error -- no `--claim`, no claimed files, the md files get the ordinary
+thin data_only coverage -- and the review notes the degradation in one line. This doc is the
+operational detail behind step 6 (launch) and step 9 (render); references/full-review.md carries
+the decision flow.
 
 ## Why skill references route to the skill lane
 
-Reproduced 2026-07-28. A changed `plugins/bootstrap/skills/bootstrap/references/engine-internals.md`
-was claimed and routed by basename to the project-doc audit lane ("every other `.md`"), whose
-criteria explicitly exclude anything inside a skills tree. It declined the file and returned a
-passing verdict -- a fake gate. At the time no audit lane read a skill reference's prose, so the
-shape was carved out of the claim entirely and returned to the generic reviewers.
+The `audit_skill` lane owns BOTH of the `skill` artifact's subject shapes -- the SKILL.md contract
+root AND the skill's `references/*.md` documents, the latter under skill-standards.md section 10
+(inbound anchor integrity, internal consistency, claim calibration, reader fit, plus the shared
+ancestor-convention and back-reference checks). The claim is therefore a single `**/*.md` glob,
+and the routing in "The Workflow calls" below sends a claimed `references/*.md` to
+`skill-detect.js`, not to the project-doc lane.
 
-That carve-out was a placeholder for the real fix, and the real fix has shipped: the `audit_skill`
-lane owns BOTH of the `skill` artifact's subject shapes -- the SKILL.md contract root AND the
-skill's `references/*.md` documents, the latter under skill-standards.md section 10 (inbound anchor
-integrity, internal consistency, claim calibration, reader fit, plus the shared ancestor-convention
-and back-reference checks). The claim is therefore a single `**/*.md` glob again, and the routing in
-"The Workflow calls" below sends a claimed `references/*.md` to `skill-detect.js`, not to the
-project-doc lane.
-
-The rule the carve-out encoded still stands in its general form: **never claim a shape no lane can
-audit.** A claimed file whose lane declines it returns `NOT-AUDITED`, which is not a pass -- see
-"Consuming the result". If a future shape gets claimed ahead of its criteria, that is the same
-defect returning, and the fix is the criteria, not a wider claim.
+The general rule: **never claim a shape no lane can audit.** A claimed file whose lane declines it
+returns `NOT-AUDITED`, which is not a pass -- see "Consuming the result". If a future shape gets
+claimed ahead of its criteria, the fix is the criteria, not a wider claim.
 
 ## When it runs
 
@@ -2386,7 +2403,7 @@ a subject shape this skill claims. Check the tiers in order and take the FIRST t
   introduced for -- the file is taken from the generic reviewers and handed to a lane that reads
   nothing.
 
-These are the only sanctioned second prepare invocations.
+@SANCTIONED_RERUNS@
 
 Transport failure is not skills-kit version skew. Keep the current bundle and claims.
 Do not rerun prepare_review.py for a transport failure. Use the manual invocation below.
@@ -2438,8 +2455,9 @@ non-trivial claimed file. Incomplete coverage cannot satisfy a submit gate.
 
 ## The Workflow calls (three-way by basename, then by path)
 
-At most three, in the SAME message that launches the reviewer fan-out (or the reviewer Workflow).
-Route by basename first; the ONE path-shape rule is the skill-reference case in (b):
+At most three lane calls (each preceded by its staging stub); launch the staged lane calls in the
+same message as the reviewer fan-out (or the reviewer Workflow). Route by basename first; the ONE
+path-shape rule is the skill-reference case in (b):
 
 1. **`audit_claude_md` lane** -- one call for every claimed file whose basename is `CLAUDE.md`, or
    `AGENTS.md` when active. An `AGENTS.md` is ACTIVE only when its directory has no `CLAUDE.md`
@@ -2543,7 +2561,8 @@ The installed script remains the source of the prompt and result contract.
    Missing or invalid results mean REVIEW INCOMPLETE; never substitute empty findings or DIFF-CLEAN.
    For valid results, retain the input path and mechanical scan as the script does. Apply the same
    installed script's review reducer and totals calculation, preserving attribution filtering,
-   SERIOUS retention, and NOT-AUDITED handling. Return the same `{ perFile, totals, review }` envelope.
+   SERIOUS retention, and NOT-AUDITED handling. Return the same `{ perFile, totals, review, routes }`
+   envelope, building `routes` from the entries recorded in step 3.
 
 Transport failure never authorizes a generic-review fallback, a model or effort outside
 `laneModels.run`, or a change to the lane's schema or criteria. Keep the claimed files assigned to their existing specialist lanes.
@@ -2654,9 +2673,9 @@ lane that cannot audit it. Report that, rather than accepting the verdict.
 
 Scope: this integration is hardcoded to skills-kit's md-domain skill (its `audit_claude_md`,
 `audit_skill` and `audit_project_doc` detect lanes). It targets the md-domain lane contract --
-one skill directory, one `workflow/<artifact>-detect.js` per lane; the two-tier defensive probe
-above is what keeps a later skills-kit version skew -- or a skills-kit that predates project-doc
-review -- from breaking the review.
+one skill directory, one `workflow/<artifact>-detect.js` per lane; the three-tier defensive probe
+above is what keeps a skills-kit version skew -- a skills-kit that predates project-doc review, or
+one whose `audit_skill` lane predates the skill-reference subject -- from breaking the review.
 """
 
 MD_DOMAIN_REVIEW_FRAGMENTS = {
@@ -2665,6 +2684,7 @@ MD_DOMAIN_REVIEW_FRAGMENTS = {
         "KIT": "git-kit",
         "PREIMAGE_ORIGIN": "`git show <range-base>:<path>`",
         "PROJECT_ROOT": "`bundle.project_root` (the git repo root)",
+        "SANCTIONED_RERUNS": "These are the only sanctioned second prepare invocations.",
     },
     "p4": {
         "SKILL_NAME": "p4-code-review",
@@ -2673,6 +2693,10 @@ MD_DOMAIN_REVIEW_FRAGMENTS = {
         "PROJECT_ROOT": (
             "`bundle.project_root` (the p4 workspace root), or the session cwd when it\n"
             "is null (an unresolvable workspace root)"
+        ),
+        "SANCTIONED_RERUNS": (
+            "These, the step-2 foreign-client re-run and the step-3 post-fold re-run are the only\n"
+            "sanctioned second prepare invocations."
         ),
     },
 }
@@ -2951,7 +2975,7 @@ entry missing its effort reads:
 
     <layer> <path>: profiles[<id>].reviewers[<name>].model[<i>] (<model id>): missing effort
 
-The same path form names a `validator_models.<reason>` entry. The old shapes -- a bare model
+The same path form names a `validator_models.<reason>` entry. The shorthand shapes -- a bare model
 id, a list of bare ids, a scalar validator value, or a lane-level `effort` -- are findings too,
 each with a message naming the per-entry form to write instead. Any finding stops resolution: the
 renderer exits non-zero, and `@SKILL_NAME@` stops at step 0 -- before it prepares the diff or
@@ -2989,7 +3013,7 @@ max_review_lanes: 240
 
 ## The background runner's model
 
-The background review (technique `background_review`) launches ONE runner agent that
+The background review launches ONE runner agent that
 coordinates the review -- prepare, lane dispatch, render -- while the main thread keeps working.
 Every reviewer and validator lane takes its own model from the profile, so the runner needs
 only a modest one. The runner is launched BEFORE a profile is selected (the runner itself picks
@@ -3039,7 +3063,7 @@ How the effort reaches the model depends on the entry's harness:
   llm-kit. The runner refuses the lane with exit 2 when a codex entry's effort menu
   does not include the level, or when a transport entry cannot deliver an effort at all; the
   review reports that refusal as a configuration error. The Codex and Claude CLI backends also
-  hold the level to the exact model's measured menu (the `luna` family has no `ultra`) before they run.
+  hold the level to the exact model's measured menu before they run.
   The runner's JSON envelope records the effort it sent in its `effort` field. A validator's
   `codex` entry runs through `@VALIDATOR_TOOL@` with `--effort <effort>` instead.
 
@@ -3057,11 +3081,13 @@ profiles:
   reviewers:
   - name: reviewer_a_claude_md_compliance
     model:
-    - {id: sonnet, effort: <level>}
+    - {id: haiku, effort: <level>}
+    - {id: sonnet, effort: low}
+    - {id: luna, effort: medium}
 ```
 
-Replace `<level>` with one of `low`, `medium`, `high`, `xhigh`, `max`, and `sonnet` with the
-lane's id from the shipped table if it differs. The record restates the whole `model` list even
+Replace `<level>` with one of `low`, `medium`, `high`, `xhigh`, `max`, and copy the other
+entries from the shipped table unchanged. The record restates the whole `model` list even
 though only the effort changes: the list replaces the shipped one outright, and a restated
 reviewer whose list is missing, or has an entry without an effort, is a finding. The other
 reviewers, `selection`, and `validator_models` are untouched because the patch omits them.
@@ -3178,7 +3204,7 @@ runner refuses any other lane by name and exits 2 (a configuration error).
 
 The validator is not one of them: the reviewer runner has no validator prompt, input or
 verdict contract. A validator's `codex` entry runs through `@VALIDATOR_TOOL@` instead (see
-"How a validator declaration is routed" below).
+"How a validator declaration is routed" above).
 
 Eligibility is not the only gate. `reviewer_a_claude_md_compliance` and
 `reviewer_c_introduced_code` read files beyond their chunk, so they need an agent loop
@@ -3346,9 +3372,15 @@ def render_configuration(vcs: str) -> str:
 #   BECAUSE the banner is what makes the rendered file detectable in the first place.
 #
 # Keep the `@generated` token: it is the part both readers match on.
+#
+# The banner names no generator path. Every rendered file ships in a consumer's
+# plugin cache, where scripts/ does not exist, so a pointer to it is
+# maintainer-only material. The maintainer pointer is this repo's drift guard
+# instead: check() below and tests/bootstrap/code_review/test_skill_drift.py
+# name gen_code_review_skills.py whenever a rendered file is edited by hand.
 BANNER = (
-    "<!-- @generated by scripts/gen_code_review_skills.py"
-    " -- edit the generator, not this file. -->"
+    "<!-- @generated by the plugins-kit code-review skill generator -- do not hand-edit;"
+    " this file is rendered from a template. -->"
 )
 
 

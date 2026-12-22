@@ -40,7 +40,7 @@ actions:
 
 ## Facade script convention
 
-When an action requires multiple sequential tool calls (3 or more) that always run as a batch, wrap them in a single facade-script subcommand rather than emitting each tool call separately. The script outputs YAML so the agent can report status cleanly.
+When an action requires multiple sequential tool calls (3 or more) that always run as a batch, prefer a single facade-script subcommand over emitting each tool call separately, unless the user benefits from seeing per-step progress. The script outputs YAML so the agent can report status cleanly.
 
 Reasons to facade:
 - The N tool calls always co-occur; emitting them separately doubles the tool-call cost without efficiency win.

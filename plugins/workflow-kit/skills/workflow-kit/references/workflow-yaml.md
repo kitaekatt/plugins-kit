@@ -12,7 +12,7 @@ Workflow tool.**
 Workflows live at `<project>/.claude/workflows/<name>.workflow.yaml`. Compiled
 scripts are derived artifacts at
 `<project>/.claude/workflows/.compiled/<name>.js` (gitignored). The plugin ships
-an example under `${CLAUDE_PLUGIN_ROOT}/examples/`.
+an example under `"${WORKFLOW_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}"/examples/`.
 
 The compiler runs through the plugin-venv interpreter (NOT `uv run python`, which
 resolves the venv from cwd and breaks from a foreign project root):
@@ -29,7 +29,7 @@ plugins-kit:bootstrap and start a new session" and STOP.
 
 1. **Resolve the workflow file.** If the user named a path, use it. Otherwise
    look in `<project>/.claude/workflows/<name>.workflow.yaml`, then
-   `${CLAUDE_PLUGIN_ROOT}/examples/`. If none, list available `*.workflow.yaml`
+   `"${WORKFLOW_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}"/examples/`. If none, list available `*.workflow.yaml`
    files and ask which.
 2. **Compile it.** Run the compiler via the plugin-venv interpreter, writing the
    script under `.compiled/`:
@@ -59,7 +59,7 @@ plugins-kit:bootstrap and start a new session" and STOP.
    shown to them directly).
 
 Checklist: compiler exited 0 before any Workflow-tool call; `args` keys match the
-declared inputs; results summarized, not raw.
+declared inputs, plus the reserved args (`runId`, `pluginRoot`, `workflowKitVenvPython`) when the workflow has a `script` or `openrouter` node; results summarized, not raw.
 
 Gotchas:
 - Never run the compiled `.js` by hand or with `node` -- only the native Workflow
@@ -80,12 +80,12 @@ Ask for the workflow name and a one-line description. Write a starter file to
 `<project>/.claude/workflows/<name>.workflow.yaml` using the format below (a
 `name`, `description`, an `inputs:` block, one `schemas:` entry, and a `steps:`
 list with one example agent step), using
-`${CLAUDE_PLUGIN_ROOT}/examples/review-changes.workflow.yaml` as the reference.
+`"${WORKFLOW_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}"/examples/review-changes.workflow.yaml` as the reference.
 Then offer to validate it.
 
 ## The format (v1)
 
-See `${CLAUDE_PLUGIN_ROOT}/examples/review-changes.workflow.yaml` for a complete
+See `"${WORKFLOW_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}"/examples/review-changes.workflow.yaml` for a complete
 example. Top-level keys: `name`, `description` (required); `inputs`, `phases`,
 `schemas`, `output` (optional); `steps` (required, ordered).
 
@@ -125,7 +125,7 @@ A **step** is exactly one of: an agent step, a pipeline step, a `script` node, o
   under `for_each`, the path gets the index `i` like `$OUT`, and the unit id is
   `<step-id>-<i>`. A re-run replaces the file. A node that `provides` an
   artifact writes that stream in the v3 format, with one `contract` event
-  before its `terminal`. See `node-strategies.md` ("Execution events").
+  before its `terminal`. See `execution-events.md`.
 
 Any step may also declare `requires`, and a `script` or `openrouter` node may
 declare `provides` -- see "Typed artifacts" below.
@@ -141,7 +141,7 @@ is a compile error.
 A node's `$OUT` can be a named, typed artifact that later steps require. The
 compiler checks the whole contract before anything runs, and the node checks
 the file after its command runs. See
-`${CLAUDE_PLUGIN_ROOT}/examples/typed-contracts.workflow.yaml`.
+`"${WORKFLOW_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}"/examples/typed-contracts.workflow.yaml`.
 
 ```yaml
 schemas:
@@ -201,7 +201,7 @@ steps:
   `scripts/check_artifact.py` on `$OUT`; an openrouter provider validates
   the answer at the llm-kit seam. Each writes the verdict file
   `./.workflow-kit/{{runId}}/<step-id>[.<i>].contract.json` (format and
-  exit codes: `node-strategies.md`, "Typed artifacts").
+  exit codes: `typed-artifacts.md`).
 - **Contract events.** Every provider also records its judgment as one
   `contract` execution event (schema v3; artifact, kind, verdict, schema
   digest and error count, never the payload). An openrouter provider adds it
@@ -210,7 +210,7 @@ steps:
   `./.workflow-kit/{{runId}}/<step-id>[.<i>].events.jsonl` with unit id
   `<step-id>` (`<step-id>-<i>` under `for_each`), as the only event in that
   stream. Running a provider needs bootstrap 0.137.0 or later. See
-  `node-strategies.md` ("Execution events").
+  `execution-events.md`.
 - **The guard.** After every provider step the compiled script checks the
   result: if the node, or any fan-out item, exited non-zero (a failed
   command, a `violated` or `missing` artifact, a refused schema), it throws

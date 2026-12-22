@@ -75,7 +75,7 @@ held no file crapper reads. It is not an error.
 - **`.d.ts` declaration files, test files and test directories are
   skipped** by crapper itself, as are vendored and build directories; Go,
   Java, Rust and Clojure files under a source root are scored. Both lists are
-  in `configuring.md`, "Languages and extensions".
+  in `measured-files.md`, "Languages and extensions".
 - **Deliberately vendored copies are scored once per copy.** A helper copied
   into several packages appears once for each copy. Add intended copies to the
   config's `exclude` list when they crowd the ranking; propose it, do not edit

@@ -103,8 +103,8 @@ technique_skill:
    adapter's `apply` must be repeat-safe -- it sets an end state, never
    appends.
 
-A halted run (rate-limit, auth, or an operator pause) stops cleanly at stage 2
-and parks. `dispatch_wave` never clears a halt: its next claim on a halted run
+A halted run (rate-limit, auth, an operator pause, or `repeated_failure`) stops
+cleanly at stage 2 and parks. `dispatch_wave` never clears a halt: its next claim on a halted run
 raises `RunHaltedError` and the wave returns `halted` at once. Once the halt
 condition has cleared (the quota window reopened, the credential fixed), call
 `execution.controller.resume_run(store, run_id)` (the mount's `resume` verb)
@@ -152,165 +152,11 @@ trusted, and `claude --bg` launched from it fails with "Workspace not trusted"
 (live probe, claude CLI 2.1.284, 2026-09-29). Launch from the exact directory
 that was trusted.
 
-## Configurable: `max_agents` and `batch_size`
+[Dispatch settings](references/dispatch-settings.md). Should read when changing max_agents (default 4), batch_size (default 25), terminal_exit_grace_seconds, stall_timeout_seconds or systemic_failure_halt_threshold, or when a run halts with `repeated_failure` (the repeated-failure breaker, env_mismatch, SYSTEMIC_FAILURE_CODES).
 
-These are the only two settings this skill treats as a genuine power-user
-preference, because protecting interactive session-pool quota against
-maximizing throughput is a real tradeoff a consumer is entitled to make
-differently from run to run:
+[Selecting a worker agent](references/worker-agent-selection.md). Must read when passing extra_launch_args: an agent flag combined with --setting-sources project is dropped while the launcher still exits 0.
 
-- `max_agents` (default 4) -- how many worker background sessions may be open
-  at once. Raising it finishes a wave faster at the cost of spending quota
-  faster; lowering it conserves quota at the cost of wall-clock time.
-- `batch_size` (default 25) -- how many dispatches elapse between status
-  digests (and the natural point to check quota headroom before continuing;
-  see below).
-
-Pass both directly to `dispatch_wave(..., max_agents=N, batch_size=M)`.
-
-## Timing settings, and when to move them
-
-Both timing settings have defaults that suit an ordinary run; move them only for the reasons
-below, and never as a way to make a hanging wave finish sooner.
-
-- `terminal_exit_grace_seconds` (default 300) -- how long a worker whose unit
-  is already finished (it submitted and was accepted) may keep its session
-  open before the dispatcher ends it with `stop` and `rm` and frees the slot.
-  Nothing else in the system can close such a session, so this bound is what
-  keeps a lingering worker from holding a slot indefinitely. Raise it if your
-  workers legitimately do cleanup work after submitting; lower it to reclaim
-  slots faster on a quota-tight run.
-- `stall_timeout_seconds` (default 900) -- how long the wave may observe *no
-  progress at all* before it gives up. Progress is anything that moved: a
-  launch, a lease renewal, a settlement, a dropped slot, a terminal failure.
-  A long-running but healthy unit renews its lease every tick and so re-arms
-  this bound continuously -- it is never cut off by it. Raise this only if
-  your workers can be genuinely silent for longer than the default between
-  ticks.
-
-## The repeated-failure breaker
-
-`systemic_failure_halt_threshold` (default 3; `0` or `None` disables it; a
-negative or non-integer value raises `ValueError`) halts the run when that many
-units settled as `worker_failed` carry a systemic failure code. A worker
-environment that disagrees with the run's makes every session fail the same
-way, and a terminal failure has no reset, so without the breaker each remaining
-unit costs a session.
-
-A worker attaches the code itself: its fail envelope may carry an optional
-payload member `"code"` from a closed set (`model.SYSTEMIC_FAILURE_CODES`), whose only member is `"env_mismatch"` (its
-verb was refused by the environment check). The protocol refuses any other
-value and accepts an absent code, and the code is recorded in the attempt's
-error text as `{"code": ..., "detail": ...}`. Failures without a systemic code
-never count, however alike their text; units adopted from an earlier
-dispatcher's open rows count too. The halt kind is `repeated_failure`, the
-report's `halted` shows it, and undispatched units stay `PENDING`. Fix the
-cause, call `resume_run`, then prepare and dispatch again; the units already
-failed stay failed.
-
-## Selecting a worker agent
-
-`dispatch_wave` also takes `extra_launch_args` -- a sequence of `claude`
-flags forwarded verbatim to each worker launch, ahead of the launch prompt.
-It defaults to empty, so the dispatcher launches a plain background session
-and selects no agent unless you ask for one.
-
-That is the seam for pointing a worker at an agent definition: this plugin's
-shipped `agents/pipeline-worker.md`, or one you write yourself. Two things to
-know before you rely on it. First, a worker is governed by its launch prompt
-regardless: the prompt built for each unit names the run id, unit id, worker
-id, and answer path, enumerates the exact invocations the worker may run, and
-states the rule against composing a shell construct to satisfy a step.
-Second, an agent-selecting flag can be accepted and dropped. The flag works
-alone with `claude --bg` on claude CLI 2.1.284 (live probe, 2026-09-29).
-Combined with `--setting-sources project` and the plugin enabled only in user
-settings, the agent is dropped and the session ends `failed` without running
-(see the reference below), while the launcher still exits 0. So choose one:
-the agent, or the project-only permission recipe, not both. The launcher exits
-0 either way and `dispatch_wave` surfaces its output only on a failed launch,
-so observe what a worker actually does. Treat an agent definition as extra discipline on top of the
-launch prompt, not as a substitute for it. The same seam carries permission
-flags; see "The allowlist your worker needs" in the content-pipeline-domain
-`session-recipients.md` reference.
-
-## Reading the report
-
-`DispatchReport.accepted` lists every unit this call dispatched or recovered
-whose STORE state is accepted when its dispatch ended -- whatever `settled`
-says. A worker that accepts and then blocks or lingers settles as `blocked` or
-`session_lingering` and is still listed in `accepted`, because `settled`
-describes the session and the store holds the truth about the unit. Read
-`accepted` for what finalize will apply; read `settled` for how each session
-ended.
-
-`DispatchReport.leaked_sessions` lists the short ids of sessions the
-dispatcher tried to end and whose `rm` failed or raised. They may still be
-running; stop and remove them by hand (`claude stop <id>`, `claude rm <id>`).
-
-`DispatchReport.settled` maps a unit id to how its dispatch ended. The
-vocabulary a consumer will actually see:
-
-- `accepted` -- the happy path: the worker submitted, the submission was
-  accepted, and its session exited.
-- `done_unaccepted` -- the session ended without an accepted submission.
-- `blocked` -- the session is waiting on something (commonly a permission
-  prompt) with nothing timing it out. The dispatcher stops renewing
-  immediately, so the unit becomes reclaimable once its lease expires. If the
-  unit was already accepted, it is also listed in `accepted` and is not
-  reclaimed.
-- `missing` -- the session vanished from the session listing.
-- `session_lingering` -- the unit was accepted but the worker's session
-  outstayed `terminal_exit_grace_seconds`; the dispatcher ended it with
-  `stop` and `rm` and freed the slot. The unit's work is fine; only the
-  session overstayed.
-- `claim_failed` -- the dispatcher could not claim the unit, so nothing was
-  launched for it. Routine: between candidate selection and the claim the
-  unit went terminal or was claimed by someone else (a still-live earlier
-  worker settling its own unit). The wave skips that unit and carries on
-  with the rest; a halted run reports `claim_failed` here too, alongside
-  `halted`.
-- `already_terminal` -- an exhausted unit the dispatcher went to fail was
-  already terminal when it tried, so the end state it wanted holds and
-  nothing was done. Not a failure, and deliberately absent from
-  `failed_exhausted`, which records only units this wave itself failed.
-- `claim_refused` -- an exhausted unit the dispatcher went to fail had been
-  re-claimed with a live lease, so it is no longer abandoned and not this
-  dispatcher's to fail. Skipped for the rest of this wave.
-- `worker_failed` -- the worker reported terminal failure; the unit is
-  terminally FAILED and its FAIL attempt stays available for handoff.
-- `wave_exit` -- the wave stopped while this dispatch was still open, so the
-  dispatcher closed it on the way out. Every dispatch this call opened is
-  settled before `dispatch_wave` returns, including on an abort: a dispatch
-  left open would make its unit permanently unreclaimable in later waves.
-
-`DispatchReport.halted` is a halt kind: `rate_limit`, `auth`, an operator
-`pause`, or `repeated_failure` (the breaker above). `launch_stderr` and
-`launch_rc` are set only on a `launch_misconfiguration` abort.
-
-`DispatchReport.aborted_reason` is set when the loop stopped early rather
-than exhausting the wave: `launch_misconfiguration` (a launch never reached
-an observed running state -- its own dispatch is recorded as `launch_failed`,
-and the wave stops rather than repeating a launch every later unit would fail
-the same way), `dispatcher_lease_lost` (another
-dispatcher took the run; the lease is re-acquired before every launch, so slow
-launches alone do not lose it), `dispatcher_lease_held_by_another_dispatcher` (this
-call never started, and launched nothing), or `wave_stalled` (nothing
-progressed for `stall_timeout_seconds`). An abort is not a halt: a halted run
-parks until `resume_run` clears the halt, while an abort means this call stopped and its reason
-tells you whether to investigate the environment or simply call again.
-
-## Not configurable, and why
-
-Storage engine, fresh-per-unit contexts, and single-dispatcher election carry
-no setting. Each is a correctness decision, not a preference: the store's
-fencing and lease semantics are what make concurrent dispatch and reclaim safe
-at all; a worker session with unit content from a prior unit still in its
-context is exactly the failure mode fresh-per-unit-context launches exist to
-prevent; and a second concurrent dispatcher racing the first against the same
-run's claims is a bug, which is why `dispatch_wave` acquires a run-level
-dispatcher lease and a second caller exits without launching anything rather
-than racing. None of the three has a scenario where a consumer would
-reasonably want the alternative and still want this driver.
+[Reading the report](references/dispatch-report.md). Must read when interpreting a returned DispatchReport: accepted vs settled, the settled vocabulary, halted, aborted_reason, launch_stderr/launch_rc, leaked_sessions.
 
 ## How to think about quota -- and what not to build
 

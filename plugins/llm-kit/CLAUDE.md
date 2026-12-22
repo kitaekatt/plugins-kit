@@ -408,7 +408,7 @@ believes it is clean will get burned:
   opencode, and reaches openai-compat only on a transport entry that resolves an
   `effort_style`; `cwd` reaches the three CLI backends and not openai-compat, which is
   why `cwd` is not a core param of this seam. `temperature` and `max_tokens` (default unset;
-  cap rule: `references/completion-seam-contract.md`, "Output cap") are
+  cap rule: `references/completion-protocol-2.md`, "Output cap") are
   accepted and then dropped by all CLI backends -- dropped and REPORTED, not
   ignored. `skill_context` is read by all four and delivered by openai-compat alone,
   as the leading block of its system message; the three CLI backends refuse it
@@ -1254,7 +1254,7 @@ only for `claude` and `codex` entries, unless `describe` is given `harness_auth`
 and without the layer, nothing is filtered. A caller that opts in prints the policy's note itself;
 the library never does.
 
-Protocol 2 of `completion complete` (`references/completion-seam-contract.md`) classifies the one
+Protocol 2 of `completion complete` (`references/completion-protocol-2.md`) classifies the one
 entry a project selection names (for a `claude` or `codex` entry of an opted-in request, probing
 harness authentication in the request workspace; without the opt-in the class is `null` with the
 reason "<harness> cost class depends on its authentication, which was not probed"), reports

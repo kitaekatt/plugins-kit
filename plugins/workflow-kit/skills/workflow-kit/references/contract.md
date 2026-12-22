@@ -63,7 +63,7 @@ out of context).
 
 `exit_code` and `$STATUS` are metadata about the command, not proof that the
 payload in `$OUT` is valid. A node that PROVIDES a named artifact (see
-"Typed artifacts" in `node-strategies.md`) also writes a verdict file,
+`typed-artifacts.md`) also writes a verdict file,
 `workflow-kit.artifact-verdict/v1`, conventionally at
 `./.workflow-kit/<runId>/<step>[.<i>].contract.json`. workflow-kit's own
 code writes it after checking `$OUT` against the artifact's declared type:

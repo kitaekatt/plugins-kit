@@ -25,11 +25,6 @@ later run can re-derive it; a document authored from supplied content cannot be
 re-checked against anything. That is the whole of the distinction, and it is why
 this lane's report is worth persisting rather than consuming and discarding.
 
-**Status as of 2026-08-08: filled and registered.** The assessment criteria live
-in `references/standards/coverage-standards.md`, callers pass that document's
-absolute path as `refs.criteria`, and `coverage_code_directory` is registered in
-SKILL.md. Registration is the go-live switch; all three parts landed together.
-
 ## What this verb is for, before anything else
 
 md-domain is **not a code-review tool**. This verb reads code only as a SOURCE OF
@@ -94,10 +89,10 @@ never reaches.
 
 The detect workflow takes its model and effort from the `coverage` family of
 the `lane_models` slot (shipped default `sonnet`, `low`), passed as the required
-`laneModels` argument; see audit-lane.md, "Lane models".
+`laneModels` argument; see audit-lane-models.md, "Lane models".
 
 **The workflow is entered regardless of subject count.** This is the one place
-coverage must NOT copy the audit lane. audit-lane.md's "Step 2 -- DETECT"
+coverage must NOT copy the audit lane. audit-lane-detect.md's "Step 2 -- DETECT"
 section runs a single-file audit INLINE, inheriting whatever model the session
 happens to be on -- which is fine when the subject is one small markdown file.
 A coverage run normally has exactly ONE directory, so reusing that shortcut
@@ -108,7 +103,7 @@ There is no remediate lane, so the `sonnet` + `low` remediation pin and
 `scripts/gen_workflow_js.py` do not apply here at all.
 
 The detect workflow also takes the optional `maxConcurrent` argument that bounds
-its fan-out; see audit-lane.md, "Bounding fan-out (`maxConcurrent`)".
+its fan-out; see audit-lane-models.md, "Bounding fan-out (`maxConcurrent`)".
 
 ## Feeding a wide run: input modes and batching
 
@@ -377,8 +372,8 @@ non-idempotent. If neither is given, say so and stop; do not pick one.
 
 A named directory means THAT DIRECTORY, not the tree under it. When the caller
 wants a tree covered, that is one run per directory in the tree, and the order
-those runs are consumed in matters downstream -- see `generation-lane.md`, parent
-composition, for the bottom-up constraint. This lane never widens a target on the
+those runs are consumed in matters downstream -- see
+`generation-parent-composition.md` for the bottom-up constraint. This lane never widens a target on the
 caller's behalf.
 
 ONCE per run (not per subject), resolve the configurable standards via the plugin
@@ -529,7 +524,7 @@ project refused, and nothing downstream can tell that from an honest run.
 Everything the reducer does enforces FORM: subject identity, anchor membership,
 `destination`, the verdict rule. Whether a candidate is TRUE is a semantic
 property, and no string check reaches it. This stage is the one that does.
-`../standards/coverage-standards.md:270-292` is the authority on what "verified
+`../standards/coverage-standards.md`, "Analysis depth: basic and advanced" (the "Verified absent" paragraph) is the authority on what "verified
 absent" may claim; this section is what the lane runs to earn it.
 
 **Shape.** After reconciliation and before the report, ONE agent dispatch per
@@ -698,7 +693,7 @@ Refutation: RAN (<N> falsified, <N> upheld) | DID NOT RUN
 
 ### Coverage verdict
 GAPS-FOUND | COVERAGE-ASSESSED
-Meaning: <basic: not found within budget | advanced: verified absent>
+Meaning: <not found within budget (basic depth, or Step 3b did not run) | verified absent (advanced depth and Step 3b ran)>
 ```
 
 Every candidate's `destination` is the assessed directory's CLAUDE.md, so the
@@ -803,7 +798,7 @@ this lane still writes nothing, whoever calls it and whatever they do next.
 The two lanes already meet, and the join needs no new machinery:
 
 - **The `destination` field IS a resolved placement, and it is always the
-  assessed directory.** `generation-lane.md` step 2 recognizes exactly this case
+  assessed directory.** `generation-steps.md` step 2 recognizes exactly this case
   -- "when a placement decision arrives already resolved ... follow it. Do not
   re-invoke the placement framework for it." A coverage candidate is that case,
   alongside an audit remediation naming the destination and an orchestrator
@@ -825,7 +820,7 @@ Three things the caller has to do, because neither lane does them:
    depends on every descendant's run having already happened. A caller feeding a
    tree's reports to generation in arbitrary order composes parents against stale
    or absent children. The constraint and its consequences belong to
-   `generation-lane.md`, parent composition; the caller's job is to respect the
+   `generation-parent-composition.md`; the caller's job is to respect the
    order it states.
 3. **Carry the tier through, do not filter on it.** CONTEXT-ONLY is admissible
    content, not rejected content -- CV-4 classifies candidates, it does not gate
@@ -844,7 +839,7 @@ and `sibling_overlap` (a sibling document stating the fact, and whether it
 reaches this directory's author). **Neither is produced, and neither is a
 criterion.** They are read-only compatibility surface -- reports written before
 this model carry them and a loader must not choke on them --
-`../standards/coverage-standards.md:190-212` is the authority.
+`../standards/coverage-standards.md`, "Two RETIRED carriage fields on a candidate" is the authority.
 
 They were the promotion machinery: an assessment nominating a destination above
 itself. CV-3 forbids exactly that, for the reason the fields half-admitted --
@@ -884,7 +879,7 @@ directly in this directory to assess" -- but when the discovery script also
 reports unrecognized extensions, it means the directory was never READ, because
 nothing in it matched a known code, doc, or asset type. That is a discovery
 failure, not a clean result, and reporting it as `COVERAGE-ASSESSED` -- the
-verdict that means "verified absent" -- claims the opposite of what happened. In
+verdict that, after Step 3b, means "verified absent" -- claims the opposite of what happened. In
 this state, report the unrecognized extensions and stop: name each extension and
 its count, state that discovery could not classify the directory, and do not
 assess or emit either verdict.

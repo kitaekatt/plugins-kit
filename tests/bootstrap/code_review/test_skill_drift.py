@@ -269,7 +269,8 @@ class TestMdDomainContributorPresent:
             "Missing or invalid results mean REVIEW INCOMPLETE; never substitute empty findings or DIFF-CLEAN.",
             "Apply the same installed script's review reducer and totals calculation, preserving attribution "
             "filtering, SERIOUS retention, and NOT-AUDITED handling.",
-            "Return the same `{ perFile, totals, review }` envelope.",
+            "Return the same `{ perFile, totals, review, routes }` envelope, building `routes` from the "
+            "entries recorded in step 3.",
             "Transport failure never authorizes a generic-review fallback, a model or effort outside "
             "`laneModels.run`, or a change to the lane's schema or criteria. Keep the claimed files "
             "assigned to their existing specialist lanes.",

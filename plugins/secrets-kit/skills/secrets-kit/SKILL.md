@@ -33,15 +33,9 @@ path.
 The CLI ships as a shim inside the plugin's own install directory, which is
 version-keyed and never added to PATH. Typing a bare `secrets-kit` fails with
 `command not found` -- so **every `secrets-kit <verb>` written below is
-shorthand, not a command to hand anyone verbatim.** Resolve it first:
-
-```bash
-ls -d ~/.claude/plugins/cache/plugins-kit/secrets-kit/*/bin/secrets-kit | tail -1
-```
-
-That prints the invocation to use, e.g.
-`~/.claude/plugins/cache/plugins-kit/secrets-kit/0.5.0/bin/secrets-kit`. Run it
-with that path, and substitute that path into any prepared statement you relay.
+shorthand, not a command to hand anyone verbatim.** The CLI is
+`"${CLAUDE_PLUGIN_ROOT}/bin/secrets-kit"` (Claude Code substitutes it in this
+skill body; it is not on PATH, and a bare `secrets-kit` fails).
 
 The bootstrap failure messages and the CLI's own error text already render the
 resolved path (`secrets_kit.cli_command()`), so take the command from those
@@ -59,7 +53,7 @@ the user answers the hidden-input prompt in that window. The passphrase still
 never reaches the transcript, which was the whole point of the tty requirement.
 
 ```bash
-<resolved-path> unlock --new-terminal
+"${CLAUDE_PLUGIN_ROOT}/bin/secrets-kit" unlock --new-terminal
 ```
 
 Then tell them a window has opened and the prompt is in there, not here.
@@ -103,7 +97,7 @@ technique_skill:
         relayed prepared statement, wastes the one interactive step the user
         was asked to take.
       instead: >-
-        Resolve the shim path first (see "Resolving the CLI" above) and use it,
+        Use `"${CLAUDE_PLUGIN_ROOT}/bin/secrets-kit"` (see "Resolving the CLI" above),
         or relay the bootstrap/CLI message verbatim -- those already render the
         resolved path themselves.
     - id: passphrase_verbs_need_new_terminal
@@ -134,9 +128,9 @@ technique_skill:
         Ciphertext stays in git history and a lost machine already had the
         plaintext.
       instead: >-
-        Real revocation is rotating the underlying credential itself (the HA
-        token, the UniFi password) per the fleet's secrets inventory. Say so
-        plainly rather than implying the crypto handled it.
+        Real revocation is to rotate the underlying credential itself at its
+        issuing service. Say so plainly rather than implying the crypto
+        handled it.
   techniques:
     - id: unlock
       name: Unlock a machine for fleet secrets
@@ -253,16 +247,10 @@ technique_skill:
       steps:
         - n: 1
           action: >-
-            Default: materialize at the path the consumer already reads.
-            Only fall back to a per-repo collection directory (then teach
-            the consumer that path, via a copy step, symlink, or config
-            option) when the consumer cannot accept an arbitrary path --
-            e.g. a build tool reading a fixed filename adjacent to its
-            input. If the resolved dest falls inside a git working tree,
-            `add` refuses unless the path is gitignored -- a hard failure,
-            not a warning. For choosing between the two, the full override
-            scope, per-machine resolution, convergence check ordering, and
-            exposure remediation, load `references/destinations.md`.
+            Default to the path the consumer already reads; an unignored
+            dest inside a git working tree is refused. Must read
+            `references/destinations.md` when choosing between that and a
+            collection directory, or using --allow-tracked-dest.
         - n: 2
           action: >-
             If a write to an already-chosen dest fails, or its resulting

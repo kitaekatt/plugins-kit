@@ -9,7 +9,7 @@
 # The agent-only families (detect, classify, coverage, generate, remediate) are
 # ranked by skills_kit_lib.lane_models.lane_route through llm-kit describe(), so
 # the user's model overrides apply. Reserve eligibility and ordering are
-# documented in skills/md-domain/references/lanes/audit-lane.md. A Claude core
+# documented in skills/md-domain/references/lanes/audit-lane-models.md. A Claude core
 # id runs on Workflow agent() or the
 # Agent tool; a codex entry runs through the md-lane bridge (scripts/run_lane.py).
 # Any other id is dropped and reported. audit_job runs through llm-kit's job

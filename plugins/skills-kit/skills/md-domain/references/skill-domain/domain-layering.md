@@ -27,7 +27,7 @@ Show every registered sub-domain. Do NOT dump operations tables, references, or 
 
 ### 2. Argument dispatch
 
-When the user invokes the skill with a domain argument (e.g. `/some-domain assets` or `/some-domain pie`), skip the greeting and jump directly into that sub-domain's capability surface. Match the argument against the sub-domain's `keyword_cues` cluster, name, or description.
+When the user invokes the skill with a domain argument (e.g. `/some-domain assets` or `/some-domain pie`), skip the greeting and jump directly into that sub-domain's capability surface. Match the argument against the sub-domain's `index:` entry: its `keywords` cluster, `id`, or `summary` (for a member-backed sub-domain, its `name` or `keywords`).
 
 The argument-dispatch path produces a sub-domain capabilities table immediately, as if the user had selected from the greeting menu.
 
@@ -74,7 +74,7 @@ domain_skill:
 
 The `index:` block is the single source of truth for the greeting menu and for argument-dispatch matching. Audit tooling consumes the same block: the schema validator enforces the record shape, and the reference-resolution check verifies each declared `path` is reachable on disk.
 
-**Do not declare a parallel `sub_domains:` block.** Earlier versions of this pattern used a bespoke `sub_domains:` index (`name` / `description` / `keyword_cues` / `reference`) alongside the schema's `index.references` -- two near-synonymous declarations over the same files, which drift. That shape is retired for domain-skills on the YAML contract. (For generic md documents NOT on the domain_skill contract, the portable `sub_areas:` unit -- same record shape -- remains the right declaration; see `authoring-patterns/area-ownership.md` (in md-domain).)
+**Do not declare a parallel `sub_domains:` block.** A parallel `sub_domains:` block duplicates the `index:` records and drifts, so it is retired for domain-skills on the YAML contract. (For generic md documents NOT on the domain_skill contract, the portable `sub_areas:` unit (`name` / `description` / `keyword_cues` / `reference`) remains the right declaration; see `authoring-patterns/area-ownership.md` (in md-domain).)
 
 ### Two ways to back a sub-domain: reference sub-area vs member skill
 
@@ -165,7 +165,7 @@ The dispatch paragraph is required because there is a paired agent. Without it, 
 A domain-skill claiming the layering pattern must satisfy these auditable conditions:
 
 - Sub-domain declarations live in the domain_skill contract's `index:` block (references and/or members) -- ONE declaration serving both the schema validator and the routing surface. A parallel `sub_domains:` block duplicating the index is itself a finding (two declarations over the same files drift).
-- Each declared sub-domain has a reachable reference file (no broken references).
+- Each declared sub-domain resolves: every `index.references[].path` is reachable on disk, and every `index.members[].ref` resolves to a real skill (`check_domain_members_resolve`).
 - Bare-invocation greeting documented in SKILL.md.
 - Overview-vs-action detection rule documented in SKILL.md.
 - If a `<skill-name>-a` agent exists, the dispatch convention is declared explicitly.

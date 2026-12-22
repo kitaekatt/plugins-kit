@@ -23,8 +23,8 @@ suppression would break if the chain stopped.
 enclosing directory, so a parent's assessment duplicates every descendant's
 findings and any de-duplication downstream compares facts against copies of
 themselves. A parent gets its content instead by reading its children's finished
-CLAUDE.md files -- see `references/lanes/generation-lane.md`, parent
-composition. That input is what makes the non-recursive subject lossless rather
+CLAUDE.md files -- see `references/lanes/generation-parent-composition.md`.
+That input is what makes the non-recursive subject lossless rather
 than merely narrower.
 
 **Excluded directories.** A directory the project's VCS is configured to ignore
@@ -45,7 +45,7 @@ evidence that put it there. A good candidate survives all eight criteria below.
 A run that returns none is a normal, common result -- `COVERAGE-ASSESSED` is not
 a failure state.
 
-The three `fail` severities that suppress candidates (CV-2, CV-6, CV-8) exist
+The `fail` severities that suppress candidates (CV-2, CV-3, CV-6, CV-7, CV-8) exist
 because the expensive error here is a false positive, not a miss. A run that
 proposes bloat trains its reader to ignore the next run; a run that misses a
 fact leaves the reader exactly where they already were.
@@ -243,20 +243,16 @@ standards_set:
 
 A candidate record may still carry `scope` (`LEAF-ONLY` or `PROMOTE -> <dir>`)
 and `sibling_overlap` (a sibling document stating the fact, and whether it
-reaches this directory's author). **Neither is produced any more, and neither is
-a criterion.** They are read-only compatibility surface: reports written before
-this model exists carry them, and a loader must not choke on them.
+reaches this directory's author). **Neither is produced, and neither is
+a criterion.** They are read-only compatibility surface: reports written under
+the earlier promotion model carry them, and a loader must not choke on them.
 
-They were the promotion machinery -- an assessment nominating a destination
-above itself. `fact-scoped-to-this-directory` now forbids exactly that, for the
-reason the fields themselves half-admitted: judging whether a fact belongs here
-or at a parent means reading the parent or a sibling, which is outside the
-subject. The judgment was never licensed; it was merely given somewhere to sit.
+The fields were the promotion machinery, which `fact-scoped-to-this-directory` forbids.
 
 A fact reaches a wider area by HOISTING instead -- the parent observes the fact
 in a child's document and lifts it, rewording it so it is true as stated at its
 new depth. That happens during parent composition
-(`references/lanes/generation-lane.md`), where the documents being compared have
+(`references/lanes/generation-parent-composition.md`), where the documents being compared have
 actually been read.
 
 **Do not emit either field, and do not reintroduce an equivalent.** A
@@ -274,7 +270,7 @@ operating points.
 | Calibrated for | a Claude Code power user | "give me the full experience" |
 | Read | bounded budget, sampled | every source file, completely |
 | Passes | assess | discover invariants -> assess -> verify |
-| `COVERAGE-ASSESSED` means | not found within budget | verified absent |
+| `COVERAGE-ASSESSED` means | not found within budget | verified absent (when the refutation stage runs) |
 
 `basic` is not a degraded mode. It is the level a Claude Code power user should
 expect from a routine invocation: bounded, repeatable, and worth running on a
@@ -285,7 +281,9 @@ the generation method itself ran -- and is correspondingly expensive.
 assessment and injects what it found as input; its verification pass re-checks
 every surviving candidate against source after assessment. Both target
 precision. The exhaustive read targets recall. A caller who wants only one of
-those still gets both -- the dial is deliberately not two dials.
+those still gets both from the depth dial. The refutation stage (the table's
+`verify` pass) is a second, switchable control: it runs at advanced depth
+unless `verify: false` switches it off.
 
 **"Verified absent" names the REFUTATION STAGE, not the assessing agent's own
 verification pass.** The distinction is the whole content of the claim, so it
@@ -380,7 +378,7 @@ happened, which is precisely what the prompt exists to prevent.
   pass -- is recorded as an UNVERIFIED possible defect in the directory's
   CLAUDE-potential-defects.md, under `hazard-durability`. Coverage does not
   verify it, decide whether it is worth fixing, or retire it once fixed; those
-  belong to a code-audit capability that does not exist yet. Who owns what, and
+  belong to a code-audit capability outside coverage. Who owns what, and
   why the boundary is drawn at the subject rather than the topic:
   ../capability-boundaries.md.
 

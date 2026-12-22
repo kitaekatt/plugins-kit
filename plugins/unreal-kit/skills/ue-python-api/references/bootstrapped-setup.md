@@ -1,6 +1,6 @@
 # Bootstrapped Setup
 
-The bootstrap plugin automatically handles all setup on session start. This document describes what is configured and how to troubleshoot if something breaks.
+The bootstrap plugin handles setup automatically on session start, except the enriched API stub, which only an explicit action writes (see Stubs missing). This document describes what is configured and how to troubleshoot if something breaks.
 
 ## What Bootstrap Configures
 

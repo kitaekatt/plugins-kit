@@ -1,6 +1,6 @@
 # Example: a produced CLAUDE.md
 
-This is a worked example of the CLAUDE.md a filled-in task folder carries (the hand-off template that `task init` scaffolds; see `handoff-template.md`). It is generalized from a real project hand-off; the structural skeleton (eight `##` sections under `# Project Overview`, the `###` and `####` subsections, and the seam between them) is verbatim. Project-specific bullets have been replaced with generic placeholders so this reads as a *template*, not as one project's snapshot.
+This is a worked example of the CLAUDE.md a filled-in task folder carries (the hand-off template that `task init` scaffolds; see `handoff-template.md`). It is generalized from a real project hand-off; the structural skeleton (seven `##` sections under `# Project Overview`, the `###` and `####` subsections, and the seam between them) is verbatim. Project-specific bullets have been replaced with generic placeholders so this reads as a *template*, not as one project's snapshot.
 
 Read this when the template in `handoff-template.md` feels abstract. The shape below is the contract; substitute the substance.
 
@@ -21,7 +21,7 @@ The live state of the project.
 - LLM / external service: `<model id via provider>`. Validate at session start: `<one-line validation command>`.
 - Disk: `<expected free space>` on `<volume>`.
 - Pass / cycle runner: `<path to runner script> <arg shape>`. <Note any positional-arg quirks the next agent will trip on.>
-- Feature flags / depot CLs in flight: `<feature name (CL number)>` is in depot. `<symbol or path>` should be reused for `<purpose>`; the new <phase> needs a new <thing> (no LLM prompts; instead <shape>). On-disk audit directories from prior passes use the historical name `<old-name>/` -- the directory names stay literal; the prose names <things> by their descriptive names.
+- Feature flags / depot CLs in flight: `<feature name (CL number)>` is in depot. `<symbol or path>` should be reused for `<purpose>`; the <phase> this work adds needs its own <thing> (no LLM prompts; instead <shape>). On-disk audit directories from prior passes use the historical name `<old-name>/` -- the directory names stay literal; the prose names <things> by their descriptive names.
 - Tool wrappers: `<canonical wrapper invocation, e.g. python.bat path>` (per `<source of the rule, e.g. ~/.claude/CLAUDE.md>`).
 
 ## Where we want to get to
@@ -193,8 +193,8 @@ Required-read (turn 1):
 Other files:
 - `<step-N-details.md>` -- implementation spec for `<step name>`.
 - `references/<topic>-index.md` -- project-local quick-index of `<external dependency>` relevant to this work.
-- `agent-briefs/` -- prompts dispatched to background agents (audit trail). Today: `<brief-1.md>`, `<brief-2.md>`.
-- `scripts/` -- per the "Consolidate repeated work into scripts" rule, this directory holds project-local scripts when a body of work needs to repeat. <Note any current contents, or "Empty today; the canonical per-pass runner currently lives at `<external path>`.">
+- `agent-briefs/` -- prompts dispatched to background agents (audit trail). Contents: `<brief-1.md>`, `<brief-2.md>`.
+- `scripts/` -- per the "Consolidate repeated work into scripts" rule, this directory holds project-local scripts when a body of work needs to repeat. <Note any current contents, or "Empty; the canonical per-pass runner lives at `<external path>`.">
 
 ### External files
 
@@ -210,7 +210,7 @@ Canonical module index lives in `<canonical path>` (loaded into context when wor
 
 The N `<glob>` files this work touches plus their roles.
 
-The new authoring surface for this work:
+The authoring surface this work adds:
 - `<file-1>` -- <role>. Authored in <CL / commit>.
 - `<file-2>` -- <role>. Authored in <CL / commit>.
 
@@ -267,7 +267,7 @@ Sibling project root files (`<sibling-path>/`):
 
 1. Copy the structure verbatim.
 2. Fill in every angle-bracketed placeholder. If a placeholder has no project-specific answer, the section is probably under-populated -- think again before deleting it.
-3. Add project-specific `###` subsections where the work demands them (e.g. `### Open questions for the user` under `## Immediate Priorities` in the example). The eight `##` sections are the contract; what hangs off them is project-specific.
+3. Add project-specific `###` subsections where the work demands them (e.g. `### Open questions for the user` under `## Immediate Priorities` in the example). The seven `##` sections are the contract; what hangs off them is project-specific.
 4. Run the workflow's Step 5 self-verify before declaring done.
 
 ## What this example demonstrates

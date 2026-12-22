@@ -282,7 +282,7 @@ shape:
     principle: P0.1
     text: >-
       Shape -- {known} takes a SPECIFICATION brief; {open} takes a QUESTION brief. That is
-      the only thing shape determines.
+      the only thing shape determines about the brief.
   - id: brief-sufficiency
     principle: P0.1
     text: >-
@@ -668,7 +668,7 @@ backends:
         On Windows, a `-C` spelling that differs from its on-disk case can
         trigger the unelevated sandbox's split writable root set refusal.
         Canonicalize `-C` and every `--add-dir` before launch. See
-        references/codex-dispatch.md, Windows path casing, for evidence and limits.
+        references/codex-windows-path-casing.md for evidence and limits.
       - >-
         There is no approval channel: `codex exec` rejects `-a`, so a
         sandbox-forbidden action is AUTO-DENIED, never escalated. The turn

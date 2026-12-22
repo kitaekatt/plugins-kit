@@ -206,7 +206,7 @@ class TestAuditDispatch:
 
 class TestGenerateCallerContract:
     def test_lane_prose_tells_caller_to_pass_document_paths(self):
-        lane = (PLUGIN / "skills/md-domain/references/lanes/generation-lane.md").read_text(encoding="utf-8")
+        lane = (PLUGIN / "skills/md-domain/references/lanes/generation-tree-scale.md").read_text(encoding="utf-8")
         assert "`documentPaths`" in lane and "input.documentPaths" in lane
         assert "discover_composition.py" in lane
 

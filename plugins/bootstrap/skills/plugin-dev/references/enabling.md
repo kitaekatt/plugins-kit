@@ -108,7 +108,7 @@ that B participated or that an incomplete list is complete, apply the parent con
 **Origin.** Orchestrate's registry render diagnoses absent or too-old
 state in its policy. The policy describes its backend set
 (`plugins/awesome-kit/skills/orchestrate/scripts/orchestration_guidance.py` and
-`plugins/awesome-kit/skills/orchestrate/references/configuration.md`). The silent
+`plugins/awesome-kit/skills/orchestrate/references/configuration-machine.md`). The silent
 sub-case is introduced here and is induced from the md-domain claim probe.
 
 ### EN-6 -- Consent ends with the skill invocation

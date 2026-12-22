@@ -639,9 +639,9 @@ class TestDocumentation:
     """The documents that route to the script name what the script accepts."""
 
     def test_audit_lane_documents_the_real_flags(self):
-        doc = (MD_DOMAIN / "references" / "lanes" / "audit-lane.md").read_text(encoding="utf-8")
+        doc = (MD_DOMAIN / "references" / "lanes" / "audit-lane-discover-all.md").read_text(encoding="utf-8")
         start = doc.index("## Auditing everything (`discover_all.py`)")
-        section = doc[start:doc.index("## The pipeline")]
+        section = doc[start:].split("\n## ", 1)[0]
         command = re.search(r'discover_all\.py"[ ]+[\\]\n(.+)\n', section).group(1)
         documented = set(re.findall(r"--[a-z][a-z-]*", command))
         accepted = set(discover_all.build_parser()._option_string_actions)
@@ -650,7 +650,7 @@ class TestDocumentation:
             assert flag in documented
 
     def test_sources_choices_in_the_command_match_the_scanner(self):
-        doc = (MD_DOMAIN / "references" / "lanes" / "audit-lane.md").read_text(encoding="utf-8")
+        doc = (MD_DOMAIN / "references" / "lanes" / "audit-lane-discover-all.md").read_text(encoding="utf-8")
         choices = "|".join(discover_all.references_audit.SOURCES_CHOICES)
         assert f"[--sources {choices}]" in doc
         skill = (MD_DOMAIN / "references" / "operator-guide.md").read_text(encoding="utf-8")
@@ -663,6 +663,9 @@ class TestDocumentation:
         assert "`lanes.<lane id>`" in skill
 
     def test_the_other_lane_documents_point_at_the_max_concurrent_section(self):
-        for name in ("coverage-lane.md", "generation-lane.md"):
-            doc = " ".join((MD_DOMAIN / "references" / "lanes" / name).read_text(encoding="utf-8").split())
-            assert 'audit-lane.md, "Bounding fan-out (`maxConcurrent`)"' in doc, name
+        lanes = MD_DOMAIN / "references" / "lanes"
+        target = (lanes / "audit-lane-models.md").read_text(encoding="utf-8")
+        assert "## Bounding fan-out (`maxConcurrent`)" in target
+        for name in ("coverage-lane.md", "generation-tree-scale.md"):
+            doc = " ".join((lanes / name).read_text(encoding="utf-8").split())
+            assert 'audit-lane-models.md, "Bounding fan-out (`maxConcurrent`)"' in doc, name

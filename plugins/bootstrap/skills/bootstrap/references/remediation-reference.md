@@ -1,6 +1,6 @@
 # Remediation Reference
 
-Detailed check methods and remediation actions for all condition categories the bootstrap engine can handle. For a summary table, see the SKILL.md "Remediable Condition Categories" section.
+Detailed check methods and remediation actions for the condition categories the bootstrap engine can handle.
 
 ## The UX ladder: how every bootstrap surfacing is judged
 
@@ -29,12 +29,12 @@ Every issue bootstrap surfaces resolves to **exactly one of two outcomes** -- th
 
 **Two derived ASK cases enforce the "no doomed AUTO, no unattended shared-file edit" rules -- they are structural, not per-item annotations:**
 
-- **Network + credential classes (`marketplace`, `plugin`, `git_dep`) always ASK.** These types only ever surface as a *failure* after the engine already attempted the operation in-line (`add_marketplace` / `install_plugin` / `clone_git_dep`) and it failed. Handing Claude an AUTO "run the command" for one is doomed twice: retrying what just failed changes nothing, and the usual cause is a credential (SSH key, token) a background hook cannot supply. Routing them to ASK is why Leon's SSH-auth marketplace failure must never again arrive as a fix-now directive. The happy path is untouched -- a network op that succeeds in-line produces no failure. Set: `engine._CREDENTIAL_NETWORK_TYPES`.
+- **Network + credential classes (`marketplace`, `plugin`, `git_dep`) always ASK.** These types only ever surface as a *failure* after the engine already attempted the operation in-line (`add_marketplace` / `install_plugin` / `clone_git_dep`) and it failed. Handing Claude an AUTO "run the command" for one is doomed twice: retrying what just failed changes nothing, and the usual cause is a credential (SSH key, token) a background hook cannot supply. The happy path is untouched -- a network op that succeeds in-line produces no failure. Set: `engine._CREDENTIAL_NETWORK_TYPES`.
 
   ASK routing alone is not enough for these, because the fault is **durable**: an SSH `publickey` denial does not resolve itself, so the item re-reports every post-cooldown session indefinitely. A failed `marketplace add` therefore also carries an authored `user_msg` and `agent_msg` naming the two exits -- fix access to the repository, or set `"enabled": false` on that `marketplaces[]` entry -- and the `agent_msg` says explicitly not to retry the add the engine already attempted. `install: "manual"` on a `plugins[]` entry is the equivalent exit for one access-gated plugin (see [manifest-reference.md](./manifest-reference.md)). An ASK item with no way to make it stop is a nag, not a remediation.
-- **Scope guard: a `json`/`ini` fix whose target is outside `~/.claude` ASKs.** These types' write target comes from the manifest and can point anywhere, including a shared or VCS-tracked project file. `engine._path_in_user_scope(_write_target(failure))` gates them: in-user-scope targets stay AUTO, out-of-scope targets ASK. This is the guard against the incident's actual harm -- an unattended edit to a Perforce-controlled shared file.
+- **Scope guard: a `json`/`ini`/`sync_to_data` fix whose target is outside `~/.claude` ASKs.** These types' write target comes from the manifest and can point anywhere, including a shared or VCS-tracked project file. `engine._path_in_user_scope(_write_target(failure))` gates them: in-user-scope targets stay AUTO, out-of-scope targets ASK. This guards against an unattended edit to a shared, VCS-tracked file such as a Perforce-controlled one.
 
-  The line the guard enforces is **shared vs. personal**, not literally *inside `~/.claude`*. `path` (shell-rc / PATH) edits write to personal startup files -- `.bashrc` on Linux and as the Git Bash registry fallback, plus `.zshrc` and the effective Bash login file on macOS -- outside `~/.claude`, yet still AUTO. Bootstrap owns a marked, runtime-idempotent guard and verifies every active target before cleaning an inactive login file. Personal-scope, converging, credential-free clears the bar; only *shared / VCS-tracked / system* state must ASK. `pypi` and `sync_to_data` write to the plugin data dir under `~/.claude` by construction, so they never trip the guard. The `json`/`ini` gate exists precisely because those two are the AUTO types whose target the manifest can aim at an arbitrary -- possibly shared -- path.
+  The line the guard enforces is **shared vs. personal**, not literally *inside `~/.claude`*. `path` (shell-rc / PATH) edits write to personal startup files -- `.bashrc` on Linux and as the Git Bash registry fallback, plus `.zshrc` and the effective Bash login file on macOS -- outside `~/.claude`, yet still AUTO. Bootstrap owns a marked, runtime-idempotent guard and verifies every active target before cleaning an inactive login file. Personal-scope, converging, credential-free clears the bar; only *shared / VCS-tracked / system* state must ASK. `pypi` writes to the plugin data dir under `~/.claude` by construction, so it never trips the guard. The gate covers `json`, `ini` and `sync_to_data` because those are the AUTO types whose write target (`target`, `file`, `dst`) the manifest can aim at an arbitrary -- possibly shared -- path.
 
 **A settings write on a Perforce-tracked file opens it, and drops the open when nothing changed.** Before bootstrap writes a settings file (a `json` merge, a scoped `enabledPlugins` write, or a `claude plugin --scope` call that rewrites it), `settings_writable.ensure_writable` runs `p4 edit` on a read-only depot file, parking it in a pending changelist described `[claude-bootstrap] Claude Code settings maintained by plugin bootstrap`. After the write, `settings_writable.release_if_unchanged` runs `p4 revert -a` on that file within that changelist, so a write that produced identical content leaves nothing open, and deletes the changelist once it is empty. A real change stays open in the changelist for the user to review and submit. A file the user opened in any other changelist is never reverted.
 
@@ -55,7 +55,7 @@ named option follows the lead choice per profile; with more than three, the
 question names none of them and offers a single typed-choice option instead,
 after the full list has been printed to the user as plain text. Full
 mechanics (the env-var gate, the per-session marker, the directive text):
-[engine-internals.md](./engine-internals.md#step-3c2-bootstrap-profile-resolution)
+[engine-profile-resolution.md](./engine-profile-resolution.md#step-3c2-bootstrap-profile-resolution)
 and the `profiles`/`profile` schema in [manifest-reference.md](./manifest-reference.md).
 
 **Authoring a `custom_bootstrap` failure:** if the fix is runnable without the user, give it a remediation and leave it AUTO. If it needs the user, set `ask_reason` to the matching category and a friendly `user_msg` (the plain-language line the user sees, e.g. "hue-kit wants to pair with your Hue bridge") plus an `agent_msg` describing the post-consent steps.
@@ -89,8 +89,9 @@ and the `profiles`/`profile` schema in [manifest-reference.md](./manifest-refere
 Links `<project>/.agents/skills` to `<project>/.claude/skills` so the Codex
 CLI can invoke the same skills Claude Code reads. Full mechanics: the
 `agent_skills_link` field in
-[manifest-reference.md](./manifest-reference.md) and the "Step 3d3" section
-of [engine-internals.md](./engine-internals.md). This is always an ASK
+[manifest-reference.md](./manifest-reference.md); the step itself is "Step 3d3".
+Must read when tracing that step: [engine-agent-skills-link.md](./engine-agent-skills-link.md).
+This is always an ASK
 failure (`ask_reason="action"`, `persist_across_sessions=True`) --
 `agent_skills_link` is not in `_AUTO_FIXABLE_TYPES`, because the normal pass
 has already attempted every safe automatic repair before any of these
@@ -250,7 +251,7 @@ entry the prune will delete, verbatim, before the user agrees to anything.
 
 **A task may also carry a full `explain` briefing, and then the runner holds.**
 A one-line label is enough for a symlink; it is not enough for an operation that
-is about to ask for the user's password. A task carrying `explain` (today: a
+is about to ask for the user's password. A task carrying `explain` (for example a
 `brew_cask` install, produced by `fix_queue._brew_cask_task`) has its briefing
 printed after the plan and **before the first task runs** -- the exact command,
 what specifically needs root and by what mechanism, why bootstrap could not do
@@ -488,7 +489,7 @@ This means the user can start typing immediately. If the engine finishes before 
 
 ## User Experience Outcomes
 
-From the user's perspective, there are three possible outcomes on session start:
+From the user's perspective, a session start ends in one of these outcomes:
 
 | What the user sees | What happened |
 |--------------------|---------------|

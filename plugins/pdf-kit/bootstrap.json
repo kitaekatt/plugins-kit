@@ -1,5 +1,6 @@
 {
   "$comment": "pdf-kit provisions Playwright and pypdf for the html-pdf skill. Its custom bootstrap downloads the Chromium browser binary (~180 MB) into Playwright's shared cache, so installing pdf-kit opts into that download.",
+  "requires_bootstrap": "0.120.0",
   "venv": {
     "check_imports": ["playwright", "pypdf"]
   },

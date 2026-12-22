@@ -1,9 +1,9 @@
-"""Pinning: audit-lane.md's documented resolve_standards.py output key set
+"""Pinning: audit-lane-resolve.md's documented resolve_standards.py output key set
 matches what the script actually emits.
 
 resolve_standards.py's `out` dict carries five keys (disabled, thresholds,
 standards, audit, notes) and exits 1 with a stderr-only message on
-StandardsConfigError. audit-lane.md must document all five, the non-zero-exit
+StandardsConfigError. audit-lane-resolve.md must document all five, the non-zero-exit
 contract, and that a non-empty `notes` must be surfaced verbatim.
 """
 
@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-AUDIT_LANE_MD = (
+AUDIT_RESOLVE_MD = (
     REPO_ROOT
     / "plugins"
     / "skills-kit"
@@ -22,7 +22,7 @@ AUDIT_LANE_MD = (
     / "md-domain"
     / "references"
     / "lanes"
-    / "audit-lane.md"
+    / "audit-lane-resolve.md"
 )
 SCRIPT = REPO_ROOT / "plugins" / "skills-kit" / "scripts" / "resolve_standards.py"
 
@@ -42,9 +42,9 @@ def _env(config_dir) -> dict:
 
 
 def _documented_keys() -> list[str]:
-    text = AUDIT_LANE_MD.read_text(encoding="utf-8")
+    text = AUDIT_RESOLVE_MD.read_text(encoding="utf-8")
     m = re.search(r"parse its JSON `\{([^}]*)\}`", text, re.I)
-    assert m, "audit-lane.md has no `parse its JSON { ... }` sentence"
+    assert m, "audit-lane-resolve.md has no `parse its JSON { ... }` sentence"
     return [tok.strip() for tok in m.group(1).split(",") if tok.strip()]
 
 

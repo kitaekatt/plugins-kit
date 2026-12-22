@@ -1129,21 +1129,29 @@ def test_reference_names_the_frozen_literals_and_limits() -> None:
     reference = (PLUGIN_DEV / "references" / "interrupt-contract.md").read_text(
         encoding="utf-8"
     )
+    api = (PLUGIN_DEV / "references" / "interrupt-contract-api.md").read_text(
+        encoding="utf-8"
+    )
     assert reference.isascii()
+    assert api.isascii()
+    assert "](interrupt-contract-api.md)" in reference
     for literal in (
-        "plugins-kit.interrupt-contract/v1",
         "plugins-kit.interrupt-request/v1",
         "plugins-kit.interrupt-resolution/v1",
         "llm-scripting-kit.json-schema-subset/v1",
         "llm_scripting_kit.completion.json_schema",
         "bootstrap_lib.interrupt_contract",
+    ):
+        assert literal in reference, literal
+    for literal in (
+        "plugins-kit.interrupt-contract/v1",
         "131072",
         "65536",
         "2147483647",
         "2000",
     ):
-        assert literal in reference, literal
+        assert literal in api, literal
     for name in ic.__all__:
-        assert f"`{name}" in reference, name
+        assert f"`{name}" in api, name
     skill = (PLUGIN_DEV / "SKILL.md").read_text(encoding="utf-8")
     assert "path: references/interrupt-contract.md" in skill

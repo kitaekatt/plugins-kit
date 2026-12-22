@@ -33,8 +33,8 @@ whenever the two agree. It cannot distinguish "the artifact is correct" from
 "the artifact and the generator are both wrong in the same way", because
 regeneration is what makes them agree.
 
-Worked example. `tests/bootstrap/code_review/test_skill_drift.py` asserts the
-ten rendered code-review skill files are byte-identical to what
+Worked example. `tests/bootstrap/code_review/test_skill_drift.py` asserts every
+rendered code-review file is byte-identical to what
 `scripts/gen_code_review_skills.py` renders. That guard stops the two kits
 drifting apart, and it stops a hand-edit to a rendered file. It does NOT
 protect the machine-emitted banner: dropping `BANNER` from the template and

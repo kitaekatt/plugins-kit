@@ -19,8 +19,8 @@ names its task explicitly.
 `dev/tasks/<stub>` is version-controlled. Archiving a dev/tasks folder records
 its final state in version control, then deletes it, because version control is
 the record. Git is the VCS the scripts detect and automate; in a workspace
-under another VCS, the scripts run no git commands and leave submission to the
-agent.
+under another VCS, the scripts run only read-only git detection commands, never
+a git command that writes (add, commit), and leave submission to the agent.
 
 Archiving a tmp folder parks it at `tmp/archived-tasks/<stub>`; so does a
 dev/tasks folder when git ignores EVERY file in it, at

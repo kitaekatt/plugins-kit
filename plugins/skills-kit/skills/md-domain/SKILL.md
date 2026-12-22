@@ -115,8 +115,24 @@ domain_skill:
         summary: Deferred defect handling.
       - id: reference_taxonomy
         path: references/references-finding-taxonomy.md
-        keywords: [references, findings, taxonomy, remediation]
-        summary: Cross-reference finding categories.
+        keywords: [references, findings, taxonomy, disposition model, scanner-rule dispositions, hard-dep, soft-ref, name-mismatch, shadowed]
+        summary: Disposition model and scanner-rule default dispositions for cross-reference findings.
+      - id: reference_finding_categories
+        path: references/references-finding-categories.md
+        keywords: [references, categories, A-K, detection signals, remediation]
+        summary: Cross-reference finding categories A-K.
+      - id: reference_remediate_brief
+        path: references/references-remediate-brief.md
+        keywords: [references, FIX payload, remediate brief, template]
+        summary: Per-file FIX payload template for references remediation.
+      - id: cohesion_principles
+        path: references/cohesion-principles.md
+        keywords: [placement, CCP, CRP, ADP, summarize_and_reference, link forms]
+        summary: Document placement principles and link forms.
+      - id: configuring_standards
+        path: references/configuring-standards.md
+        keywords: [config.yaml, thresholds, size_violation, lane_models, fix_mode, disable rule]
+        summary: Standards configuration and threshold overrides.
 ```
 
 ## Conditional Loading

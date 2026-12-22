@@ -11,8 +11,8 @@ review-mode relabel untouched, and counted apart from `diffClean`.
 
 Post-fold (md-domain, 2026-07-29) the six member skills are gone: the three
 per-file detect lanes live at `md-domain/workflow/{skill,claude-md,project-doc}-detect.js`
-and the prose contract lives in `md-domain/SKILL.md`, `references/lanes/audit-lane.md`
-and `references/standards/`. The PD-1 three-branch decline is GENERALIZED to the
+and the prose contract lives in `md-domain/SKILL.md`, the
+`references/lanes/audit-lane*.md` documents and `references/standards/`. The PD-1 three-branch decline is GENERALIZED to the
 skill and claude-md lanes (criteria `artifact_shape_not_skill_md` /
 `artifact_shape_not_claude_md`, taxonomy "none", bucket IMPROVE); project-doc
 keeps its documented `A_misclassified_skill_ref` taxonomy id.
@@ -228,7 +228,7 @@ class TestDocumentedContract:
         )
 
     def test_audit_lane_carries_the_decline_contract(self):
-        lane = _read(REFERENCES / "lanes" / "audit-lane.md")
+        lane = _read(REFERENCES / "lanes" / "audit-lane-detect.md")
         assert "### Step 2a -- The decline contract (MANDATORY, every detect lane)" in lane
         # the three branches, stated once for all lanes
         assert "-> DECLINE. Verdict `NOT-AUDITED`. Emit the routing finding. No criteria run." in lane
@@ -237,13 +237,15 @@ class TestDocumentedContract:
         assert "Absence of a classification is not a classification." in lane
 
     def test_audit_lane_verdict_rules_check_decline_first(self):
-        lane = _read(REFERENCES / "lanes" / "audit-lane.md")
-        assert "`NOT-AUDITED`, in BOTH modes. Checked FIRST; overrides everything below." in lane
-        assert "is **not a passing verdict**" in lane
-        assert "Verdict: COMPLIANT | NON-COMPLIANT | DIFF-CLEAN | NOT-AUDITED" in lane
+        rules = _read(REFERENCES / "lanes" / "audit-lane.md")
+        assert "`NOT-AUDITED`, in BOTH modes. Checked FIRST; overrides everything below." in rules
+        detect = _read(REFERENCES / "lanes" / "audit-lane-detect.md")
+        assert "is **not a passing verdict**" in detect
+        page = _read(REFERENCES / "lanes" / "audit-lane-review-page.md")
+        assert "Verdict: COMPLIANT | NON-COMPLIANT | DIFF-CLEAN | NOT-AUDITED" in page
 
     def test_audit_lane_pins_the_routing_finding_shape(self):
-        lane = _read(REFERENCES / "lanes" / "audit-lane.md")
+        lane = _read(REFERENCES / "lanes" / "audit-lane-detect.md")
         assert "Bucket **IMPROVE**, severity INFO." in lane
         assert "It is **never suppressed**, in either mode." in lane
         # per-lane taxonomy ids, preserved verbatim through the fold
@@ -253,12 +255,13 @@ class TestDocumentedContract:
         assert 'taxonomy: "none"' in lane
 
     def test_audit_lane_reducer_invariants_are_documented(self):
-        lane = _read(REFERENCES / "lanes" / "audit-lane.md")
+        detect = _read(REFERENCES / "lanes" / "audit-lane-detect.md")
         assert (
             "The review reducer passes `NOT-AUDITED` through relabel UNTOUCHED and counts it"
-            in lane
+            in detect
         )
-        assert "relabel untouched and is counted apart from `diffClean`" in lane
+        review = _read(REFERENCES / "lanes" / "audit-lane-review-mode.md")
+        assert "relabel untouched and is counted apart from `diffClean`" in review
 
     def test_project_doc_standards_states_the_verdict(self):
         standards = _read(REFERENCES / "standards" / "project-doc-standards.md")

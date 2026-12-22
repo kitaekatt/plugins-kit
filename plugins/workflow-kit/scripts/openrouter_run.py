@@ -51,8 +51,8 @@ as ``observer=`` to ``declaration.run``, which emits ``dispatch-selected``,
 The file is truncated on each execution, so it records the node's LAST
 execution, as --out does. Before any model call, the runner probes
 ``bootstrap_lib.execution_event`` (the v1 schema and the exact ``Emitter`` and
-``JsonlSink`` calls) and ``run``'s ``observer`` keyword; an absent or too-old
-library exits 2 and creates nothing. Only then is the events file's parent
+``JsonlSink`` calls); an absent or too-old library exits 2 and creates
+nothing. Only then is the events file's parent
 directory created.
 
 A node that also PROVIDES an artifact (--provides with --events) writes its

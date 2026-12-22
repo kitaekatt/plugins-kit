@@ -30,7 +30,7 @@
 //     criteria; any OTHER explicit value -> decline with NOT-AUDITED; ABSENT ->
 //     the lane self-applies the CLAUDE.md / CLAUDE.local.md / active AGENTS.md basename shape test
 //     and declines on a non-match. See the decline contract in
-//     references/lanes/audit-lane.md step 2a.)
+//     references/lanes/audit-lane-detect.md step 2a.)
 //   review: boolean  (REVIEW MODE. When true, each finding is additionally
 //            marked `attributable` -- whether the change under review caused it
 //            -- via a targeted per-finding check against the pre-image. Lanes
@@ -182,7 +182,7 @@ if (sizeViolation !== 'fail' && sizeViolation !== 'improve') {
 }
 
 // sizeTargetClause states the size target for each breached size limit as a
-// number: 0.8 of the limit (audit-lane.md, "Size remediation target"), reached
+// number: 0.8 of the limit (audit-lane-remediate.md, "Size remediation target"), reached
 // by relocating content (SIZE_RELOCATION_RULE), never by cutting it. lines and
 // tokens are the measured counts, or null when not precomputed; then each limit
 // gets a conditional target.
@@ -464,7 +464,7 @@ The checks listed above already ran. Do not repeat any listed check for this fil
 const CLAUDE_MD_CONTRACT_BLOCK_RE = /^\s*claude_md:\s*$/m
 
 function lanePrompt(f) {
-  // The decline contract (audit-lane.md step 2a), generalized from PD-1. The
+  // The decline contract (audit-lane-detect.md step 2a), generalized from PD-1. The
   // decline instruction must be reachable BOTH when the caller classified the
   // file (own-lane path: discover_claude_md.py ran) AND when no kind was supplied
   // (review-mode subject-lens call). Asserting "genuine CLAUDE.md" on a kind-less

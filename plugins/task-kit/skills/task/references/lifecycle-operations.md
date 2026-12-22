@@ -138,17 +138,23 @@ archived folders reopen the same way.
 Acts on an ACTIVE task; closed or deferred tasks get a reopen-first error.
 The optional pre-close command also applies to archive.
 For tmp, it sets archived and parks the folder under `tmp/archived-tasks/`.
-For dev/tasks in git, it commits final state, deletes the folder, and commits
-the removal -- two commits scoped to the task folder, with final state safely
-recorded before removal. Outside git, it records final state and keeps the
+For dev/tasks, the final state is `status: archived` plus a dated log.md entry.
+In git, archive commits that final state, deletes the folder, and commits the
+removal -- two commits, both pathspec-limited to the task folder so unrelated
+staged work never rides along, with final state safely recorded before removal.
+Outside git, it records final state and keeps the
 folder as `vcs_pending`; submit with the workspace VCS, then run delete.
 
 When git ignores EVERY file in a dev/tasks folder, archive treats it as local
 scratch and parks it under `dev/tasks/archived-tasks/`; version control holds
 no recovery copy. When git holds only SOME files, archive keeps the folder in
-place and names the tracked and ignored sets. This is supported, and it is the
+place and names the tracked and ignored sets, because moving it would take
+tracked files off their tracked paths with no commit. This is supported, and it is the
 archive disposition where folder contents are unrecoverable: relocate durable
 outputs before delete.
+
+Where archive would park, an occupied parking spot refuses before any write
+(the split state under "Relocation and removal failures" is repaired instead).
 
 The durable-outputs check runs before anything is parked, committed, or
 removed. Every declared path must exist and live outside the task folder.

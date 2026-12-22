@@ -156,7 +156,8 @@ def test_claude_invoked_picks_the_cl_and_user_invoked_asks_when_unspecified():
     assert "A user-invoked review asks which CL, once" in step
     # The inline path states the same rule rather than prompting unconditionally.
     full = _flat(_full())
-    assert "a Claude-invoked review picks the CL and asks nothing; a user-invoked review asks which CL" in full
+    assert "a Claude-invoked review picks the CL and asks nothing" in full
+    assert "A user-invoked review (the turn carries a `<command-name>` tag naming this skill) asks which CL, once" in full
     assert "else list pending CLs and prompt the user" not in full
 
 

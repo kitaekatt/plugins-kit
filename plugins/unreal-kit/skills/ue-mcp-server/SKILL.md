@@ -10,8 +10,6 @@ description: Use when automating the Unreal Editor via the MCP server -- spawnin
 
 Wraps the Unreal MCP Server so a Claude agent can drive the Editor in real time -- spawn actors, create Blueprints, author material/Blueprint graphs, build geometry, manage lighting, take screenshots, and drive PIE. Requires the Editor to be open with the MCP automation bridge plugin active.
 
-> **This is a generic, public MIT-licensed plugin.** All patterns, examples, and documentation must be engine-generic. Do not add project-specific asset paths, class names, cheat commands, or workflows.
-
 The fenced YAML block below is the load-bearing contract: external_capability declaration, layering manifest, capability surface (one record per MCP tool domain), capability-skill-level gotchas, and references index. Markdown sections after the YAML carry orientation prose and code recipes -- consult them after the YAML.
 
 ```yaml
@@ -27,7 +25,7 @@ capability_skill:
       - editor controls (PIE drive, screenshots, console commands, camera)
       - runtime inspection of in-memory actors and components
     excludes:
-      - reading or extracting on-disk asset data without the Editor open (use ue-python-api)
+      - reading or extracting on-disk asset data without the Editor open (asset properties, reference graphs, bulk registry queries) (use ue-python-api)
       - Blueprint logic-flow analysis from .uasset on disk (use a blueprint-details skill)
       - source-only C++ analysis
   external_capability:
@@ -39,11 +37,10 @@ capability_skill:
     skill_md:
       - orientation prose -- what the skill is and when to reach for it vs ue-python-api
       - prerequisites -- Node.js, npm install, .mcp.json approval, Editor running with bridge plugin
-      - tool selection guide -- the 30-domain table mapping work-target to MCP tool
       - capability surface -- one record per MCP tool domain
       - capability-skill-level gotchas -- save-after-mutate, validate-before-state-change, P4-tracked-asset save trap
       - basic usage patterns -- single tool call examples and the McpClient batch library
-      - cross-cutting patterns -- inspect-before-modify, finding actors, console commands during PIE
+      - cross-cutting patterns -- save-after-mutate, validate-before-state-change, inspect-before-modify, console commands during PIE
     references:
       - tool-catalog.md -- complete tool catalog with all actions and parameter reference per domain
       - workflows.md -- multi-step recipes (create Blueprint from scratch, build a level, material setup)
@@ -72,7 +69,7 @@ capability_skill:
       tool: manage_blueprint
       reference_section: tool-catalog.md
       gotchas:
-        - Blueprint event overrides for inherited BlueprintImplementableEvents are not supported -- add_event, K2Node_Event with eventType override, etc. all fail silently. Provide manual Editor instructions when overriding parent events.
+        - Blueprint event overrides for inherited BlueprintImplementableEvents are not supported -- add_event, K2Node_Event with eventType override, etc. all fail silently. When a task requires overriding a parent event, skip MCP attempts and give manual Editor instructions immediately.
     - id: manage_asset
       keywords: [asset, import, rename, move, delete, create material, list assets]
       user_objective: List, import, rename, move, delete assets; create material instances.
@@ -240,8 +237,8 @@ capability_skill:
       tool: system_control
       reference_section: tool-catalog.md
   gotchas:
-    - Save after mutating assets. MCP tools operate on the Editor's in-memory object graph -- changes are not written to disk until a save runs. Save only the edited asset by passing the mutating tool's own save parameter on the mutating call (the verified parameters are listed under Save After Mutating Assets). Only when the mutating tool has no save parameter, fall back to `control_editor` -> `save_all`, which can skip an edit that did not mark the package dirty and can save unrelated assets a recompile dirtied. Either way, verify that the edited .uasset's modification time or checksum changed since before the edit, because existence alone proves nothing, and proceed only after the save and the check both succeed. Read-only tools (inspect, control_editor, manage_performance, system_control) are exempt.
-    - Source-control trap when assets are tracked. A save can write over a read-only file without source-control awareness (`save_all` does; `manage_blueprint` and `manage_widget_authoring` instead answer ASSET_READ_ONLY and change nothing). When a write does go through, the file changes on disk but the source-control system does not see the file as opened, so a subsequent submit will not include the change. Open the file for edit in source control before the MCP mutation, or open + reopen retroactively after the save. A broad save also writes assets you did not edit, and source control then checks those out.
+    - Save after mutating assets. MCP tools operate on the Editor's in-memory object graph -- changes are not written to disk until a save runs. Save only the edited asset by passing the mutating tool's own save parameter on the mutating call (the verified parameters are listed under Save After Mutating Assets). Only when the mutating tool has no save parameter, fall back to `control_editor` -> `save_all`, which can skip an edit that did not mark the package dirty and can save unrelated assets a recompile dirtied. Either way, verify that the edited .uasset's modification time or checksum changed since before the edit, because existence alone proves nothing, and proceed only after the save and the check both succeed. A save parameter an action ignores saves nothing, so the check is what decides. Read-only tools (inspect, control_editor, manage_performance, system_control) are exempt.
+    - Source-control trap when assets are tracked (Perforce, Git+LFS, etc.). A save can write over a read-only file without source-control awareness (`save_all` does; `manage_blueprint` and `manage_widget_authoring` instead answer ASSET_READ_ONLY and change nothing). When a write does go through, the file changes on disk but the source-control system does not see the file as opened, so a subsequent submit will not include the change. Open the file for edit in source control before the MCP mutation, or open + reopen retroactively after the save, and verify with the source-control "opened" command before declaring the edit complete. A broad save also writes assets you did not edit, and source control then checks those out.
     - Validate before changing editor state. Stopping PIE, restarting PIE, and loading levels are disruptive -- they reset player state, drop server connections, and lose in-progress work. Always query the current state first (inspect, find_by_class, or a project-side status helper) and only act if the state actually needs to change.
     - The MCP response always reports `success: true` when a console command is dispatched. It does NOT confirm the command actually executed on the server. Verify by observing the resulting game state.
     - Setup requires Node.js 18+ on PATH and an `npm ci` in the MCP server directory before the .mcp.json server can be approved. If the MCP server shows as failed in Claude Code, check `node --version` first; missing Node is the most common cause.
@@ -252,20 +249,9 @@ capability_skill:
       summary: Action summary for the MCP tool domains and common actions. Consult the connected server for parameter details.
     - id: workflows
       path: references/workflows.md
-      keywords: [recipe, step-by-step, create blueprint from scratch, build a level, material setup, multi-step workflow]
+      keywords: [recipe, step-by-step, create blueprint from scratch, build a level, material setup, multi-step workflow, PIE test drive, runtime check]
       summary: Multi-step recipes that combine multiple tool domains to accomplish common authoring tasks.
 ```
-
-## When to Use This (vs. Python API)
-
-Use the MCP server when you need to **do things** in the Editor:
-- Create or modify content (actors, Blueprints, materials, geometry, levels)
-- Manipulate a scene (transforms, attachments, visibility, lighting)
-- Author graphs node-by-node (Blueprint, material, behavior tree, Niagara)
-- Drive the Editor (play/stop PIE, screenshots, console commands)
-- Manage asset files (import, rename, move, delete)
-
-Use the Python API (`ue-python-api`) instead when you need to **read or query** project data without the Editor open (asset properties, reference graphs, bulk registry queries).
 
 ## Prerequisites
 
@@ -278,52 +264,9 @@ The Editor must be running with the MCP automation-bridge plugin active. If MCP 
 4. When prompted, **approve** the MCP server entry from the project's `.mcp.json`.
 5. Open the Unreal Editor with the automation-bridge plugin enabled.
 
-**If the MCP server shows as failed:** the project `.mcp.json` requires `node` on PATH. If `node --version` does not work in your terminal, Node.js is not installed or the terminal needs a restart.
-
 ## Precondition - bootstrap must have provisioned unreal-kit
 
 Before invoking the plugin venv interpreter (`"${CLAUDE_BOOTSTRAP_DATA_ROOT:-$HOME/.claude/plugins/data}"/plugins-kit/unreal-kit/.venv/Scripts/python.exe`) to run any `ue_mcp_client` batch script, confirm `"${CLAUDE_BOOTSTRAP_DATA_ROOT:-$HOME/.claude/plugins/data}"/plugins-kit/unreal-kit/bootstrap.log` exists. If it does not, the venv interpreter path won't exist either (and `websocket-client`, which the MCP client imports, won't be installed) and the command fails opaquely. Tell the user "the bootstrap plugin hasn't provisioned unreal-kit -- install/enable plugins-kit:bootstrap and start a new session" and stop.
-
-## How It Works
-
-Each MCP tool corresponds to a domain (e.g. `control_actor`, `manage_blueprint`). You call the tool with an `action` parameter and domain-specific arguments. The MCP server relays the request to the Editor plugin via TCP, which executes it and returns results.
-
-## Tool Selection Guide
-
-Pick the tool based on **what you are working with**:
-
-| Domain | MCP Tool | What it does |
-|--------|----------|--------------|
-| Actors in a level | `control_actor` | Spawn, delete, transform, attach, find actors |
-| Editor controls | `control_editor` | Play/stop PIE, screenshots, camera, console commands |
-| Blueprints | `manage_blueprint` | Create BPs, add components, author BP graphs |
-| Assets | `manage_asset` | List, import, rename, delete, create materials |
-| Levels | `manage_level` | Load, save, create levels; World Partition |
-| Lighting | `manage_lighting` | Spawn lights, build lighting, configure shadows/GI |
-| Geometry & mesh | `manage_geometry` | Create primitives, boolean ops, mesh deformation |
-| Materials | `manage_material_authoring` | Full material graph authoring, instances, functions |
-| Effects (Niagara) | `manage_effect` | Spawn/create Niagara systems, debug shapes |
-| Animation | `animation_physics` | Create anim BPs, play montages, ragdoll |
-| Sequencer | `manage_sequence` | Create sequences, add tracks, keyframes |
-| Object inspection | `inspect` | Inspect properties, get/set values, list objects |
-| Performance | `manage_performance` | Memory reports, profiling, LOD, Nanite config |
-| Audio | `manage_audio` | Sound cues, play sounds |
-| Navigation | `manage_navigation` | NavMesh configuration |
-| Skeletons | `manage_skeleton` | Bones, sockets, physics assets, morph targets |
-| Textures | `manage_texture` | Procedural textures, compression settings |
-| Characters | `manage_character` | Character blueprints, movement, camera setup |
-| Combat | `manage_combat` | Weapons, projectiles, damage types |
-| Input | `manage_input` | Input actions, mapping contexts |
-| Behavior Trees | `manage_behavior_tree` | Add/connect BT nodes |
-| Widgets (UMG) | `manage_widget_authoring` | Create widgets, layout panels, UI elements |
-| GAS | `manage_gas` | Abilities, effects, attributes, cues |
-| Splines | `manage_splines` | Spline actors and manipulation |
-| Volumes | `manage_volumes` | Volume actors (blocking, trigger, etc.) |
-| Environment | `build_environment` | Landscapes, foliage, procedural terrain |
-| Game framework | `manage_game_framework` | Game modes, game states, player controllers |
-| Level structure | `manage_level_structure` | Sub-levels, level streaming |
-| Networking | `manage_networking` | Replication setup |
-| System | `system_control` | Console commands, project settings, HUD, tests |
 
 ## Basic Usage Pattern
 
@@ -355,26 +298,15 @@ filename: my_screenshot
 
 ### Save After Mutating Assets
 
-MCP tools operate on the Editor's in-memory object graph. Changes are not written to disk until a save runs. After any tool call that creates or modifies an asset:
-
-1. Note the edited `.uasset`'s modification time or checksum before the edit.
-2. Save only the edited asset, by passing the mutating tool's own save parameter on the mutating call (list below).
-3. When the mutating tool has no save parameter, the only remaining save is `control_editor` -> `save_all`. It can skip an edit that did not mark the package dirty, so the edit never reaches disk while the call reports success, and it can save unrelated assets that a recompile dirtied, which source control then checks out.
-4. Verify the save reached disk: the `.uasset`'s modification time or checksum must have changed since before the edit. Existence alone proves nothing.
-
-Only proceed with further operations on the asset after the save and the check both succeed. A save parameter an action ignores saves nothing, so the check in step 4 is what decides.
-
 **Per-tool save parameters.** Checked against the vendored `unreal-engine-mcp-server` 0.5.18 (`io.github.ChiR24/unreal-engine-mcp`), in the schemas of `src/tools/consolidated-tool-definitions.ts`. A different server version can differ, so read the connected server's advertised schema before relying on this list.
 
 - `manage_blueprint`: `save:true` on graph mutations (such as `create_node` and `connect_pins`) compiles, then writes the package in the same call, and never saves a failed compile. Graph mutations default to not saving, except `set_pin_default_value`, which defaults to saving. `applyAndSave:true` on `add_component` and `modify_scs` compiles and saves, and is the only save route for those two actions.
 - `manage_widget_authoring`: `save:true` on any action except the reads compiles, then writes the package in the same call, and never saves a failed compile. The response carries `saved`. Pass it explicitly.
 - `animation_physics`: `save` on authoring actions, default true.
 - `manage_level`: action `save` writes the open level; `save_as` and `save_level_as` take a `savePath`.
-- Other authoring tools advertise a `save` boolean described as "Save the asset(s) after the operation": `manage_asset`, `manage_audio`, `manage_geometry`, `manage_skeleton`, `manage_material_authoring`, `manage_texture`, `manage_gas`, `manage_character`, `manage_inventory`, `manage_game_framework`, `manage_level_structure`, `manage_volumes`, `manage_navigation`, `manage_splines`. The schema states no default and does not say which actions honor it, so pass it explicitly and rely on the step 4 check.
+- Other authoring tools advertise a `save` boolean described as "Save the asset(s) after the operation": `manage_asset`, `manage_audio`, `manage_geometry`, `manage_skeleton`, `manage_material_authoring`, `manage_texture`, `manage_gas`, `manage_character`, `manage_inventory`, `manage_game_framework`, `manage_level_structure`, `manage_volumes`, `manage_navigation`, `manage_splines`. The schema states no default and does not say which actions honor it, so pass it explicitly and rely on the modification-time or checksum check in the "Save after mutating assets" gotcha.
 
 **Exempt tools** (read-only or transient -- no save needed): `inspect`, `control_editor`, `manage_performance`, `system_control`.
-
-**Source-control trap:** when assets are tracked in a source-control system (Perforce, Git+LFS, etc.), a save can write over a read-only `.uasset` without source-control awareness. `save_all` does. `manage_blueprint` and `manage_widget_authoring` instead answer `ASSET_READ_ONLY` and change nothing, which is the cue to open the file for edit first. When a write does go through, the file changes on disk but the source-control system does not see the file as opened, and a subsequent submit will not include the change. Open the file for edit in source control before the MCP mutation, or open + reopen retroactively after the save. Verify with the source-control "opened" command before declaring the edit complete. A broad save such as `save_all` also writes assets you did not edit, and source control then checks those out.
 
 ### Validate Before Changing Editor State
 
@@ -432,8 +364,6 @@ action: console_command
 command: <YourConsoleCommand> [args]
 ```
 
-The MCP response always reports `success: true` if the command was dispatched. It does NOT confirm the command actually executed on the server. Verify by observing the resulting game state.
-
 ## Python Client Library (for scripted batch operations)
 
 When you need to send MCP commands from a Python script (batch processing, automation), use the `ue_mcp_client` library instead of making individual MCP tool calls.
@@ -483,15 +413,3 @@ request.
 - `PointLight`, `SpotLight`, `DirectionalLight`, `RectLight` -> light actors
 - `Camera` -> CineCameraActor
 - `SplineActor` -> Actor with SplineComponent auto-added
-
-## Finding Actors
-
-Multiple search strategies via `control_actor`:
-- `find_by_tag` -- find actors with a specific tag
-- `find_by_class` -- find actors of a class
-- `find_by_name` -- find actors by name pattern
-- `list` -- list all actors in the level
-
-## Known Limitations
-
-**Blueprint event overrides are not supported.** `manage_blueprint` and `manage_widget_authoring` cannot override inherited `BlueprintImplementableEvent`s from a parent class (e.g. overriding `BP_Render` in a widget subclass). The `add_event`, `create_node` with `K2Node_Event`, and `eventType: "override"` approaches all fail silently. When a task requires overriding a parent event, skip MCP attempts and provide manual Editor instructions immediately.

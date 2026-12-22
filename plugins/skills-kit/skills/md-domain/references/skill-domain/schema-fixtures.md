@@ -1,7 +1,7 @@
 # Schema fixtures -- minimal-valid instance blocks
 
 Minimal-valid instance blocks for the skill-type schemas and the portable
-`references:` / `facts:` units, validated against the `skills_kit_lib` schemas.
+`references:` / `facts:` / `asset_dependencies:` units, validated against the `skills_kit_lib` schemas.
 This file is the md-domain tree's `owner_doc` target for those schemas: the
 corpus check `check_schema_owner_docs_validate` parses every fenced block in
 the `owner_doc` registered in `skills_kit_lib/schemas/` and validates it against
@@ -11,8 +11,10 @@ These are fixtures, not standards. The standards themselves -- the per-type
 contracts, the schemas-as-floors stance, and the allocation rules -- live in
 [`../standards/skill-standards.md`](../standards/skill-standards.md).
 
-Each block is the smallest legal instance of its root key: required fields
-only, list-length minimums met, no forbidden keys.
+Each block is a small legal instance of its root key: every required field
+present, list-length minimums met, no forbidden keys. A few blocks also show an
+optional field for illustration (for example asset_dependencies
+`consumer`/`invariant`, technique_wrapper `identity`).
 
 Portable unit -- `references:`:
 

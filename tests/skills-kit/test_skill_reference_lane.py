@@ -13,7 +13,7 @@ them alone reproduces the original defect:
 1. `skill-standards.md` section 10 -- real criteria for the shape (SR-1..SR-4).
 2. `workflow/skill-detect.js` -- the shape test admits it, the criteria set is
    selected per subject, and the SKILL.md-only rows are explicitly not applied.
-3. `references/lanes/audit-lane.md` -- the decline contract's per-lane shape
+3. `references/lanes/audit-lane-detect.md` -- the decline contract's per-lane shape
    test says so, so the prose and the code cannot drift.
 
 The claim-glob half lives in tests/bootstrap/code_review/test_skill_drift.py
@@ -29,7 +29,7 @@ MD_DOMAIN = REPO_ROOT / "plugins" / "skills-kit" / "skills" / "md-domain"
 SKILL_DETECT = MD_DOMAIN / "workflow" / "skill-detect.js"
 SKILL_STANDARDS = MD_DOMAIN / "references" / "standards" / "skill-standards.md"
 PROJECT_DOC_STANDARDS = MD_DOMAIN / "references" / "standards" / "project-doc-standards.md"
-AUDIT_LANE = MD_DOMAIN / "references" / "lanes" / "audit-lane.md"
+AUDIT_DETECT = MD_DOMAIN / "references" / "lanes" / "audit-lane-detect.md"
 DISCOVER_SKILL = MD_DOMAIN / "scripts" / "discover_skill.py"
 
 # The four reference-prose criteria and their taxonomy ids. Renaming one is a
@@ -188,11 +188,11 @@ class TestDetectLaneAdmitsTheShape:
 
 class TestProseContractMatchesTheCode:
     def test_audit_lane_shape_test_admits_references(self):
-        lane = _read(AUDIT_LANE)
+        lane = _read(AUDIT_DETECT)
         assert "Accepted `kind` values: `skill` and `skill_reference`." in lane
 
     def test_audit_lane_states_the_validator_exemption(self):
-        assert "**Not on a skill reference subject.**" in _read(AUDIT_LANE)
+        assert "**Not on a skill reference subject.**" in _read(AUDIT_DETECT)
 
     def test_project_doc_standards_route_to_the_skill_lane(self):
         text = _read(PROJECT_DOC_STANDARDS)

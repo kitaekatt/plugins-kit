@@ -66,11 +66,15 @@ from the harness, so the third domain stays decidable from one machine like the
 other two.
 
 **The built-in roster is a snapshot, and that is acceptable.** It is captured
-from a harness version rather than read from a directory, so it can go stale.
-Staleness can only ever produce a FALSE BROKEN -- never a false correct -- and
-a false broken is visible, investigable, and fixable by refreshing the list. A
-detector carrying such a list must record its provenance beside it: where the
-names came from, when, and against which harness version.
+from a harness version rather than read from a directory, so it can go stale,
+and staleness errs in both directions. A built-in added after capture is
+missing from the list, so references to it report a FALSE BROKEN; a built-in
+removed since capture is still on the list, so references to it report a FALSE
+CORRECT. A false broken is visible and fixable by refreshing the list; a false
+correct is silent. Refresh the snapshot with each harness upgrade, which bounds
+both errors to the gap between an upgrade and its refresh. A detector carrying
+such a list must record its provenance beside it: where the names came from,
+when, and against which harness version.
 
 **Why not-installed means assume-correct.** The rule is then decidable entirely
 from one machine, and the not-installed case can never produce a false "broken",
@@ -81,11 +85,9 @@ mattering.
 
 **Never report that a skill "does not exist".** A checker may only report that
 the reference was not found in the roots it searched, naming those roots. The
-stronger claim is not available to it. An audit once declared `/verify-cpp`
-fictional; the skill was real, living in a plugin and hidden from the session
-roster by `disable-model-invocation: true`. The tool later built to prevent
-that reproduced the same claim. This is a recurring defect class, so the
-phrasing is a standard rather than a style preference.
+stronger claim is not available to it: a real skill can live in a plugin the
+checker did not search, and `disable-model-invocation: true` can hide it from
+the session roster as well.
 
 **Detector requirement -- names come from the directory.** A skill's resolvable
 name is the directory containing its `SKILL.md`, not the frontmatter `name:`

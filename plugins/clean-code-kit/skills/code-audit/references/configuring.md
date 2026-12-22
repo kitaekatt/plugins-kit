@@ -40,8 +40,8 @@ lanes:
 | Key | Meaning |
 |---|---|
 | `schema` | The config format version. This version reads `1`. |
-| `snapshot` | Which state of the repository is measured: `head` or `working-tree` (see "Snapshot modes"). `run --snapshot` overrides it for one run. |
-| `languages` | The languages to measure: a non-empty list of names from `[python, typescript, javascript, gdscript, cpp]`, each at most once (see "Languages and extensions"). Source files of a language left out of this list are removed from the snapshot before any tool runs. |
+| `snapshot` | Which state of the repository is measured: `head` or `working-tree` (see [measured-files.md](measured-files.md), "Snapshot modes"). `run --snapshot` overrides it for one run. |
+| `languages` | The languages to measure: a non-empty list of names from `[python, typescript, javascript, gdscript, cpp]`, each at most once (see [measured-files.md](measured-files.md), "Languages and extensions"). Source files of a language left out of this list are removed from the snapshot before any tool runs. |
 | `source_roots` | A non-empty list of directories, relative to the repository root and written with `/`, that hold the code to measure. An absolute path or a `..` part is refused. Each must exist in the snapshot. |
 | `test_roots` | A list (it may be empty) of directories, relative to the repository root, that hold the tests. Each must exist in the snapshot. No lane in this version reads them; the runner still checks that each exists. |
 | `exclude` | A list (it may be empty) of globs, relative to the repository root, matched case-sensitively with Python's `fnmatch.fnmatchcase` against `/`-separated relative paths. A matching file is removed from the snapshot before any tool runs. Under these rules `*` also matches `/`, and a pattern that starts with `**/` needs at least one directory before the name, so `**/x.py` does not match a top-level `x.py`. |
@@ -58,96 +58,11 @@ The exact command line each lane ran is recorded as `argv` in the run's
 `findings.json`, so the effect of a setting can be checked against what the
 tool was actually given.
 
-## Languages and extensions
-
-The runner owns one table mapping a language to its file extensions. Pruning
-uses it, and only it. A `languages` entry is the language's name in lower
-case:
-
-| Language | Extensions |
-|---|---|
-| Python | `.py` |
-| TypeScript | `.ts` `.tsx` `.mts` `.cts` |
-| JavaScript | `.js` `.jsx` `.mjs` `.cjs` |
-| GDScript | `.gd` |
-| C++ | `.cpp` `.cc` `.cxx` `.c++` `.h` `.hpp` `.hh` `.hxx` |
-
-Files whose extension is in the table but whose language is not in
-`languages` are removed from the snapshot. Files with any other extension are
-left in place, with their relative paths preserved. That includes manifests,
-configs and data, and also source files of languages outside the table: the
-tools read Clojure (`.clj` `.cljc` `.cljs` `.bb`, and `.cljd` for dryer), Java
-(`.java`), Go (`.go`) and Rust (`.rs`) too, so such files under a source root
-ARE measured. Add them to `exclude` to leave them out.
-
-The two tools read the table's extensions per lane. dryer reads every
-extension above except `.c++` and `.hxx`. crapper reads every extension above,
-and scores JavaScript as TypeScript. Both skip, on their own, every file under a
-directory named `test`, `tests`, `spec`, `specs` or `__tests__`, JavaScript and
-TypeScript files named `*.test.*` or `*.spec.*`, and Python `conftest.py`,
-`*_test.py` and `test_*.py`; the coverage table counts those as skipped, not
-measured. Complexity of C++ and GDScript is measured without coverage: neither
-language has a coverage runner, so `lanes.complexity.coverage` has no effect
-on them. See each lane's reference.
-
-The tools also skip, on their own, test files (`test_*.py`, `*_test.py`,
-`conftest.py`, `*_test.go`, `*.test.ts`, `*.spec.ts` and the like) and the
-directories named `test`, `tests`, `spec`, `specs`, `__tests__`, `vendor`,
-`node_modules`, `build`, `dist`, `out`, `target`, `coverage`, `testdata`,
-`venv`, `.venv` and `__pycache__`, among others. That holds even inside a
-source root, and it is why no lane in this version measures test code.
-
-## Snapshot modes
-
-The tools never run on the repository itself. The runner selects, from git's file list,
-the files under `source_roots` and `test_roots` that survive `exclude` and `languages`, copies only those into a temporary directory, runs the lanes there, and removes the
-directory when the run ends, whether it succeeded or failed. Any files a tool
-writes beside the code it scans land in that copy, not in the target.
-
-| Mode | What the snapshot holds |
-|---|---|
-| `head` | The committed content of HEAD (`git archive HEAD`). Uncommitted edits and untracked files are not measured. |
-| `working-tree` | Every file `git ls-files --cached --others --exclude-standard` lists that exists on disk: tracked files with their uncommitted edits, plus untracked files that are not git-ignored. Ignored files are not measured. |
-
-Every report records the mode, the HEAD sha, and the paths `git status --porcelain`
-lists (the config file itself is not counted; `report.md` names the paths), so a `head` report on a dirty tree says so.
-
-## Proposing a config: `init`
-
-`code_audit.py init --target <dir>` prints a proposed config.yaml to stdout and
-writes nothing. It counts `git ls-files` extensions and proposes the languages
-the lanes read. Source roots are top-level directories holding supported files, except test and
-vendored directories; hidden directories count when git tracks supported files
-in them. Each such top-level directory is proposed as the deepest directory
-holding all its supported files: `artsource/wood-shader-lab/...` proposes
-`artsource/wood-shader-lab`, and a top whose files span several subdirectories is
-proposed as the top itself (`src/a/x.py` and `src/b/y.py` give `src`). A
-top-level directory with exactly one supported file is not rooted: init lists
-that file in a comment as a stray. Directories `test`/`tests`/
-`spec` become `test_roots`. The comment block lists every source-language
-extension no lane reads with its count (`.cpp`, `.gd`, ...) and one `other
-files: N` line for the rest. It exits 2 when no tracked file has an extension a
-lane reads or no source root can be proposed. Review the output with the user,
-then save it as the config.
-
-## What a report says about coverage
-
-`report.md` and `findings.json` (`target.coverage`) count extensions, folded to
-lower case, over the files tracked in the target (all of git's file list, not
-only the source roots) against the files handed to each lane (`measured`) and the files the
-lane's tool skips as tests (`skipped (tests)`, per lane; also `skipped` in
-`findings.json`, and `lanes[].detail.files_skipped_by_tool`). Skipped files are
-in neither the measured count nor `files_without_scored_functions`. The report table
-lists every extension some lane reads (`yes`), then every known source-language
-extension no lane reads (`source, unmeasured`), then one `other files: N` line
-for everything else (assets, data, config). `findings.json` keeps every
-extension, each with `kind`: `measured`, `source-unmeasured` or `other`. A
-lane's status is `no-comparable-source` when dryer would get fewer than two
-readable files.
+[measured-files.md](measured-files.md): language-to-extension table, what the tools skip, snapshot modes, report coverage table. Read when choosing `languages`, `source_roots`, `exclude` or `snapshot`, or reading the coverage table.
 
 ## Where a run writes
 
-Two locations, and nothing else:
+Only two locations persist; the snapshot copy is temporary:
 
 - **The report directory, inside the target:**
   `<target>/.local-data/plugins-kit/clean-code-kit/reports/<UTC yyyymmddThhmmssZ>-<first 8 chars of HEAD>/`,
@@ -181,23 +96,7 @@ exit 2 and writes nothing. Ignore `.local-data/` in the target, either way:
 
 Which one is the repository owner's choice.
 
-## Running against a config
-
-With the config in place, a run from any directory:
-
-```
-"${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${CLEAN_CODE_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}/scripts/code_audit.py" run --target <dir>
-```
-
-`--target` may be any directory inside the repository (default: the current
-directory); the target is the top level of the repository containing it.
-`--lane <name>` (repeatable) limits the run to the named lanes, enabled or
-not; without it every lane with `enabled: true` runs. `--snapshot
-head|working-tree` overrides the config's mode.
-
-On success stdout carries one line per lane run, in registry order
-(`<lane>: <status>, <n> findings, <seconds> s`), and the last line is
-`REPORT <absolute report directory>`.
+[commands.md](commands.md): `init` and `run` usage and stdout. Must read when proposing a config or running an audit.
 
 ## Exit codes
 

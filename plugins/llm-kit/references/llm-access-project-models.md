@@ -41,10 +41,9 @@ holds the effort to the row's menu, refuses a mode the adapter does not serve, a
 applies the optional consent layer, when the request opts in, before anything is spawned. Codex serves
 `workspace` calls, which run in a confined `working_dir` and report the files
 written; Codex needs the `codex` executable and nothing from `bootstrap_lib`, so a venv that
-installs only `katsoft-llm-kit` can run it. The request
-keys, refusal kinds, exit codes and result document are in
-[completion-seam-contract.md](completion-seam-contract.md) ("Protocol 2 selects
-from the project model file").
+installs only `katsoft-llm-kit` can run it.
+Must read when writing such a request, for its keys, refusal kinds, exit codes and result
+document: [completion-protocol-2.md](completion-protocol-2.md) ("Protocol 2 selects from the project model file").
 
 ### Approving a project connection
 

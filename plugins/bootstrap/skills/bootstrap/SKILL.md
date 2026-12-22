@@ -46,9 +46,10 @@ reference_skill:
       detail: |
         How to read an update and advise the user:
         - installed version = installed_plugins.json plugins["bootstrap@<mkt>"].version (what loads next
-          session). Registry v2 keeps that file EMPTY for marketplace installs; the installed version is then
-          the highest version dir under ~/.claude/plugins/cache/<mkt>/bootstrap/ (engine discovery and the
-          harvest both fall back to that cache scan since 0.47.0).
+          session). Registry v2 can leave that file EMPTY for marketplace installs; for a ref it does not
+          record, the installed version is the highest version dir under
+          ~/.claude/plugins/cache/<mkt>/bootstrap/ (engine discovery and the harvest both fall back to
+          that cache scan since 0.47.0).
         - engine_ran_version (stamp in the bootstrap data dir) = the version that last COMPLETED a pass.
         - Convergence: on the next session start the new version is fetched; the SessionStart hook ran the
           OLD engine, then the harvest (UserPromptSubmit) launches the NEW engine in-session when
@@ -360,12 +361,12 @@ reference_skill:
         version) takes effect the session AFTER it is planted, because CC's auto-updater
         runs at startup BEFORE project SessionStart hooks -- the flag must be present
         before the updater reads it. Then the installed_plugins.json version bump
-        auto-bypasses the per-project cooldown (see cooldown_registry_invalidation in the
-        repo CLAUDE.md), so bootstrap runs the NEW installer in that same session. Net:
-        hands-off, a restart or two to fully converge -- not instant.
+        auto-bypasses the per-project cooldown (see update_lifecycle), so bootstrap
+        runs the NEW installer in that same session. Net: hands-off, a restart or two
+        to fully converge -- not instant.
       gotchas:
         - Diagnose with `bash scripts/plugin-versions.sh` (local / marketplace / installed / cached per plugin). installed_plugins.json holds the ACTIVATED version + installPath; a known_marketplaces.json entry with a stale `lastUpdated` and no `autoUpdate` is the tell that its plugins will never move.
-        - Never hand-edit the plugin cache, installed_plugins.json, or settings to force a version -- bootstrap/CC re-sync from the activated version and revert it (and "Never copy files directly into the plugin cache" per the repo CLAUDE.md). Set `autoUpdate` (or run `/plugin update`) and let the update path do it.
+        - Never hand-edit the plugin cache, installed_plugins.json, or settings to force a version -- bootstrap/CC re-sync from the activated version and revert it. Set `autoUpdate` (or run `/plugin update`) and let the update path do it.
         - "`pin` forces `autoUpdate: false` while set (see marketplace_pinning) -- a pinned marketplace will not auto-update its plugins by design."
         - A project settings.json `extraKnownMarketplaces` entry only fires in sessions for THAT project, but it seeds the GLOBAL known_marketplaces.json -- so once any such session runs, that machine auto-updates the marketplace everywhere.
     - id: deferred_requirements
@@ -514,7 +515,7 @@ reference_skill:
         and runs a pass, `profile clear --all` sets `profile: "unset"` (reserved;
         never selectable) and drops the answers without a pass. A tracked
         `profile_prompt: false` in the project bootstrap.json turns the built-in
-        profile prompt off for that project. Details: references/bootstrap-cli.md
+        profile prompt off for that project. Details: references/bootstrap-cli-profile.md
         (verbs, JSON, exit codes) and references/manifest-reference.md (fields,
         uninstall scopes).
 
@@ -584,9 +585,11 @@ reference_skill:
         project-interpreter detection entirely with the project-layer `project_python`
         key (`false` is the only accepted value).
         Full visibility table across every surface (engine, CLI, fix queue, Claude
-        sessions, every terminal kind, hooks, CI), per-shell copy-paste forms, the
-        PowerShell existing-profile-only rule, and documented gaps (zsh on Linux,
-        pwsh off Windows, mid-session `cd`): references/python-interpreter.md.
+        sessions, every terminal kind, hooks, CI) and per-shell copy-paste forms:
+        references/python-interpreter.md. Opt-outs and the PowerShell
+        existing-profile-only rule: references/python-interpreter-opt-outs.md.
+        Documented gaps (zsh on Linux, pwsh off Windows, mid-session `cd`):
+        references/python-interpreter-gaps-and-rationale.md.
       gotchas:
         - A bare `python`/`python3`/`py` in a shipped plugin manifest's `tools[].check`
           /`install` is flagged by a displayed action entry naming this fact; the same
@@ -597,8 +600,7 @@ reference_skill:
           unsubstituted -- manifest variable expansion never reaches them.
         - "`uv run python` is a different mechanism (an interpreter CHOICE made by
           the `uv` package manager) and is not a substitute for either variable in
-          shipped code; see the root CLAUDE.md for where `uv run [--extra dev] python`
-          still applies to plugins-kit's own maintainer commands."
+          shipped code."
         - "A skill `!` preload command cannot use either variable: Claude Code
           refuses a preload that contains a shell expansion. A preload launches
           Python as `uv run --no-project python \"${CLAUDE_PLUGIN_ROOT}/...\"`
@@ -637,18 +639,35 @@ reference_skill:
         delete-bootstrap.json opt-out.
     - id: bootstrap_cli
       path: references/bootstrap-cli.md
-      keywords: [bootstrap command, bootstrap CLI, bootstrap run, bootstrap codex-hook, Codex SessionStart, Codex additionalContext, bootstrap --json, is a pass running, run bootstrap from a terminal, without starting Claude, tail a pass, attach to a running pass, stream the pass, events.watch, blocks, exit codes, BOOTSTRAP_MARKETPLACE, BOOTSTRAP_PLUGIN_ROOT, dev checkout, worktree, ~/.local/bin lever, command not found, cooldown exempt, bootstrap profile, profile set, profile clear, profile status, PowerShell, cmd.exe, bootstrap.cmd, returns instantly with no output, Windows shim]
+      keywords: [bootstrap command, bootstrap CLI, bootstrap run, bootstrap codex-hook, Codex SessionStart, Codex additionalContext, bootstrap --json, is a pass running, run bootstrap from a terminal, without starting Claude, tail a pass, attach to a running pass, stream the pass, events.watch, blocks, exit codes, dev checkout, worktree, command not found, cooldown exempt]
       summary: >-
         The bootstrap PATH command -- full-pass run scope and how it differs
-        from a hook pass, busy-pass wait,
-        status following, cooldown behavior, exit codes, engine/data discovery,
-        runtime prerequisites, the Windows `.cmd` shims for cmd.exe and
-        PowerShell, and the `profile` / `profile set` / `profile clear`
-        subcommands.
+        from a hook pass, the `python`, `install-hook` and `codex-hook`
+        subcommands, busy-pass wait, status following, cooldown behavior and exit
+        codes.
+    - id: bootstrap_cli_profile
+      path: references/bootstrap-cli-profile.md
+      keywords: [bootstrap profile, profile set, profile clear, profile status, profile choices, profile apply, profile clear --all, profile JSON, profile exit codes, capabilities, refusal codes]
+      summary: >-
+        The `bootstrap profile` subcommands -- set, clear, status, choices,
+        apply and clear --all -- with their JSON output, lock behavior and exit
+        codes.
+    - id: bootstrap_cli_project_only
+      path: references/bootstrap-cli-project-only.md
+      keywords: [bootstrap run --project-only, project-only, run-kind project, fresh worktree, headless agent, project layers only]
+      summary: >-
+        `bootstrap run --project-only`: which project-layer steps it runs, what
+        it skips, and the limits that follow from skipping the user layers.
+    - id: bootstrap_cli_discovery
+      path: references/bootstrap-cli-discovery.md
+      keywords: [BOOTSTRAP_PLUGIN_ROOT, BOOTSTRAP_MARKETPLACE, engine discovery, data discovery, wrong engine, ~/.local/bin lever, PowerShell, cmd.exe, bootstrap.cmd, returns instantly with no output, Windows shim, dev checkout, command not found, runtime prerequisites]
+      summary: >-
+        How the `bootstrap` command finds its engine tree and data directory,
+        the shell shim, and the Windows `.cmd` shims for cmd.exe and PowerShell.
     - id: engine_internals
       path: references/engine-internals.md
-      keywords: [engine, internals, processing order, project_git_pull, safe pull, Step 3c-pull, self-setup, manifest phase, script phase, messaging protocol, execution flow, throttling, first run, clean install, phases, design principles, shared library, hybrid model, agent_skills_link, agent skills link, codex skills, user-level Codex hook, legacy project hook cleanup, Step 4e, CODEX_HOME, hooks.json, session_id, .agents, .agents/skills, agents directory, profile resolution, profile prompt gating, profile_prompts marker directory, CLAUDE_CODE_SESSION_ATTENDED, CLAUDE_CODE_SESSION_ID]
-      summary: Engine internals deep-dive, including the user-level Codex hook, legacy project-hook cleanup, profile resolution, and how the profile prompt is gated.
+      keywords: [engine, internals, processing order, project_git_pull, safe pull, Step 3c-pull, self-setup, manifest phase, script phase, messaging protocol, execution flow, throttling, first run, clean install, phases, design principles, shared library, hybrid model, agent_skills_link, agent skills link, codex skills, user-level Codex hook, legacy project hook cleanup, Step 4e, CODEX_HOME, hooks.json, session_id, .agents, .agents/skills, agents directory, profile resolution, profile prompt gating, profile_prompts marker directory, CLAUDE_CODE_SESSION_ATTENDED, CLAUDE_CODE_SESSION_ID, chimera record, registry repair, registry scope sync, collated message, convergence sweep, provision_stderr.log]
+      summary: Index of the engine-*.md internals references, including the user-level Codex hook, legacy project-hook cleanup, profile resolution, and how the profile prompt is gated.
     - id: manifest_reference
       path: references/manifest-reference.md
       keywords: [bootstrap.json, env.json, manifest, schema, fields, project_git_pull, git pull, fast-forward, project checkout, update gate, gate_timeout, variable expansion, layered config, merge semantics, identity keys, example, marketplace pin, pin field, unpin workflow, machines registry, env gate, env_checks, symlinks, shell_rc, macos_defaults, macos_hotkeys, login_items, personalization, agent_skills_link, codex, .agents/skills, profile, profiles, extends, profile inheritance]
@@ -668,10 +687,24 @@ reference_skill:
       path: references/python-interpreter.md
       keywords: [python, python3, py, interpreter, which python, BOOTSTRAP_PYTHON, BOOTSTRAP_PROJECT_PYTHON, project venv, python not found, command not found, not recognized, Store stub, uv run python, terminal, PowerShell, cmd, shell hook, project_python, interpreter_env, default vs forced]
       summary: >-
-        The Python interpreter variables contract -- the visibility table across every
-        surface, per-shell copy-paste forms, the `project_python` opt-out, the
-        `interpreter_env` opt-outs, the PowerShell existing-profile-only rule, and the
-        documented gaps.
+        The Python interpreter variables contract -- default vs. forced call sites,
+        skill preload commands, the visibility table across every surface, and
+        per-shell copy-paste forms.
+    - id: python_interpreter_opt_outs_ref
+      path: references/python-interpreter-opt-outs.md
+      keywords: [project_python, interpreter_env, persist, shell_hook, opt out, PowerShell profile, $PROFILE, execution policy, BOOTSTRAP_PROJECT_PYTHON missing in PowerShell]
+      summary: >-
+        The `project_python` opt-out of project interpreter detection, the
+        `interpreter_env` persistence and shell-hook opt-outs, and the PowerShell
+        existing-profile-only rule.
+    - id: python_interpreter_gaps_ref
+      path: references/python-interpreter-gaps-and-rationale.md
+      keywords: [zsh on Linux, login-only bash, pwsh on macOS, pwsh on Linux, mid-session cd, CwdChanged, "${python}", no python manifest variable, SessionStart session block]
+      summary: >-
+        Surfaces that get no interpreter names (zsh on Linux, login-only bash, pwsh
+        off Windows), the stale values a mid-session `cd` keeps, why there is no
+        `${python}` manifest variable, and why the SessionStart hook writes the
+        session block.
     - id: durable_project_data_ref
       path: references/durable-project-data.md
       keywords: [durable project data, plugin data dir, plugin_data_dir, .plugin-data, .local-data, tracked generated artifact, version control, project VCS, explicit refresh, size, churn, where should my plugin write, write path, scratch directory, user-scoped data, BASH_SOURCE, __file__, beside the script, wrote into the source tree, file contract path, audit write paths]
@@ -696,6 +729,18 @@ reference_skill:
       path: references/dependency-philosophy.md
       keywords: [philosophy, principles, local-first, ~/.local, repair_path, find-or-download, absolute path, target architecture, full execution chain, installed_but_path_stale, why not PATH, design intent]
       summary: Bootstrap's dependency-management philosophy and target architecture.
+    - id: layered_overrides_ref
+      path: references/layered-overrides.md
+      keywords: [user overrides, layered bootstrap.json, bootstrap.local.json, mirror URL, internal mirror, version pin, disable download, add arch, deep-merge, tool entry override]
+      summary: Overriding a tool entry through the layered bootstrap.json hierarchy -- mirror URL, version pin, disabling a download, adding an arch, and the deep-merge rules.
+    - id: install_entry_forms_ref
+      path: references/install-entry-forms.md
+      keywords: [install block, structured manager, opaque command string, scoop, brew, cask, apt, elevated, elevation queue, command string]
+      summary: Writing an install block -- structured manager object vs. opaque command string, and when to set elevated.
+    - id: tool_resolution_status_ref
+      path: references/tool-resolution-status.md
+      keywords: [current vs target architecture, hybrid engine, package-manager install, managed download, tool_paths.json, tool_paths.resolve, absolute tool path, migration]
+      summary: Which tools are downloaded vs. package-manager installed, the migration to managed downloads, and resolving a tool path from Python via bootstrap_lib.tool_paths.
     - id: plugin_reload_lifecycle
       path: references/plugin-reload-lifecycle.md
       keywords: [reload-plugins, restart, restart IDE, hook reload, registration, SessionStart re-fire, plugin update, when to reload, when to restart, script content live, cache version dir, reload advisory, _reload_advice, harvest, single-session update, engine_ran_version, claude --resume, advise update, cooldown status, anomaly, two skip gates]
@@ -719,9 +764,8 @@ reference_skill:
 When this skill is invoked with the argument `profile`, the user wants to choose
 or switch the project's bootstrap profile:
 
-1. Run `bash "<plugin root>/scripts/bootstrap.sh" profile --json` from the
-   project root. `<plugin root>` is this skill's plugin install path
-   (`${CLAUDE_PLUGIN_ROOT}`).
+1. Run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/bootstrap.sh" profile --json` from the
+   project root.
 2. If the result's `question` field is `null`, the project declares no
    profiles at all -- tell the user so and stop; there is nothing to choose.
 3. If `needs_typed_choice` is `true`, first print `profile_listing` to the
@@ -732,7 +776,7 @@ or switch the project's bootstrap profile:
    `header`, `options`, and `multiSelect` fields -- `question` holds the
    question text itself).
 4. If the user picks (or, under `needs_typed_choice`, types) a profile name,
-   run `bash "<plugin root>/scripts/bootstrap.sh" profile set <name>` from
+   run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/bootstrap.sh" profile set <name>` from
    the project root. If the user picks "Keep current" or "Not now", run
    nothing. Typing `none` is a valid answer either way and selects the base
    manifest explicitly; run `profile set none`.

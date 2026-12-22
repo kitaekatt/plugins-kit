@@ -10176,7 +10176,7 @@ def emit_success_response(log_content, label="bootstrap", output_file=None,
     else:
         # SessionStart hook: supports hookSpecificOutput with hookEventName.
         # Same body as the background branch above (only hookEventName and
-        # the transport differ) -- see engine-internals.md's "Non-background
+        # the transport differ) -- see engine-execution-flow.md's "Non-background
         # output ... has the same channel split and differs only in
         # hookEventName".
         body = f"{label} -> bootstrap complete:\n{log_content}"

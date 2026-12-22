@@ -27,10 +27,12 @@ until a later date is either selected for audit or classified as an empty
 scaffold.
 
 Audits are prepared for all selected tasks. Presentation order defaults to
-oldest first -- longest since last update, using the `last_update` column
-`task.py list` prints (a task with no date `-` sorts first; deferred tasks
-appear in `list`'s Deferred tasks: section with the same column and sort into
-the same order). The user may name another order.
+oldest first -- longest since last update, using the Stale column `task.py
+list` prints (the age of the newest file in the task folder; a task with no
+local folder shows `-` and sorts first). `list` prints freshest first, so read
+each section bottom-up; deferred tasks appear in its Deferred tasks: section
+with the same columns and sort into the same order. The user may name another
+order.
 
 ## 2. Audit
 
@@ -101,8 +103,8 @@ applied ruling.
    append a dated log bullet naming what was dropped and why; commit; then
    archive the source task.
 6. **reviewed-keep** -- run `task.py update <ref>` with no field edits. This
-   appends `refresh (no field edits)` so `list` shows the task as recently
-   reviewed. Commit and push.
+   appends `refresh (no field edits)` to the log, which resets the task's
+   Stale age in `list`. Commit and push.
 
 After applying a ruling, verify the task repository state and report any open
 defect that the ruling leaves unowned. In particular, archiving a task can

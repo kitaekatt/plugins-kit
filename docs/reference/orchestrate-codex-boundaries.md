@@ -9,8 +9,9 @@ design; the observation dates live in those insights' `origin` fields.
 
 The two look like one fact stated twice and are not. orchestration.yaml
 describes a `codex exec` command the ORCHESTRATOR types and runs itself,
-rendered through CodexAdapter.build_argv; CODEX_CAPABILITIES describes what
-CodexCliBackend emits through the COMPLETION SEAM. They are siblings
+rendered through llm_kit.adapters.codex_command.build_codex_exec_argv;
+CODEX_CAPABILITIES describes what CodexCliBackend emits through the COMPLETION
+SEAM. They are siblings
 converging only at llm_kit.adapters.codex_command.build_codex_exec_argv, which is the
 single source of the argv CONSTRUCTION CODE. Scope that precisely: the
 construction is deduplicated, the argv SPELLINGS are not. Fourteen flags are
@@ -79,14 +80,14 @@ imports it and calls discover_model_entries, and orchestration.yaml states
 that every routing name without the `agent:` prefix resolves against it.
 EXECUTION: orchestrate does NOT go through the completion seam
 (CodexCliBackend), but it is NOT independent of llm_kit.adapters.codex_command --
-orchestration_guidance.py's adapter_command_text_provider resolves a harness
-adapter via llm_scripting_kit.resolve_harness_adapter and calls
-CodexAdapter.build_argv, which calls llm_kit.adapters.codex_command.build_codex_exec_argv
-(`bootstrap_lib.codex` is an exact alias of that module).
+orchestration_guidance.py's adapter_command_text_provider calls
+llm_kit.adapters.codex_command.build_codex_exec_argv directly for codex
+(_render_codex_command) and resolves a harness adapter only for other
+harnesses (`bootstrap_lib.codex` is an exact alias of that module).
 The literal `command:` string in orchestration.yaml's backends record is the
-DISCLOSED FALLBACK (_command_fallback), reached only when llm_scripting_kit
-is unavailable, version-skewed, or the adapter raises, and it appends a note
-saying so. Do not mistake that degradation path for the mechanism.
+DISCLOSED FALLBACK (_command_fallback), reached only when llm_kit is
+unavailable, version-skewed, or the builder or adapter raises, and it appends a
+note saying so. Do not mistake that degradation path for the mechanism.
 
 So "orchestrate does not use llm-scripting-kit" is FALSE on both axes. What
 stays true is narrower: a codex dispatch from orchestrate does not exercise

@@ -17,7 +17,7 @@ inside the Editor and are separate from the host launch command above.
 
 The most common way to run scripts interactively.
 
-1. Open: Window → Developer Tools → Output Log
+1. Open: Window -> Developer Tools -> Output Log
 2. Switch the dropdown from "Cmd" to **"Python"**
 3. Type commands directly, or run a file:
 
@@ -32,15 +32,13 @@ py "C:/path/to/script.py"
 
 ## 2. Execute Python Command (Editor Menu)
 
-File → Execute Python Script — opens a file browser to select a `.py` file.
+File -> Execute Python Script -- opens a file browser to select a `.py` file.
 
 ## 3. Startup Scripts
 
-Place `.py` files in `<Project>/Content/Python/` — they run automatically on editor startup.
+Unreal adds `<Project>/Content/Python/` to `sys.path` and runs `Content/Python/init_unreal.py` automatically on editor startup. Other `.py` files in that folder are importable but do not run on their own.
 
 **Use case:** Setting up persistent editor utilities, registering custom menus, or auto-loading development tools.
-
-**Subfolders:** Scripts in `Content/Python/init_unreal.py` specifically are auto-run.
 
 ## 4. Commandline Execution (Headless)
 
@@ -64,7 +62,7 @@ completion marked unknown, and does not retry the script. A commandlet may
 have applied partial asset changes, so callers must inspect the retained
 diagnosis before deciding what to do next.
 
-**Use case:** CI/CD, batch processing, automated asset audits — and the default mode when the terminal runner detects no running Editor.
+**Use case:** CI/CD, batch processing, automated asset audits -- and the default mode when the terminal runner detects no running Editor.
 
 **What works in commandlet mode:**
 - Asset loading and saving (`EditorAssetLibrary.load_asset`, `save_loaded_asset`)
@@ -77,9 +75,9 @@ diagnosis before deciding what to do next.
 - Asset renaming, deleting, duplicating
 
 **What requires an open Editor (does NOT work in commandlet mode):**
-- `EditorUtilityLibrary.get_selected_assets()` / `get_selected_actors()` — needs an active selection
-- `EditorLevelLibrary.get_all_level_actors()` — needs an open level viewport
-- `ScopedSlowTask.make_dialog()` — no UI to show progress bar (the task itself still works, just no dialog)
+- `EditorUtilityLibrary.get_selected_assets()` / `get_selected_actors()` -- needs an active selection
+- `EditorLevelLibrary.get_all_level_actors()` -- needs an open level viewport
+- `ScopedSlowTask.make_dialog()` -- no UI to show progress bar (the task itself still works, just no dialog)
 - Editor Utility Widgets
 - PIE (Play in Editor)
 - Any operation that reads from or writes to the active viewport
@@ -101,7 +99,7 @@ More commonly done via Blueprint Editor Utility Widgets that call Python functio
 
 ## 6. Init Scripts and Site Packages
 
-Configure in Editor Preferences → Plugins → Python:
+Configure in Editor Preferences -> Plugins -> Python:
 - **Additional Paths**: Add directories to Python's `sys.path`
 - **Startup Scripts**: List of scripts to run on editor startup
 
