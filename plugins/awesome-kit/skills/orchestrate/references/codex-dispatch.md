@@ -406,8 +406,11 @@ and on Windows the probe under the read-only sandbox hangs. Each preflight
 subprocess is bounded at 60 seconds (a normal probe takes about 0.2 seconds); on
 expiry dispatch.py kills the whole process tree, exits 4, and names the command
 and the timeout.
-`--no-commit` skips only the git-dir and git-common-dir write checks; the
-`-C` root and every `--add-dir` are still checked. `--list` accepts `--cwd` to
+`--no-commit` skips the git-dir and git-common-dir write checks (the `-C`
+root and every `--add-dir` are still checked) and passes
+`-c sandbox_workspace_write.writable_roots=[]` to the probe and the unit: the
+config's roots are dropped, because large ones stall the Windows sandbox before
+the unit runs a command. `--list` accepts `--cwd` to
 resolve the same cache dir a dispatch from that directory used (its own cwd
 otherwise). After a restart, `--list` prints one
 line per entry containing its timestamp, label, model, exit code, result

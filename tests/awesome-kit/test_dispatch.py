@@ -1041,6 +1041,32 @@ def test_preflight_checks_the_exact_argv_it_then_launches(tmp_path, monkeypatch,
     assert len(launches) == 1
 
 
+@pytest.mark.parametrize("flags, narrowed", [(("--no-commit",), True), ((), False)])
+def test_only_a_no_commit_launch_empties_the_configured_writable_roots(
+    tmp_path, monkeypatch, capsys, flags, narrowed
+):
+    # On Windows, large configured writable_roots stall the sandbox before the
+    # unit runs a command. A unit that does not commit needs only -C and --add-dir.
+    override = "sandbox_workspace_write.writable_roots=[]"
+    launches = _launch_recorder(monkeypatch)
+    probed: list[list[str]] = []
+    monkeypatch.setattr(dispatch, "_preflight", _REAL_PREFLIGHT)
+    monkeypatch.setattr(dispatch, "_git_dirs", lambda _root, _env: [])
+    monkeypatch.setattr(
+        dispatch, "_probe",
+        lambda prefix, sandbox, configs, cwd, targets, env: probed.append(list(configs)) or [],
+    )
+    add_dir = tmp_path / "extra"
+    add_dir.mkdir()
+    args = _run_args(tmp_path, _brief(tmp_path), tmp_path / "cache", "--add-dir", str(add_dir), *flags)
+
+    assert dispatch.main([*args, "--print-only"]) == 0
+    assert (override in capsys.readouterr().out) is narrowed
+    assert dispatch.main(args) == 0
+    assert [override in configs for configs in probed] == [narrowed, narrowed]
+    assert [override in argv for argv in launches] == [narrowed]
+
+
 def test_a_blocked_root_stops_the_dispatch_before_codex_launches(tmp_path, monkeypatch, capsys):
     launches = _launch_recorder(monkeypatch)
     git_dir = tmp_path / "repo" / ".git" / "worktrees" / "wt"

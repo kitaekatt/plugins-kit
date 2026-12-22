@@ -125,7 +125,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-cache", action="store_true", help="force a new Codex run")
     parser.add_argument(
         "--no-commit", action="store_true",
-        help="do not require writable git directories (the orchestrator commits)",
+        help="the orchestrator commits: skip the git-dir checks and empty the config's writable_roots",
     )
     parser.add_argument("--print-only", action="store_true", help="show the run without launching Codex")
     return parser
@@ -260,12 +260,17 @@ def _argv(
     cwd: Path,
     add_dirs: Sequence[Path],
     result: Path,
+    no_commit: bool = False,
     auto_compact_token_limit: int | None = None,
     auto_compact_scope: str | None = None,
 ) -> list[str]:
     """Build the codex argv through the shared builder -- see the module-level
     comment on why this is REQUIRED rather than a fallback-capable import."""
     extra_config = []
+    if no_commit:
+        # Only a commit needs the configured roots, and large ones stall the
+        # Windows sandbox. -C and each --add-dir stay writable.
+        extra_config.append("sandbox_workspace_write.writable_roots=[]")
     if auto_compact_token_limit is not None:
         extra_config.extend(
             (
@@ -783,6 +788,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         cwd=cwd,
         add_dirs=add_dirs,
         result=result,
+        no_commit=args.no_commit,
         auto_compact_token_limit=compact_limit,
         auto_compact_scope=compact_scope,
     )
