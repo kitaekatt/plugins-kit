@@ -16,7 +16,7 @@ user can accept for all findings at once ("do the defaults").
         produced and apply its changedFromRecommended entries over the defaults.
 
 Exit codes: 0 success, 1 invalid data or decisions, 2 usage.
-Stdlib only. The data shape is documented in references/lanes/audit-lane.md,
+Stdlib only. The data shape is documented in references/lanes/audit-lane-review-page.md,
 "Step 3 -- Render the review page".
 """
 

@@ -42,8 +42,8 @@ is probed tomorrow with no edit here:
     launch form. A backend can name a model in its command even when routing
     does not name it, and an unchecked hardcoded id is exactly the defect class
     above;
-  * every `-c <key>=` config key named anywhere in orchestration.yaml or in
-    references/codex-dispatch.md, via `codex exec --strict-config` with an
+  * every `-c <key>=` config key named anywhere in orchestration.yaml or in a
+    references/codex-*.md file, via `codex exec --strict-config` with an
     EMPTY prompt -- an unknown key is rejected while loading config, before any
     model call, so key validation costs zero tokens.
 
@@ -90,7 +90,6 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ORCHESTRATE = REPO_ROOT / "plugins" / "awesome-kit" / "skills" / "orchestrate"
 POLICY_PATH = ORCHESTRATE / "defaults" / "orchestration.yaml"
-DISPATCH_DOC = ORCHESTRATE / "references" / "codex-dispatch.md"
 
 # The probe prompt. Deliberately the cheapest thing that still forces a real
 # round trip to the named model.
@@ -110,6 +109,9 @@ HARNESS_NAMES = frozenset(("codex", "opencode"))
 CONFIG_PROBE_VALUES = {
     "sandbox_workspace_write.network_access": "true",
     "model_context_window": "200000",
+    "model_auto_compact_token_limit": "400000",
+    "sandbox_mode": "read-only",
+    "sandbox_workspace_write.writable_roots": "[]",
 }
 DEFAULT_CONFIG_PROBE_VALUE = "low"
 
@@ -439,7 +441,7 @@ def collect_probes(
 
 
 def collect_config_keys(policy_path: Path = POLICY_PATH) -> dict[str, str]:
-    """Every `-c <key>=` config key named in the policy or the flag catalog.
+    """Every `-c <key>=` config key named in the policy or a codex reference.
 
     Scanning the raw text rather than a parsed field is deliberate: these keys
     are quoted inside prose (`capabilities.effort`, the flag catalog's entry),
@@ -447,7 +449,8 @@ def collect_config_keys(policy_path: Path = POLICY_PATH) -> dict[str, str]:
     """
     pattern = re.compile(r"-c\s+([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)\s*=")
     found: dict[str, str] = {}
-    for path in (policy_path, DISPATCH_DOC):
+    references = sorted((ORCHESTRATE / "references").glob("codex-*.md"))
+    for path in (policy_path, *references):
         if not path.exists():
             continue
         text = path.read_text(encoding="utf-8")

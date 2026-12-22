@@ -914,10 +914,17 @@ _MD_PLUGINS_ALLOWLIST: dict[str, AllowlistEntry] = {
     "plugins/bootstrap/skills/bootstrap/references/bootstrap-cli.md": AllowlistEntry(
         "## The `python` subcommand",
         "`bootstrap python` is the lever's subcommand name, not an interpreter"),
-    "plugins/bootstrap/skills/bootstrap/references/engine-internals.md": AllowlistEntry(
+    "plugins/bootstrap/skills/bootstrap/references/engine-architecture.md": AllowlistEntry(
         "never `uv run python`; see references/python-interpreter.md",
         "prose: the stub check's `python.exe` target, the forced-form note, "
         "and uv's python install directory"),
+    "plugins/bootstrap/skills/bootstrap/references/engine-venv.md": AllowlistEntry(
+        "shape under uv's python directory",
+        "prose: a locked `python.exe` in a `uv sync` failure and uv's python "
+        "install directory"),
+    "plugins/bootstrap/skills/bootstrap/references/python-interpreter-opt-outs.md": AllowlistEntry(
+        "`bootstrap python`) walks up from its working directory",
+        "`bootstrap python` is the lever's subcommand name, not an interpreter"),
     "plugins/bootstrap/skills/bootstrap/references/python-interpreter.md": AllowlistEntry(
         "# Python interpreter variables",
         "the contract document: explains why bare `python`/`python3` fail and "
@@ -927,6 +934,10 @@ _MD_PLUGINS_ALLOWLIST: dict[str, AllowlistEntry] = {
         '"subdir": "python",',
         "manifest example value (a directory name) + prose describing "
         "python_stub_check, not an instruction"),
+    "plugins/clean-code-kit/skills/code-audit/references/measured-files.md": AllowlistEntry(
+        "| `python` | Python | `.py` |",
+        "language-table value: the `languages` config entry name, not an "
+        "interpreter invocation"),
     "plugins/p4-kit/skills/p4-code-review/references/full-review.md": AllowlistEntry(
         "never as a bare path and never as bare `python`/`python3`",
         "generated launch-note WARNING prose (scripts/gen_code_review_skills.py); "
@@ -942,9 +953,6 @@ _MD_PLUGINS_ALLOWLIST: dict[str, AllowlistEntry] = {
         "python -m skills_kit_lib.audit <path-to-SKILL.md>",
         "the authoritative dual-mode doc itself (bootstrap venv "
         "preferred; bare python degrades gracefully)"),
-    "plugins/skills-kit/skills/md-domain/references/lanes/generation-lane.md": AllowlistEntry(
-        "python -m skills_kit_lib.audit <path>",
-        "same documented dual-mode CLI, table form"),
     "plugins/skills-kit/skills/md-domain/references/standards/skill-standards.md": AllowlistEntry(
         "python -m skills_kit_lib.audit",
         "same documented dual-mode CLI"),
@@ -1066,6 +1074,10 @@ def test_preload_scanner_counterfactuals():
 # --- markdown, docs/root lenient lane ---------------------------------------
 
 _MD_DOCS_ALLOWLIST: dict[str, AllowlistEntry] = {
+    "docs/reference/skills-kit-lib-insights.md": AllowlistEntry(
+        "(python -m skills_kit_lib.checks [repo_root])",
+        "maintainer insight records: prose naming a ```python fence and the "
+        "library's `python -m` form, not a call-site instruction"),
     "CLAUDE.md": AllowlistEntry(
         "**Scoped exception: Python CLI launcher shims.**",
         "prose: the launcher-shim fallback chain it describes, warnings "

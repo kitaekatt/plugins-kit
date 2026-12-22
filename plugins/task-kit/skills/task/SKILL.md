@@ -137,7 +137,7 @@ capability_skill:
       keywords: [task answers, answers refresh, answers status, answers prune, orientation, coverage, question catalog]
       user_objective: "Compute, inspect or prune the answers of the question catalog (orientation, decisions, activity, task commits) for the tasks of configured projects."
       operation: task.py answers refresh|status|prune --format json --protocol N [--parent DIR ...] [--project DIR ...] [--allow CLASSES] [--batch N] [--stop-file PATH] [--deadline-s N]; task.py answers protocols --format json
-      details: references/task-export-protocol.md#answers-commands
+      details: references/task-answers-protocol.md#answers-commands
     - id: dashboard
       keywords: [task dashboard, dashboard, /task dashboard, open the dashboard, task-kit, browser view of tasks]
       user_objective: "Open the browser view over every configured project's task folders."
@@ -186,6 +186,14 @@ capability_skill:
 ## Reference index
 
 Other members: `references/handoff-template.md`,
-`references/example-claude-md.md`, `design/`,
+`references/handoff-size-budgets.md` (folder doc line budgets),
+`references/handoff-claude-md.md` (folder CLAUDE.md contract),
+`references/handoff-plan-md.md` (plan.md and task_items contract),
+`references/handoff-log-md.md` (log.md contract),
+`references/handoff-durable-outputs.md` (durable outputs and the archive check),
+`references/handoff-self-verify.md` (hand-off self-verify and baton),
+`references/example-claude-md.md`,
+`references/task-manage-protocol.md` (task-kit manage: full task input and semantic mutations as JSON),
+`references/task-export-protocol.md` (Search when you need the task-kit export of task facts as JSON: protocol negotiation, exit codes), `design/`,
 `defaults/answers.yaml`, and
 `questions/{activity,catalog,decisions,orientation,task_commits}.yaml`.

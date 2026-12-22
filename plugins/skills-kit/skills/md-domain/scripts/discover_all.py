@@ -4,7 +4,7 @@
 Runs the four audit lanes' discoverers under ONE pruning policy and emits, per
 lane, exactly the Workflow `args` that lane's detect script expects, so the
 caller passes `lanes.<lane>` verbatim as `args` of one top-level Workflow call
-per lane (never nested; see references/lanes/audit-lane.md).
+per lane (never nested; see references/lanes/audit-lane-discover-all.md).
 
 Usage (from the project to audit):
 
@@ -28,8 +28,8 @@ are report-only over ONE directory and have no whole-repo default (SKILL.md,
 
 Ownership, so no file is audited twice: a doc under a discovered skill's
 references/ is owned by audit_skill; CLAUDE.md / AGENTS.md / SKILL.md are owned
-by their own lanes (the project-doc lane declines them: audit-lane.md, step
-2a). The lane that already holds a path keeps it; the project-doc lane's
+by their own lanes (the project-doc lane declines them: audit-lane-detect.md,
+step 2a). The lane that already holds a path keeps it; the project-doc lane's
 duplicate claim is dropped and listed in `deduplicated` (a plain project_doc)
 or counted in `ownedByOtherLane` (the other-artifact kinds). A path claimed by
 two lanes under no such rule is an error, never a silent pick.
@@ -156,7 +156,7 @@ def positive_int(raw: str) -> int:
 
 def workspace_root(scan_root: Path) -> Path:
     """The ancestor chain's stopping point: the nearest ancestor holding a
-    `.git` entry, else the scan root (audit-lane.md, Step 1)."""
+    `.git` entry, else the scan root (audit-lane-resolve.md, Step 1)."""
     return discover_claude_md.find_project_root(scan_root) or scan_root
 
 
@@ -409,7 +409,7 @@ def build(
         if owner is not None:
             # Ownership rule: a skill's reference documents belong to
             # audit_skill and a CLAUDE.md / AGENTS.md / SKILL.md to its own
-            # lane (audit-lane.md, step 2a), so the lane that already took the
+            # lane (audit-lane-detect.md, step 2a), so the lane that already took the
             # path keeps it. That is expected for the other-artifact kinds, so
             # those are counted; a plain project_doc the skill lane owns (a
             # references/ folder the project-doc walk does not recognise by

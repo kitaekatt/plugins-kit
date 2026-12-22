@@ -115,7 +115,7 @@ def test_migration_rule_matches_the_task_template_and_generated_scaffold(tmp_pat
 
     template = (
         Path(__file__).resolve().parents[2]
-        / "plugins/task-kit/skills/task/references/handoff-template.md"
+        / "plugins/task-kit/skills/task/references/handoff-claude-md.md"
     ).read_text(encoding="utf-8")
     example = (
         Path(__file__).resolve().parents[2]

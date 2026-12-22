@@ -81,7 +81,7 @@ the intended behaviour; the alternative is a silent run of `/scripts/x.py`.
 Record format, the single-quote and newline safety filter, and the write
 policy: `plugins/bootstrap/bootstrap_lib/env_var_check.py`, the "pre-gate env
 record" comment. Step placement and logging:
-`plugins/bootstrap/skills/bootstrap/references/engine-internals.md`, Step 4b3.
+`plugins/bootstrap/skills/bootstrap/references/engine-plugin-loop.md`, Step 4b3.
 
 ### Rejected anchors
 

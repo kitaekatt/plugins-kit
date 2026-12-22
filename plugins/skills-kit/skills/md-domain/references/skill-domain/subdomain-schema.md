@@ -59,7 +59,7 @@ canonical_phrasing: |
 
 Fields whose values are produced by an LLM rather than retrieved deterministically. Naming these explicitly helps the agent (and an audit) distinguish content that must be regenerated from content that is fetched verbatim. LLM-dependent fields are subject to canonical-phrasing rules; deterministic fields are not.
 
-### dependency_order (optional, list of strings)
+### dependency_order (optional, list of strings or mappings)
 
 Ordering constraints among the sub-area's capabilities. When capability B depends on capability A having been executed, the dependency-order list names that constraint so the agent surfaces the prerequisite when the user asks for B in isolation.
 

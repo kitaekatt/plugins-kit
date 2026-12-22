@@ -393,10 +393,12 @@ believes it is clean will get burned:
 
 - **Codex contributes a harness, not transport, and a harness is warranted only
   when what the unit needs is not knowable when the prompt is written.** A fully
-  supplied transformation is a completions call and stays one. The overhead figure,
-  the full rule, endpoint compatibility (wire, tool schema, keyless auth) and the
-  dispatch traps are owned by the orchestrate skill's `references/codex-dispatch.md`
-  in awesome-kit; read it there rather than relying on a figure restated here.
+  supplied transformation is a completions call and stays one. In awesome-kit's
+  orchestrate skill, the overhead figure and the full rule are owned by
+  `references/codex-harness-fit.md`, endpoint compatibility (wire, tool schema,
+  keyless auth) by `references/codex-custom-providers.md`, and the dispatch traps
+  by `references/codex-dispatch.md` and `references/codex-flag-catalog.md`; read
+  them there rather than relying on a figure restated here.
 - **The `model` id is not portable.** An OpenRouter slug means nothing to
   `claude -p`, and codex requires fully-qualified ids. Nothing here translates them,
   so choosing a backend is choosing a backend AND a model id. The pipeline runtime's
@@ -408,7 +410,7 @@ believes it is clean will get burned:
   opencode, and reaches openai-compat only on a transport entry that resolves an
   `effort_style`; `cwd` reaches the three CLI backends and not openai-compat, which is
   why `cwd` is not a core param of this seam. `temperature` and `max_tokens` (default unset;
-  cap rule: `references/completion-seam-contract.md`, "Output cap") are
+  cap rule: `references/completion-protocol-2.md`, "Output cap") are
   accepted and then dropped by all CLI backends -- dropped and REPORTED, not
   ignored. `skill_context` is read by all four and delivered by openai-compat alone,
   as the leading block of its system message; the three CLI backends refuse it
@@ -1254,7 +1256,7 @@ only for `claude` and `codex` entries, unless `describe` is given `harness_auth`
 and without the layer, nothing is filtered. A caller that opts in prints the policy's note itself;
 the library never does.
 
-Protocol 2 of `completion complete` (`references/completion-seam-contract.md`) classifies the one
+Protocol 2 of `completion complete` (`references/completion-protocol-2.md`) classifies the one
 entry a project selection names (for a `claude` or `codex` entry of an opted-in request, probing
 harness authentication in the request workspace; without the opt-in the class is `null` with the
 reason "<harness> cost class depends on its authentication, which was not probed"), reports

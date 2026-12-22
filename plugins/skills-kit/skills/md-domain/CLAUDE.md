@@ -82,7 +82,7 @@ claude_md:
         detect lane self-applies its artifact shape test when kind is absent and
         declines a non-matching file with NOT-AUDITED plus an IMPROVE routing
         finding. That generalizes the PD-1 decline contract from the project-doc
-        lane to all of them; see references/lanes/audit-lane.md.
+        lane to all of them; see references/lanes/audit-lane-detect.md.
       origin: |
         Settled decision 3 (required audit-checked fields on folded techniques,
         2026-07-28) plus the router-enforcement section of the phase-3 design.
@@ -150,8 +150,9 @@ claude_md:
         NOT-AUDITED, so a virtual-subject workaround is A or C behind a flag.
 
         C is refuted by three facts, each verified against source:
-          - audit-lane.md:19-22 -- everything before the references section
-            "applies to the three per-file lanes". audit_references is an
+          - audit-lane.md, intro -- everything in it except audit_references
+            (audit-lane-references-case.md) "applies to the three per-file
+            lanes". audit_references is an
             explicitly carved-out outlier, not a general extension point.
           - audit-lane.md, Gotchas, the Idempotency bullet -- "The same input
             produces the same detected finding set and, in normal mode, the same
@@ -169,7 +170,7 @@ claude_md:
         gen_workflow_js.py -- which assumes per-file edits and
         applied/skipped/failed results -- is not involved at all.
 
-        One place coverage must NOT copy the audit lane: audit-lane.md's "Step 2
+        One place coverage must NOT copy the audit lane: audit-lane-detect.md's "Step 2
         -- DETECT" section runs a single-file audit INLINE at the session model.
         A coverage run normally has exactly ONE subtree, so reusing that
         shortcut would put the COMMON case off-pin. The detect workflow is
@@ -209,8 +210,8 @@ claude_md:
         What survives, verbatim and unweakened -- all three are arguments that
         coverage is not a fifth AUDIT lane, and the framework agrees with every
         one of them:
-          - audit-lane.md:19-22 -- the pre-references material "applies to the
-            three per-file lanes"; audit_references is a carved-out outlier, not
+          - audit-lane.md, intro -- everything except audit_references "applies
+            to the three per-file lanes"; audit_references is a carved-out outlier, not
             a general extension point.
           - audit-lane.md, Gotchas, the Idempotency bullet -- idempotency is an
             audit INVARIANT, and coverage disclaims it.
@@ -246,7 +247,7 @@ claude_md:
       added: "2026-08-08"
     - id: hierarchy_is_the_resolution_phase_over_a_tree
       keywords: [hierarchy verb, claude_md_tree, placement resolution, tree unit, report only, INPUTS-INCOMPLETE, computed verdict, sibling blindness, depth invisible per leaf, one home per fact, opt-in phase, RETIRED, lane deleted, shallowest_true_depth re-homed, provenance only, name collision, audit skill hierarchy, hierarchy selector survives, skill_hierarchy_report.py, not the retired one]
-      summary: "RETIRED 2026-08-17 -- the lane, its two reference documents, its discover script, its workflow and its contract test are deleted; this record is provenance only. Both justifications for a tree-scale unit are supplied by parent composition in generation-lane.md. `shallowest-true-depth` survived the delete, re-homed into cohesion-principles.md."
+      summary: "RETIRED 2026-08-17 -- the lane, its two reference documents, its discover script, its workflow and its contract test are deleted; this record is provenance only. Both justifications for a tree-scale unit are supplied by parent composition in generation-parent-composition.md. `shallowest-true-depth` survived the delete, re-homed into cohesion-principles.md."
       detail: |
         WHY A NEW UNIT RATHER THAN A WIDER SELECTOR. Two properties of the
         existing lanes force it, and both are correct behaviour rather than
@@ -343,8 +344,9 @@ claude_md:
             itself said "remains sound IN SUBSTANCE", is re-homed as
             `shallowest_true_depth` in references/cohesion-principles.md under
             `principles_applied_to_placement`, carrying the wording test and the
-            never-nominated-from-below rule. generation-lane.md's parent-composition
-            step cites it there; it previously cited hierarchy-standards.md:78-92,
+            never-nominated-from-below rule.
+            references/lanes/generation-parent-composition.md cites it there; that
+            step previously cited hierarchy-standards.md:78-92,
             which would have become a dangling reference.
           - The computed-verdict discipline and the report-only entry point are
             sound independent of the retired model. They live on in the coverage
@@ -760,7 +762,7 @@ claude_md:
       keywords: [detect lane model, lane_models, lane_route, codex bridge, drop incompatible, luna, adapter seam, md-audit-evidence-pack, configurable model, in-process prompt build]
       summary: Lane model and effort come from the lane_models slot (see the lane_models convention in ../../CLAUDE.md); this supersedes the pinned detect-lane rule (2026-10-02).
       detail: |
-        Mechanism: references/lanes/audit-lane.md, "Lane models". The design
+        Mechanism: references/lanes/audit-lane-models.md, "Lane models". The design
         record for the md-audit-evidence-pack adapter seam lives in the
         plugins-kit repo's own planning tree
         (docs/planning/adapters/adapter-design.md), outside this plugin's
@@ -876,6 +878,8 @@ claude_md:
         phrasing is a standard rather than a style preference.
       added: "2026-12-18"
 ```
+
+Search when you need the source of the category A-E examples: [reference-example-origins.md](references/provenance/reference-example-origins.md).
 
 ## configuring-standards.md: source of truth
 

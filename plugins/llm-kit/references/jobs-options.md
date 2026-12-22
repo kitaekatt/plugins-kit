@@ -9,7 +9,7 @@ A job's optional `options` mapping carries `allowed_tools`,
 and `extras` through to the completion seam. `max_tokens` must be at least 1
 and `temperature` must be in the range 0 to 2. If omitted, both are unset: no
 output cap is chosen by the job, so the transport's own rule applies (see
-`completion-seam-contract.md`, "Output cap"), and the endpoint/model default
+`completion-protocol-2.md`, "Output cap"), and the endpoint/model default
 applies to temperature; set either per job to override. `effort` overrides the reasoning effort the endpoint registry entry
 carries: effort is a property of the ENDPOINT, so a job that needs more
 deliberation than its endpoint's default says so here, and leaving it unset

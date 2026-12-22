@@ -25,7 +25,7 @@ Ownership is what makes a multi-document system navigable. Without it, every que
 
 ## How ownership is expressed
 
-A document expresses ownership through four structural elements. Two are required for any owned area; the other two apply when ownership decomposes or has runtime detail.
+A document expresses ownership through four structural elements. Two are required for any owned area: identity and scope. The other two are optional: area config applies when the area has runtime detail, and the sub-area registry applies when ownership decomposes.
 
 ### 1. Identity (required)
 
@@ -56,6 +56,8 @@ scope:
 The `excludes` list is what prevents adjacent areas from drifting into the document's ownership claim. Each excluded item ideally names where that ownership DOES live ("owned by ..."), so a reader who follows the exclusion can find the canonical source.
 
 ### 3. Area config (the runtime contract)
+
+Optional: area config applies when the area has runtime detail.
 
 The runtime contract for the area -- state vocabulary, operations, scopes, canonical phrasing, LLM-dependent fields, dependency ordering. See `area-config.md` for the schema.
 
@@ -148,133 +150,19 @@ The structure asserts every sub-area is complete: each entry must carry name, de
 
 Each sub-area still belongs to the parent document. Decomposition is internal organization, not a transfer of ownership -- a reader looking for "anything about authentication" still routes to this document; the sub-area registry then disambiguates internally.
 
-## Greeting menu format
-
-When the user invokes a document's owner with no follow-up request, the system can derive a greeting menu directly from the sub-area registry. The menu shape:
-
-```
-How can I help you with <area>?
- - <sub-area-A description> (`<invocation> <keyword>`)
- - <sub-area-B description> (`<invocation> <keyword>`)
- - ...
-
-Or can I help you with something else?
-```
-
-Each menu line shows the sub-area's description and a representative keyword the user can use to dispatch directly. The menu lists every registered sub-area. It does not show operations tables, references, or other detail -- the menu is the entire response, and the user picks next.
-
-The menu format is markdown text (priming the user); the underlying registry is embedded YAML (structured for routing). Both surfaces carry the same content, expressed at different audiences -- the menu for the human user, the registry for the agent's routing logic.
+Should read when you are rendering the bare-invocation greeting menu from a sub-area registry: [greeting-menu.md](greeting-menu.md).
 
 ## Single-area vs multi-area ownership
 
-A document is **single-area** when its ownership does not decompose. The expression uses elements 1, 2, and 3 (attachment pattern 3a -- inline `area_config:`). No sub-area registry. Common case for tightly-scoped reference docs.
+A document is **single-area** when its ownership does not decompose. The expression uses elements 1 and 2, plus element 3 when the area has runtime detail (attachment pattern 3a -- inline `area_config:`). No sub-area registry. Common case for tightly-scoped reference docs.
 
-A document is **multi-area** when its ownership extends to a sub-area registry. The expression uses all four elements -- identity, scope, area_config (per the registry's attachment pattern), and the sub-area registry itself. Common case for larger documents that own a body of work big enough to need internal navigation.
+A document is **multi-area** when its ownership extends to a sub-area registry. The expression uses identity, scope, and the sub-area registry itself, plus area_config (per the registry's attachment pattern) for each sub-area that has runtime detail. Common case for larger documents that own a body of work big enough to need internal navigation.
 
 The transition from single-area to multi-area is a refactor signal: if a single-area document grows large enough that readers struggle to find the right section, the area has probably been decomposing implicitly already. Naming the sub-areas explicitly (by adding a registry and attaching area_configs per sub-area) makes the internal structure tractable.
 
-## Worked example: project-management document
+Should read when you need a full worked example of a multi-area document (Pattern 3c) or of cross-document routing: [area-ownership-examples.md](area-ownership-examples.md).
 
-A `/project-mgmt` document owns "project management" with three sub-areas -- tickets, milestones, approvals -- with each sub-area's runtime contract extracted to its own per-sub-area reference doc (Pattern 3c).
-
-**Identity + scope (in the parent document):**
-
-```yaml
-reference_skill:
-  identity: Source of truth for project management -- ticket lifecycle, milestone planning, and approval routing.
-  scope:
-    covers:
-      - ticket creation, triage, status transitions
-      - milestone planning, dependency tracking, due-date management
-      - approval routing, sign-off tracking, escalation
-    excludes:
-      - billing and invoice approval (owned by the finance doc)
-      - vendor onboarding (owned by the vendor-mgmt doc)
-      - personnel changes (owned by the HR doc)
-```
-
-**Sub-area registry (in the parent document):**
-
-```yaml
-sub_areas:
-  - name: tickets
-    description: ticket creation, triage, status transitions
-    keyword_cues: [ticket, issue, bug report, task, triage]
-    reference: references/tickets.md
-  - name: milestones
-    description: milestone planning, dependency tracking, due-date management
-    keyword_cues: [milestone, sprint, release, deadline, schedule]
-    reference: references/milestones.md
-  - name: approvals
-    description: approval routing, sign-off tracking, escalation
-    keyword_cues: [approval, sign-off, review request, escalate]
-    reference: references/approvals.md
-```
-
-**Derived greeting menu (rendered to the user on bare invocation):**
-
-```
-How can I help you with project management?
- - ticket creation, triage, status transitions (`/project-mgmt tickets`)
- - milestone planning, dependency tracking, due-date management (`/project-mgmt milestones`)
- - approval routing, sign-off tracking, escalation (`/project-mgmt approvals`)
-
-Or can I help you with something else?
-```
-
-**Per-sub-area runtime contract (in `references/tickets.md`):**
-
-```yaml
-area_config:
-  state_terms: [open, triaged, in_progress, blocked, resolved, closed]
-  operations: [create, triage, assign, transition, comment, close]
-  scope_axes:
-    - name: target
-      values: [single, batch]
-  canonical_phrasing: |
-    I'll <operation> ticket <id> at <target> scope. Confirm?
-  llm_dependent_content: [triage_recommendation, summary]
-  dependency_order:
-    - triage before assign
-    - resolve before close
-```
-
-The document owns one area (project management) which decomposes into three sub-areas. Each sub-area has its own runtime contract declared in its reference doc per pattern 3c.
-
-## Worked example: routing across documents
-
-A user asks "how do I escalate this approval?" The agent matches against each candidate document's area declaration:
-
-- `/project-mgmt` -- `scope.covers` lists "approval routing, sign-off tracking, escalation"; `sub_areas` has an `approvals` entry with `keyword_cues` containing "escalate". Match.
-- `/finance` -- excluded by `/project-mgmt`'s exclusion clause ("billing and invoice approval -- owned by the finance doc"); not a match for THIS question.
-
-The agent routes to `/project-mgmt`, then within `/project-mgmt` the `approvals` sub-area's keyword cue resolves the request to the approvals reference doc. Routing took two scope reads, not three full document reads.
-
-## Audit hooks
-
-A document that claims area ownership can be mechanically checked against:
-
-**Ownership-level checks:**
-
-- The `identity:` field is present and a single sentence.
-- The `scope:` field is present with non-empty `covers` and `excludes` lists.
-- Each `excludes` entry ideally names where the excluded ownership lives ("owned by X"), though this is judgment-flavored rather than mechanical.
-
-**Sub-area registry checks (when present):**
-
-- Each `sub_areas:` entry has all required fields (name, description, keyword_cues; reference required for Pattern 3c).
-- `keyword_cues` contains at least one phrase per entry.
-- `name` values are unique within the registry.
-- When `reference:` is present, the path resolves to a file that exists on disk.
-- Cross-entry `keyword_cues` overlaps are reported (not failures -- shared cues are legitimate when surrounding context disambiguates -- but a reviewer should see them).
-
-**Area config attachment checks:**
-
-- Pattern 3a: `area_config:` is a sibling of `identity:` and `scope:` in the top-level typed unit; no `sub_areas:` is present.
-- Pattern 3b: `area_configs:` (plural) is a list; each entry has a `name` matching an entry in `sub_areas:`.
-- Pattern 3c: each `sub_areas:` entry's `reference:` resolves to a file that carries its own top-level `area_config:` block.
-
-The semantic check -- whether the document actually IS the canonical source for the named area -- is human judgment and not mechanically checkable.
+Must read when you are auditing a document's area-ownership declaration: [area-ownership-audit-hooks.md](area-ownership-audit-hooks.md).
 
 ## Composition with other patterns
 
@@ -283,3 +171,4 @@ Area ownership is the foundation; other document-shape patterns build on top:
 - The **runtime contract schema** (`area-config.md`) is the per-area structural detail referenced by the area_config attachment.
 - The **actions pattern** can apply within any area or sub-area where multi-step recipes fit.
 - The **query-tool facade** can apply within any area or sub-area that has a catalog of entities to look up.
+- The **content-authoring index** ([content-authoring.md](content-authoring.md)) covers how the content of an owned area is shaped across frontmatter, markdown text and embedded YAML.

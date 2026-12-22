@@ -85,11 +85,12 @@ exclude_paths:
 
 `lane_models` sets the model and effort of each md-domain lane family
 (`detect`, `classify`, `coverage`, `generate`, `remediate`, `audit_job`). A
-layer's list for a family replaces the lower layer's list wholesale. Ids that
-`agent()`/Agent cannot run (anything but `fable`, `opus`, `sonnet`, `haiku`)
-are dropped from the agent families and reported, not rejected. Run
+layer's list for a family replaces the lower layer's list wholesale. A Claude
+core id (`fable`, `opus`, `sonnet`, `haiku`) runs on `agent()`/Agent and a
+codex harness entry (for example `luna`) runs through the md-lane bridge; any
+other id is dropped from the agent families and reported, not rejected. Run
 `skills_kit_tool.py lane-models --check` to validate; the full contract is in
-`references/lanes/audit-lane.md`, "Lane models".
+`references/lanes/audit-lane-models.md`, "Lane models".
 
 All six keys are optional. An absent file is skipped silently; a present file with
 a malformed root, an un-tunable rule id, or an unknown threshold is a loud error
@@ -471,8 +472,9 @@ degrading to an empty config, and the message names the problem:
   error naming the offending id or value. It is loud rather than ignored
   because a typo'd endpoint list admits nothing, which looks identical to the
   empty default.
-- **An unknown `audit:` key or value.** An `audit:` key other than `fix_mode`,
-  or a `fix_mode` value other than `apply` or `propose`, raises an error naming
+- **An unknown `audit:` key or value.** An `audit:` key other than `fix_mode`
+  or `size_violation`, a `fix_mode` value other than `apply` or `propose`, or a
+  `size_violation` value other than `fail` or `improve`, raises an error naming
   the offending key or value.
 - **Malformed config.** A `config.yaml` that is not valid YAML, or whose root is
   not a mapping, raises an error naming the path.
@@ -524,17 +526,9 @@ degrading to an empty config, and the message names the problem:
   ever be empty.
 - **Custom standards ignored by an unattended run's acceptance check.** The
   project-doc audit contract (`scripts/check_project_doc_audit.py`, described in
-  [lanes/audit-lane.md](lanes/audit-lane.md)) parses the valid criterion and
+  [lanes/audit-lane-unattended.md](lanes/audit-lane-unattended.md)) parses the valid criterion and
   taxonomy ids from ONE standards document. It does not run the layer resolver,
   so it defaults to the shipped
   `references/standards/project-doc-standards.md`. When a layer supplies your
   own project-doc standards, pass that resolved path with `--standards` or the
   check validates findings against the shipped id set.
-
-## Source of truth
-
-The rule-id catalog and threshold table above are generated; do not edit the
-marked region by hand. Their sources are `skills_kit_lib/rule_catalog.py`, the
-built-in `THRESHOLDS` in `skills_kit_lib/audit.py`, and the shipped
-`skills_kit_lib/defaults/standards/SKILL-standards.md`,
-`SKILL-legacy-standards.md` and `CLAUDE-md-standards.md`.

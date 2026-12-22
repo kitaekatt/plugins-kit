@@ -2,7 +2,7 @@
 
 ## Remediation content-loss check (scripts/check_content_loss.py)
 
-**Purpose.** Measure what the audit lane's remediation phase deleted, broke or missed, so acceptance does not rest on a lane's own "applied" report. It is a stdlib-only lane entry point like the `discover_*.py` scripts, run by the audit procedure (`references/lanes/audit-lane.md`, Step 5a) around the edits, never as a skill-authoring CLI.
+**Purpose.** Measure what the audit lane's remediation phase deleted, broke or missed, so acceptance does not rest on a lane's own "applied" report. It is a stdlib-only lane entry point like the `discover_*.py` scripts, run by the audit procedure (`references/lanes/audit-lane-remediate.md`, Step 5a) around the edits, never as a skill-authoring CLI.
 
 **Usage.** Run it under the bootstrap interpreter, from any directory:
 

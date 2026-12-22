@@ -50,7 +50,7 @@ Provenance = tuple[str, Path, str]
 TOP_LEVEL_FIELDS = frozenset(
     {"profiles", "codex_validator_concurrency", "max_review_lanes", "runner_model"}
 )
-# The model of the BACKGROUND RUNNER agent (technique background_review, step 3).
+# The model the background review runner launches under.
 # The runner is launched before a profile is selected -- the runner itself picks
 # data_only or code -- so the entry is top-level, not per profile. It is an
 # ordered entry list like a reviewer's `model`; the skill launches the first

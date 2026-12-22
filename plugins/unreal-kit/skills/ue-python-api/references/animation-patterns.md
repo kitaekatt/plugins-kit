@@ -142,7 +142,7 @@ def inspect_animation_set(asset_path):
                 unreal.log(f"  MAP {prop_name} ({len(val)} entries):")
                 for k, v in val.items():
                     anim_path = v.get_path_name() if hasattr(v, 'get_path_name') else str(v)
-                    unreal.log(f"    {k} → {anim_path}")
+                    unreal.log(f"    {k} -> {anim_path}")
             elif isinstance(val, (list, unreal.Array)):
                 unreal.log(f"  ARRAY {prop_name} ({len(val)} entries):")
                 for i, item in enumerate(val):
@@ -151,7 +151,7 @@ def inspect_animation_set(asset_path):
             pass
 ```
 
-## Map Skeleton → AnimBlueprints → Animations
+## Map Skeleton -> AnimBlueprints -> Animations
 
 ```python
 import json, os
@@ -177,7 +177,7 @@ def map_skeleton_animations(skeleton_path):
         for ra in ref_assets:
             class_name = str(ra.asset_class_path)
             if 'AnimBlueprint' in class_name:
-                # Found an ABP — now find its animation deps
+                # Found an ABP -- now find its animation deps
                 abp_deps = registry.get_dependencies(ref_str, opts)
                 anim_refs = []
                 for dep in abp_deps:

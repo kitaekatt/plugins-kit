@@ -339,6 +339,7 @@ Steps:
      - H_harness_transcript (recommend the --ignore-dir wrapper flag ONCE for the whole batch -- a config decision that edits the invocation wrapper, not the scanned files).
      - I_illustrative / J_forward_looking when the cue is ambiguous (it could be a real, currently-broken instruction rather than an example/plan).
      - name-mismatch when inbound references disagree on which name is canonical (renaming would break real refs).
+     - A_renamed / C_merged when the whole document is a historical artifact (B_retired sub-case 4: references-audit-allow-stale); this overrides the FIX entries above.
      - shadowing that looks ACCIDENTAL (one-line "user skill X shadows project skill X -- intended?").
    SILENT (do NOT surface; no hedging):
      - shadowing confirmed to be an intentional personal override (an accepted structural pattern).

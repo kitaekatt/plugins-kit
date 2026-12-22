@@ -44,7 +44,7 @@ The function:
 2. Checks installed packages via `importlib.metadata.distributions()`
 3. Installs missing packages via `unreal_pip.install()`, which shells out to pip using UE's embedded Python interpreter
 4. Targets UE's own site-packages: `Engine/Binaries/ThirdParty/Python3/Win64/Lib/site-packages`
-5. Invalidates import caches so new packages are immediately importable
+5. Invalidates import caches so newly installed packages are usually importable in the same run; if an import still fails, re-run the script (ensure_dependencies logs this hint).
 
 ## Host-Side Wrappers
 
@@ -58,7 +58,7 @@ variables are unavailable:
 "${BOOTSTRAP_PROJECT_PYTHON:-${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}}" "${UNREAL_KIT_ROOT:?requires a bootstrap engine pass; run bootstrap run}/skills/ue-python-api/scripts/ue_runner.py" <script>.py
 ```
 
-- **`ue-runner.cmd`**: Starts with the deterministic standalone interpreter, accepts a validated `BOOTSTRAP_PYTHON` fallback, and then checks the bootstrap-provisioned plugin venv (`~/.claude/plugins/data/plugins-kit/unreal-kit/.venv/Scripts/python.exe`). The runner then re-execs into that venv via `bootstrap_guard.reexec_under_plugin_venv`, where upyrc and pyyaml are available. If no bootstrap interpreter variable is present, the command prints the required version diagnosis.
+- **`ue-runner.cmd`**: Starts with the deterministic standalone interpreter, accepts a validated `BOOTSTRAP_PYTHON` fallback, and then checks the bootstrap-provisioned plugin venv (`~/.claude/plugins/data/plugins-kit/unreal-kit/.venv/Scripts/python.exe`). The runner then re-execs into that venv via `bootstrap_guard.reexec_under_plugin_venv`, where upyrc and pyyaml are available. If none of the three interpreters exists, it prints `no usable Python interpreter found` with an install/enable-bootstrap hint and exits 3. Under `CLAUDE_BOOTSTRAP_DATA_ROOT` it uses the redirected venv and exits 2 when that venv is missing.
 
 ## Stdlib-Only Constraint
 
@@ -77,9 +77,11 @@ the bootstrap phase is still establishing dependencies.
 The runner loads configuration through a layered system:
 
 ```
-CLI args  >  project config  >  skill config  >  hardcoded defaults
+CLI args  >  project config  >  global config  >  skill config  >  shipped defaults
               (<project_root>/.local-data/plugins-kit/unreal-kit/config.yaml)
+              (~/.claude/plugins/data/plugins-kit/unreal-kit/config.yaml)
               (ue_runner_config.yaml)
+              (defaults/config.yaml)
 ```
 
 The bootstrap engine's `project_config` primitive writes

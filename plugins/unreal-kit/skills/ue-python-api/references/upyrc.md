@@ -1,15 +1,15 @@
-# upyrc — Remote Execution
+# upyrc -- Remote Execution
 
 **Repo:** https://github.com/cgtoolbox/UnrealRemoteControlWrapper
 **PyPI:** https://pypi.org/project/upyrc/
-**Location:** Host-side dependency (system Python, not UE's Python)
+**Location:** Host-side dependency (the bootstrap-provisioned unreal-kit plugin venv, not UE's Python)
 **Status:** Integrated into `ue_runner.py`
 
 Python wrapper around UE's built-in Python Remote Execution protocol (UDP multicast).
-Sends Python code to a running UE Editor for execution — no copy-paste needed.
+Sends Python code to a running UE Editor for execution -- no copy-paste needed.
 
 **Key insight:** This uses UE's **Python Remote Execution** (part of Python Editor Script Plugin),
-NOT the Web Remote Control plugin. No additional plugins needed — just enable
+NOT the Web Remote Control plugin. No additional plugins needed -- just enable
 "Remote Execution" in Editor Preferences -> Plugins -> Python.
 
 ## How it works

@@ -17,8 +17,9 @@ case judged real, severe, and not worth fixing right now -- is admitted the
 same way. Every route records where the entry came from (`source` below); none
 of them makes the entry a finding, and none of them is a licence to go hunting
 for more. Why the pattern's scope reaches beyond the coverage lane, and what
-the schema looked like before it did: `references/provenance/standards-decisions.md`
-(`potential_defects_broadened_v1_to_v2`).
+the schema looked like before it did: search
+`references/provenance/standards-decisions.md` for
+"potential_defects_broadened_v1_to_v2".
 
 ## Placement rule
 
@@ -56,8 +57,8 @@ them from turning this file into a defect-hunting pass or a second CLAUDE.md:
 - **The YAML format below**, schema version `"2"`.
 
 Every field below is current state. For what schema version `"1"` looked like
-and why it changed, see `references/provenance/standards-decisions.md`
-(`potential_defects_broadened_v1_to_v2`) -- this document does not carry that
+and why it changed, search `references/provenance/standards-decisions.md` for
+"potential_defects_broadened_v1_to_v2" -- this document does not carry that
 history.
 
 ## Format
@@ -130,9 +131,9 @@ own admission criteria. Read the relevant place for those:
 - **coverage-lane:hazard-durability** -- the admission criterion itself:
   `standards/coverage-standards.md`. The generation lane's write mechanics for
   this route (when it writes the file, what it must not touch):
-  `lanes/generation-lane.md`.
+  `lanes/generation-parent-composition.md`.
 - **Any route** -- who is accountable for VERIFYING an entry once it exists,
-  and the capability that does not exist yet to do that at scale:
+  and the code-audit capability specified to do that at scale:
   `capability-boundaries.md` ("Code audit").
 
 ## The field-name split across the coverage-lane boundary

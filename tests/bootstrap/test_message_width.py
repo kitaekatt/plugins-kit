@@ -1,6 +1,6 @@
 """Enforcement: every collated message item can be rendered within ITEM_MAX.
 
-The rule (engine-internals.md, "Collated message text") is that a collated item
+The rule (engine-collated-messages.md, "Collated message text") is that a collated item
 is at most 40 characters and is NEVER cut off to get there -- it is shortened by
 authoring a `display=` label, or by dropping a trailing clause at a separator
 the author already wrote.

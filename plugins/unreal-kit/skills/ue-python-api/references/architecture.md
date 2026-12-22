@@ -4,8 +4,8 @@ How the UE Python API skill works under the hood.
 
 ## UE Plugin Requirements
 
-- **Required**: "Python Editor Script Plugin" (`PythonScriptPlugin`) — provides the `import unreal` module and the `-run=pythonscript` commandlet runtime. Without this plugin enabled in the `.uproject`, UE Python scripts cannot run.
-- **Recommended**: "Editor Scripting Utilities" (`EditorScriptingUtilities`) — provides convenience classes like `EditorAssetLibrary`, `EditorUtilityLibrary`, and `EditorLevelLibrary`. Not required for `import unreal` to work, but needed for many of the patterns in the skill.
+- **Required**: "Python Editor Script Plugin" (`PythonScriptPlugin`) -- provides the `import unreal` module and the `-run=pythonscript` commandlet runtime. Without this plugin enabled in the `.uproject`, UE Python scripts cannot run.
+- **Recommended**: "Editor Scripting Utilities" (`EditorScriptingUtilities`) -- provides convenience classes like `EditorAssetLibrary`, `EditorUtilityLibrary`, and `EditorLevelLibrary`. Not required for `import unreal` to work, but needed for many of the patterns in the skill.
 
 ## Script Execution Modes
 
@@ -16,22 +16,22 @@ The terminal runner (`ue_runner.py`) supports two execution modes and auto-detec
 | Yes | Remote execution | Sends script to the running Editor via UDP multicast (`upyrc` library). The Editor's `PythonScriptPlugin` executes the script in-process. |
 | No | Headless commandlet | Launches `UnrealEditor-Cmd.exe -run=pythonscript -script=<path>`. Starts a headless UE process, loads the project, runs the script, and exits. |
 
-Remote execution is faster since the Editor is already loaded. The commandlet must load the engine from scratch but has access to the same asset APIs — loading, saving, registry queries, property access, and reference graph traversal all work. Only operations that require a live UI context (active selection, open viewport, progress dialogs) need the Editor. See `references/script-execution.md` §4 for the full capability breakdown.
+Remote execution is faster since the Editor is already loaded. The commandlet must load the engine from scratch but has access to the same asset APIs -- loading, saving, registry queries, property access, and reference graph traversal all work. Only operations that require a live UI context (active selection, open viewport, progress dialogs) need the Editor. See `references/script-execution.md` section 4 ("Commandline Execution (Headless)") for the full capability breakdown.
 
-Fallback rule: only CONNECTION failures (editor not reachable) auto-fall back to the commandlet. A remote *script* error does not — the script already ran in the Editor, so a silent commandlet retry would re-execute its side effects. Pass `--fallback-on-error` (for idempotent scripts) or `--mode commandlet` to retry headless after a remote script error.
+Fallback rule: only CONNECTION failures (editor not reachable) auto-fall back to the commandlet. A remote *script* error does not -- the script already ran in the Editor, so a silent commandlet retry would re-execute its side effects. Pass `--fallback-on-error` (for idempotent scripts) or `--mode commandlet` to retry headless after a remote script error.
 
 ### Manual execution methods
 
 These bypass the terminal runner:
 
 ```
-# Output Log (switch dropdown to Python) — requires Editor open
+# Output Log (switch dropdown to Python) -- requires Editor open
 py "C:/path/to/script.py"
 
 # Startup scripts (auto-run on editor load)
 # Place .py files in <Project>/Content/Python/
 
-# Commandline (headless) — no Editor needed
+# Commandline (headless) -- no Editor needed
 UnrealEditor-Cmd.exe project.uproject -ExecutePythonScript="C:/path/to/script.py"
 ```
 

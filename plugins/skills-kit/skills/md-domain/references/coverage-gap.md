@@ -19,20 +19,7 @@ COMPLIANT therefore means "internally coherent and locally accurate", which is
 orthogonal to -- not weaker than -- fitness for review. A thin file that says
 little, accurately, is COMPLIANT.
 
-## How this was established
-
-A full audit over a C/Python project (4 lanes, 109 files, 229 findings applied)
-returned clean. Two independent reviewers, given these standards as a lens but
-NOT the lane pipeline, then found a substantial set of code-review-relevant
-hazards the audit had passed: a test script deleting git-tracked fixtures, a
-query path silently dropping unregistered names, 39 bare `65536` literals at
-73% of capacity, a parser coupled to a generated file's indentation. Triage
-against source: 29 findings verified valid across the two reports, 1 rejected.
-
-The misses were confirmed DETECT-side, not remediation-side: no declined-finding
-frontmatter existed anywhere in the corpus and no audit commit mentioned a
-suppressed finding. Two adversarial reviews of the resulting proposal (one
-Claude, one gpt-5.6-sol) rejected three of its five parts.
+[Standards decisions](provenance/standards-decisions.md). Search when you need the evidence behind this gap (id `coverage_gap_established`).
 
 ## The six mechanisms
 
@@ -51,7 +38,7 @@ Claude, one gpt-5.6-sol) rejected three of its five parts.
    to ask whether an ancestor CLAUDE.md covers it. A fact can be accurate,
    resolvable, and unreachable -- documented in a sibling subtree that never
    loads for the reviewer who needs it. This is the mechanism with NO
-   implementation; the other five are addressed or scoped below.
+   implementation; mechanisms 4, 5 and 6 are addressed or scoped below.
 4. **"True in kind" excluded counts** -- addressed 2026-08-07 by the
    exact-enumeration typing (A-3 count claims + the CD-4 narrow exception).
 5. **Code violating a stated invariant was unrepresentable** -- addressed
@@ -86,9 +73,7 @@ An opt-in `coverage` verb, distinct from document compliance.
 source of insight for the CLAUDE.md that will be ambient for that code. It does
 not hunt for defects -- that is the job of a code review conducted AGAINST the
 resulting CLAUDE.md. A defect noticed in passing is reported only when SEVERE,
-and only ever as CLAUDE.md content. (Owner correction 2026-08-08; an earlier
-revision of this section had it routing candidates to code fixes first, which
-answered a question this verb is not asking.)
+and only ever as CLAUDE.md content.
 
 - **Unit:** `(code subtree, its ambient CLAUDE.md chain)` -- the first lane whose
   subject is code. This is why it cannot be a criterion inside `audit_claude_md`:
@@ -176,7 +161,7 @@ It was measured, and the measurement is the reason for the change rather than a
 justification added after it. A scored coverage run found one mechanism behind
 BOTH of its real misses: a suppression justified as "this area is documented",
 where the specific proposition being suppressed was not in fact stated anywhere.
-The new text can only ever NARROW a suppression, never admit an unanchored
+The extended example can only ever NARROW a suppression, never admit an unanchored
 candidate, because CV-7 still gates.
 
 **Ship-with limitation, stated per the discipline above:** this criterion text

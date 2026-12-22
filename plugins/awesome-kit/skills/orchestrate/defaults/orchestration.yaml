@@ -282,7 +282,7 @@ shape:
     principle: P0.1
     text: >-
       Shape -- {known} takes a SPECIFICATION brief; {open} takes a QUESTION brief. That is
-      the only thing shape determines.
+      the only thing shape determines about the brief.
   - id: brief-sufficiency
     principle: P0.1
     text: >-
@@ -639,11 +639,11 @@ backends:
       `--add-dir` voids the ENTIRE writable set -- writes inside the root
       fail too.
 
-      On Windows, resolve `-C` and every `--add-dir` to their on-disk case
-      before replacing the command's placeholders. Use Python's
+      On Windows, `-C` and every `--add-dir` must be in their on-disk case;
+      `scripts/dispatch.py` resolves them. Code that builds a Codex command
+      itself must use Python's
       `Path(value).expanduser().resolve(strict=True)` for existing directories.
-      Absolute paths alone do not correct casing. `scripts/dispatch.py`
-      already resolves these paths.
+      Absolute paths alone do not correct casing.
 
       Launch backgrounded THROUGH THE HARNESS's own background mechanism
       (Claude Code: the Bash tool's `run_in_background`), and add NO shell
@@ -661,14 +661,14 @@ backends:
       Read the `-o` file once on completion and judge the run by it only.
       Never poll for it and never sleep.
 
-      Flag catalog, and the `-s danger-full-access` escape hatch:
-      references/codex-dispatch.md.
+      Flag catalog: references/codex-flag-catalog.md. The
+      `-s danger-full-access` escape hatch: references/codex-dispatch.md.
     gotchas:
       - >-
         On Windows, a `-C` spelling that differs from its on-disk case can
         trigger the unelevated sandbox's split writable root set refusal.
         Canonicalize `-C` and every `--add-dir` before launch. See
-        references/codex-dispatch.md, Windows path casing, for evidence and limits.
+        references/codex-windows-path-casing.md for evidence and limits.
       - >-
         There is no approval channel: `codex exec` rejects `-a`, so a
         sandbox-forbidden action is AUTO-DENIED, never escalated. The turn

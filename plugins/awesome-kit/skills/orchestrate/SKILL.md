@@ -36,6 +36,8 @@ and by machine. Use the current task notice or the renderer as described in step
 answer those questions from this file or from memory. Users tune the policy by overriding
 [defaults/orchestration.yaml](defaults/orchestration.yaml); see
 [references/configuration.md](references/configuration.md) for the schema and layering,
+[references/configuration-routing.md](references/configuration-routing.md) for routing rows,
+[references/configuration-machine.md](references/configuration-machine.md) for backends and capacity,
 and [references/tuning-selection.md](references/tuning-selection.md) when a routing row is
 firing more or less often than you want. The routing policy is hand-written configuration
 stated in the controlled vocabulary of [references/lexicon.md](references/lexicon.md).
@@ -100,7 +102,7 @@ technique_skill:
       line names those entries; do not dispatch to them. A reserve is a preference for
       otherwise eligible entries with a positive measured balance; empty pools and observed
       quota or credit halts remain out of quota. Follow the eligibility and status labels in
-      [references/configuration.md](references/configuration.md). Model usage overrides live
+      [references/configuration-routing.md](references/configuration-routing.md). Model usage overrides live
       in `~/.config/llm-kit/model-overrides.yaml`. The
       backends listed are the only ones that exist here. A declared model that resolves to
       nothing or that this policy cannot drive is left out without comment, and anything not
@@ -115,7 +117,7 @@ technique_skill:
       A seat listed as out of quota is not askable until its reset time, and a seat listed
       as disabled by config is not askable at all. When a consult
       dispatch fails for a reason the launch-correction rule in
-      [references/configuration.md](references/configuration.md) does not explain, ask the
+      [references/configuration-routing.md](references/configuration-routing.md) does not explain, ask the
       next seat in that order and say which seat failed and how.
 
       Being LISTED is not the same as being ELIGIBLE. A backend whose block opens with a
@@ -132,11 +134,12 @@ technique_skill:
         render_backends(); a key added here that is missing there is silently dropped.
     - path: references/codex-dispatch.md
       consumer: defaults/orchestration.yaml (backends[codex].dispatch)
-      purpose: the flag catalog and launch mechanics the rendered summary points at
+      purpose: the launch mechanics the rendered summary points at; the flag catalog is references/codex-flag-catalog.md
       invariant: >-
         The one-line `command:` in the backend record matches the ARGV-only worked-example
         line here (the one under "backend record's one-line command is:"), not the
-        redirect-completed shape below it -- an argv list cannot express a shell redirect.
+        redirect-completed shape in references/codex-flag-catalog.md -- an argv list cannot
+        express a shell redirect.
     - path: references/opencode-dispatch.md
       consumer: defaults/orchestration.yaml (backends[opencode].dispatch)
       purpose: the flag catalog and launch mechanics the rendered summary points at
@@ -238,7 +241,7 @@ technique_skill:
             llm-kit and govern the choice. Every announcement line, that `route:` line
             included, ends with the recipient suffix the rendered Announce block gives
             (`; recipient: agent (<reason>)`, the answer to step 0). When a dispatch fails, apply the
-            launch-correction rule in references/configuration.md first; any failure it does
+            launch-correction rule in references/configuration-routing.md first; any failure it does
             not explain is handled by re-selection as the `Re-select:` line says -- another
             usable entry of the same row, announced with the entry that failed and how. A
             declared model the menu leaves out is not a routing target on this machine. A saved
@@ -276,7 +279,7 @@ technique_skill:
             repository's AGENTS.md or guide, or this brief) states that rule.
             A Codex unit does not commit by default: dispatch it with `--no-commit` and say
             "do not commit; the orchestrator commits" in the brief. Only a repository that
-            lists its `.git` paths as writable roots (Afterplay's `codex-sandbox-roots`)
+            lists its `.git` paths as writable roots (declared in that repository's own AGENTS.md or guide)
             may let a unit commit.
             The return shape must require disclosure of any critical
             infrastructure the unit created, moved, retired, or changed -- generated
@@ -424,8 +427,14 @@ technique_skill:
         - >-
           Launch Codex units only through `scripts/dispatch.py`, never a hand-written `codex exec`:
           [references/codex-dispatch.md](references/codex-dispatch.md) "One way to launch".
+          Its detail lives beside it.
+          Should read when deciding whether a unit needs the Codex harness rather than a completions call: [references/codex-harness-fit.md](references/codex-harness-fit.md).
+          Must read when composing a launch on Windows (split writable root refusal): [references/codex-windows-path-casing.md](references/codex-windows-path-casing.md).
+          Should read when you need why each flag of the command is present or a per-unit knob: [references/codex-flag-catalog.md](references/codex-flag-catalog.md).
+          Must read when pointing Codex at a server other than OpenAI: [references/codex-custom-providers.md](references/codex-custom-providers.md).
+          Must read when running dispatch.py, recovering a result after a restart, or reading a sandbox preflight refusal: [references/codex-dispatch-cache.md](references/codex-dispatch-cache.md).
         - >-
           Codex dispatch results have durable handles and can be recovered after a restart; see
-          [references/codex-dispatch.md](references/codex-dispatch.md) "Dispatch cache". Pass
+          [references/codex-dispatch-cache.md](references/codex-dispatch-cache.md) "Dispatch cache". Pass
           the dispatch script's `--no-cache` option when a fresh run is required.
 ```

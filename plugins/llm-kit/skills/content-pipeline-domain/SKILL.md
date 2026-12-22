@@ -24,7 +24,7 @@ domain_skill:
   identity: Content-pipeline-domain owns the architecture vocabulary and abstraction map for LLM-in-the-loop batch content pipelines, and routes to the llm_kit.pipeline library that implements it.
   companions:
     siblings: []
-    note: No sibling domains at this layer. llm-kit's openrouter-account skill is a companion in the same plugin (this domain's llm/ runtime package consumes llm_kit.registry and llm_kit.adapters for key + model + client) but is not a sibling domain -- it owns a different subject (API-key/account management).
+    note: No sibling domains at this layer. llm-kit's openrouter-account skill is a companion in the same plugin (the library's llm_kit.pipeline.runtime component consumes llm_kit.registry and llm_kit.dispatch for key + model + client) but is not a sibling domain -- it owns a different subject (API-key/account management).
   scope:
     covers:
       - the abstraction map (attributed store, freshness, validate, providers, llm, pipeline, deliver, vcs, roundtrip, audit, cli)
@@ -80,7 +80,7 @@ domain_skill:
     references:
       - id: building_a_pipeline
         path: references/building-a-pipeline.md
-        keywords: [new pipeline, pipeline shape, single_pass, convergence_loop, work-unit strategy, FlatChunkStrategy, GraphWalkStrategy, attributed store schema, MergePolicy, two-tier freshness, classify, ensure, provider registration, run_tier, assembly, validators, Severity, floor guard, delivery mode, inplace Marker, projection, VcsBackend, git null, roundtrip, durable wait, InterruptRequested, request_interrupt, resolve_interrupt, unit_resolutions, waiting unit, on_rejected on_expired policy, WaitUnderDispatchError, CLI scaffold budget bulk unsupported, AuditSpec Recorder, MockBackend, submit_validated, standing up a pipeline]
+        keywords: [new pipeline, pipeline shape, single_pass, convergence_loop, work-unit strategy, FlatChunkStrategy, GraphWalkStrategy, attributed store schema, MergePolicy, two-tier freshness, classify, ensure, provider registration, run_tier, assembly, validators, Severity, floor guard, delivery mode, inplace Marker, projection, VcsBackend, git null, roundtrip, durable wait, InterruptRequested, request_interrupt, resolve_interrupt, unit_resolutions, waiting unit, on_rejected on_expired policy, WaitUnderDispatchError, CLI scaffold budget bulk unsupported, AuditSpec Recorder, MockBackend, submit_validated, standing up a pipeline, model-endpoint backend, cross-process spend cap, run efficiency, tracked path, execution events, record replay stage]
         summary: Eleven-step how-to for building a new pipeline on llm_kit.pipeline -- pick shape (single_pass/convergence_loop) and work-unit strategy, define the attributed store + MergePolicy, wire two-tier freshness, register providers + assembly, write Severity-tiered validators + optional floor guards, pick delivery mode (inplace Marker / projection) and a VcsBackend, add roundtrip (and, opt-in, a durable wait), stand up the CLI, wire the audit spec + Recorder, and test with MockBackend. Real API snippets.
       - id: porting_a_pipeline
         path: references/porting-a-pipeline.md
@@ -96,8 +96,12 @@ domain_skill:
         summary: What a session recipient (a Claude background/workflow session acting as one worker) is and how to wire a project's own run onto it -- mounting the protocol, the RunAdapter fields a background worker needs (environment, expected_unit_seconds), building a worker's pre-authorized invocation allowlist from a WorkerCommand, and the repeat-safe apply (set an end state, never append) that lets finalize resume a run by applying an interrupted (apply_started) unit again.
       - id: workflow_lane
         path: references/workflow-lane.md
-        keywords: [workflow lane, run-ready-wave.js, Workflow tool, agent, parallel, self-claim, fencing token, claim envelope, worker-scoped, wave positions, holey ordinals, N lanes, lease, no renewer, allowlist, workflow-pipeline, build_wave_args, workerpack]
-        summary: How the workflow lane (native Workflow tool agent()/parallel(), run-ready-wave.js) differs from the background lane -- the agent claims its own unit and gets its fencing token from the claim reply rather than a launch prompt, there is no dispatcher or renewer so leases are sized once for the whole runtime, lane construction partitions wave positions (not stored-ordinal residues), the args/schema contracts, the allowlist recipe including claimCmd, and the self-claim residual stated honestly rather than as solved.
+        keywords: [workflow lane, run-ready-wave.js, Workflow tool, agent, parallel, self-claim, fencing token, claim envelope, worker-scoped, lease, no renewer, allowlist, workflow-pipeline]
+        summary: How the workflow lane (native Workflow tool agent()/parallel(), run-ready-wave.js) differs from the background lane -- the agent claims its own unit and gets its fencing token from the claim reply rather than a launch prompt, there is no dispatcher or renewer so leases are sized once for the whole runtime, the per-agent and aggregate schemas, the allowlist recipe including claimCmd, and the self-claim residual stated honestly rather than as solved.
+      - id: run_ready_wave_script
+        path: references/run-ready-wave-script.md
+        keywords: [run-ready-wave.js, Workflow name invocation, scriptPath, args JSON string, build_wave_args, workerpack, claimCmd, unit pack, wave positions, holey ordinals, N lanes, thin recipient, halt drain]
+        summary: The run-ready-wave.js script contract -- invoke it by registered name, the args object build_wave_args produces, lane partitioning by wave position, and what the script never mutates.
 ```
 
 ## Requirements: the live LLM backends

@@ -4,8 +4,8 @@
 
 - **Dependencies**: Assets that a given asset references (what it needs to load)
 - **Referencers**: Assets that reference a given asset (what uses it)
-- **Hard refs**: Direct references — loading the parent loads the dependency
-- **Soft refs**: Indirect references — resolved at runtime, not auto-loaded
+- **Hard refs**: Direct references -- loading the parent loads the dependency
+- **Soft refs**: Indirect references -- resolved at runtime, not auto-loaded
 - **Package name**: The `/Game/...` path identifying an asset package
 
 ## Dependency Options
@@ -130,7 +130,7 @@ def find_connections(set_a_paths, set_b_paths):
                 connections.append({'from': str(r), 'to': path_a, 'direction': 'B_depends_on_A'})
 
     for c in connections:
-        unreal.log(f"{c['from']} → {c['to']} ({c['direction']})")
+        unreal.log(f"{c['from']} -> {c['to']} ({c['direction']})")
     return connections
 ```
 
@@ -157,7 +157,7 @@ def find_circular_deps(root_path, max_depth=10):
 
     _walk(root_path, [root_path])
     for cycle in cycles:
-        unreal.log(f"CYCLE: {' → '.join(cycle)}")
+        unreal.log(f"CYCLE: {' -> '.join(cycle)}")
     return cycles
 ```
 

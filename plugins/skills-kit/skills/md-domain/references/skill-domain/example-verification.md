@@ -42,5 +42,3 @@ A skill documented `uv run python` as the canonical way to invoke its host-side 
 
 - `docs/p4-cli-gotchas.md` -- catalog of silent failure modes when parsing `p4` CLI output, several of which only surfaced because someone ran an example verbatim.
 - `plugins/unreal-kit/skills/ue-python-api/references/commandlet-safe-init.md` -- another class of "code passes in isolation, breaks in composition" bug.
-
-Surfaced 2026-05-05 across two distinct unreal-kit fix-up-redirectors examples; both fixed in 0.9.3 / 0.9.4 respectively.

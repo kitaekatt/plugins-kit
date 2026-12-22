@@ -1,8 +1,10 @@
 # standards decisions
 
 Decision provenance for the per-artifact standards docs in
-`references/standards/`. Each record follows the surface / finding /
-follow-up convention (${CLAUDE_PLUGIN_ROOT}/CLAUDE.md, conventions). The
+`references/standards/`. Each decision record follows the surface /
+finding / follow-up convention (${CLAUDE_PLUGIN_ROOT}/CLAUDE.md,
+conventions); a record that holds history relocated from a standards doc
+names the section it was moved from instead. The
 canonical rule text lives in the standards doc it amended; this file records
 why the rule was tightened so the decision can be rewound.
 
@@ -27,7 +29,7 @@ claude_md:
         field SILENT ("accepted structural pattern"), run 2 FAILed it as a
         broken reference. Finding: both readings were defensible under the
         old A-3 text, so the outcome depended on per-run judgment. Follow-up:
-        the criterion now decides it -- cite ephemeral work by description,
+        the criterion decides it -- cite ephemeral work by description,
         date, and finding ids; a path-form citation to an untracked location
         is a loss-free FIX. Rule text: claude-md-standards.md A-3.
       origin: Adjudicated 2026-08-03 after the run-1/run-2 disagreement; user directed that run disagreements be settled by tightening criteria.
@@ -42,7 +44,7 @@ claude_md:
         earns the annotation"), run 2 FAILed it (multi-line recaps of the
         targets' own layout and config format re-embed deferred
         documentation). Finding: "earns the annotation" was a vibe, not a
-        test, so the whole map's fate flipped per run. Follow-up: H-9 now
+        test, so the whole map's fate flipped per run. Follow-up: H-9
         carries a per-annotation test -- keep lines stating a constraint or
         agent-error driver absent at the target; collapse lines recapping the
         target's structure. Blanket load-bearing claims are explicitly not an
@@ -67,7 +69,7 @@ claude_md:
         lane's taxonomy enum and its step-8 mapping line -- no operative
         instruction ever told a lane to look for count-shaped claims, which
         is why it effectively never fired.
-        Follow-up: A-3 now types counts (exact-enumeration vs
+        Follow-up: A-3 types counts (exact-enumeration vs
         illustrative-magnitude, ambiguity resolved as illustrative) and
         extends P to code-directory files for the exact-enumeration kind
         only, at JUDGMENT severity so nothing new gates; 3.4 and CD-4 are
@@ -93,7 +95,7 @@ claude_md:
         Precision (a large C#/C++ game corpus, HELD OUT): 4 true positives,
         2 false positives, 6 correct suppressions. Both false positives were in
         the ENUMERATION half and produced the closed-set and unit-ambiguity
-        gates now in the rule -- membership decided by template / attribute /
+        gates in the rule -- membership decided by template / attribute /
         reflection dispatch is not enumerable, and a count is not wrong if any
         defensible unit makes it right. CD-2b needed no change, but its
         "document RIGHT, code WRONG" framing was corrected: an incomplete
@@ -125,7 +127,7 @@ claude_md:
         "the fix is in the code/repo, not the CLAUDE.md" -- but only for a
         requires-absent ANCHOR, not for a stated invariant.
         Follow-up: extend H2 rather than add a rule-id family. The
-        specification the first review of this idea lacked is now explicit:
+        specification the first review of this idea lacked is explicit:
         subject (a stated invariant vs the code it governs); severity
         JUDGMENT with disposition SERIOUS, never FIX; remediation owner the
         code author, never a doc edit; and two gates -- the invariant must be
@@ -148,7 +150,7 @@ claude_md:
       summary: The eight coverage criteria satisfy all four of coverage-gap.md's negative controls BY CONSTRUCTION -- each control maps to a fail-severity criterion -- but empirical precision was NOT measured, because no held-out corpus exists. Shipped with the limitation recorded, per the documented rule.
       detail: |
         Control-to-criterion map, each verified by reading the criterion text
-        against the control text (coverage-gap.md:173-188):
+        against the control text (coverage-gap.md, "The negative controls a coverage test needs"):
         (1) a correctly non-ambient fact must not be relocated ->
             no-cross-apply-placement, whose example IS the control's seed-variable
             case: the destination must be an ancestor of every file the fact
@@ -229,7 +231,7 @@ claude_md:
         through a binary guard; SR-4's Rule sentence read wider than its Test,
         so an assessor anchoring on the Rule would flag guidance about the
         DESCRIBED SYSTEM as maintainer-only. All three were fixed in the
-        criterion text: SR-1 now grades only anchor links and verbatim heading
+        criterion text: SR-1 grades only anchor links and verbatim heading
         quotes as FAIL and names the unambiguous prose pointer as explicitly not
         a violation; SR-3 has a three-genre guard admitting only claims; SR-4's
         Rule is bounded to the document's own production pipeline.
@@ -620,7 +622,7 @@ claude_md:
         rules. Two of them (the counts) are informational, one reads the
         built-in body limits, and one needs the skill directory.
         Finding: an evaluator returned (label, passed: bool, note), which cannot
-        say "this criterion has a row but nothing to check". Two of today's rows
+        say "this criterion has a row but nothing to check". Two of the 0.95.0 rows
         are n/a in ordinary cases: refs-one-hop-deep when the skill has no
         references/ directory, and the progressive-disclosure row
         (body-size-signal) while the body is within the limits. The applies
@@ -637,7 +639,7 @@ claude_md:
         in place (fail severity -> fail, otherwise judgment-required), so
         body-size-signal is severity judgment and refs-one-hop-deep is severity
         fail. A fourth value was not added: pass, violation and n/a are the only
-        outcomes today's rows produce, and judgment-required is already what
+        outcomes the 0.95.0 rows produce, and judgment-required is already what
         severity maps a violation to. The eight existing evaluators return bools
         and are untouched. (4) The four criteria follow skill-type-valid in the
         shipped file, which is their old position (after the skill-type rows and
@@ -872,7 +874,7 @@ claude_md:
       detail: |
         Surface: skill-standards.md 10.1 listed hygiene_thresholds as not
         applied to a reference ("a reference being long is the point of L3",
-        entry sr_criteria_skill_reference_subject). 10.2 now names the SKILL.md
+        entry sr_criteria_skill_reference_subject). 10.2 names the SKILL.md
         size rule as applying unchanged; skill-detect.js applies it to the
         skill_reference subject; discover_all.py gives each skill_reference
         record its lines and approx_tokens.
@@ -940,8 +942,8 @@ claude_md:
         target of 48, and R-4 (critical exclusions) said the same file's error
         patterns, build commands and gotchas never move for size. Size became a
         hard FAIL in skills-kit 0.98.14 on 2026-12-02, while R-4 dates from
-        0.5.2 on 2026-05-01, so the exclusion predated the failure it now
-        blocked.
+        0.5.2 on 2026-05-01, so the exclusion predated the failure it
+        blocked from 0.98.14.
         Finding: a hazard-heavy child file had a permanent, unfixable
         shortfall: every other block could move and the file still stayed over
         60 lines. A never-move rule cannot be satisfied by a plan, and rule A-4
@@ -1012,4 +1014,99 @@ claude_md:
         round. R-4's move-last priority (size_move_last) is unchanged.
       origin: User ruling, 2026-12-17; orchestrator-relayed from a consumer repository's audit.
       added: "2026-12-17"
+
+    - id: coverage_gap_established
+      keywords: [coverage gap, how this was established, clean audit, independent reviewers, DETECT-side miss, coverage verb purpose, owner correction, coverage-gap.md]
+      summary: "The evidence behind coverage-gap.md: a clean full audit coexisted with code-review-relevant hazards two independent reviewers found, the misses were DETECT-side, and the coverage verb's purpose is CLAUDE.md content, not code review (owner correction 2026-08-08)."
+      detail: |
+        How this was established (moved from coverage-gap.md, "The gap,
+        stated once"):
+        A full audit over a C/Python project (4 lanes, 109 files, 229 findings applied)
+        returned clean. Two independent reviewers, given these standards as a lens but
+        NOT the lane pipeline, then found a substantial set of code-review-relevant
+        hazards the audit had passed: a test script deleting git-tracked fixtures, a
+        query path silently dropping unregistered names, 39 bare `65536` literals at
+        73% of capacity, a parser coupled to a generated file's indentation. Triage
+        against source: 29 findings verified valid across the two reports, 1 rejected.
+        The misses were confirmed DETECT-side, not remediation-side: no declined-finding
+        frontmatter existed anywhere in the corpus and no audit commit mentioned a
+        suppressed finding. Two adversarial reviews of the resulting proposal (one
+        Claude, one gpt-5.6-sol) rejected three of its five parts.
+        Purpose of the coverage verb (moved from coverage-gap.md, "The design
+        that would close it"): Owner correction 2026-08-08; an earlier
+        revision of this section had it routing candidates to code fixes first, which
+        answered a question this verb is not asking.
+      origin: Diagnosis of a clean audit coexisting with code-review-relevant hazards, 2026-08-07, and the owner correction of 2026-08-08.
+      added: "2026-08-08"
+
+    - id: code_directory_root_role_h1_and_value_carve_outs
+      keywords: [code-directory dimension, root role, H-1, audit parity, golden corpus, value filter carve-outs, maintainer-agents, generation shapes]
+      summary: "Why a root-role code-directory file still runs H-1, and why the section 3.5 value-filter carve-outs exist: both are inherited from the pre-fold claude-md audit and its maintainer-agents, relocated from claude-md-standards.md section 3 during the SR-4 remediation."
+      detail: |
+        Audit-parity rule (moved from claude-md-standards.md section 3, the
+        paragraph "The dimension does not waive the role hygiene rules"): the
+        pre-fold claude-md audit applied H-1 to root-role code-directory files,
+        and the golden corpus locks that behavior; the generation shapes folded
+        in from the generation direction describe how to write the body, not
+        which hygiene rules apply.
+        Value-filter carve-outs (moved from claude-md-standards.md section 3.5,
+        the "Carve-outs -- do NOT flag these as low-value" heading): both
+        maintainer-agents required them.
+      origin: Relocated from claude-md-standards.md section 3 during the SR-4 remediation, 2026-12-18.
+      added: "2026-12-18"
+
+    - id: coverage_carriage_fields_retired
+      keywords: [scope field, sibling_overlap, promotion machinery, retired carriage fields, fact-scoped-to-this-directory, nomination from below, outside the subject]
+      summary: "Why coverage-standards.md retires the `scope` and `sibling_overlap` candidate fields: they were the promotion machinery, which `fact-scoped-to-this-directory` forbids."
+      detail: |
+        Derivation (moved from coverage-standards.md, "Two RETIRED carriage
+        fields on a candidate"):
+        They were the promotion machinery -- an assessment nominating a destination
+        above itself. `fact-scoped-to-this-directory` forbids exactly that, for the
+        reason the fields themselves half-admitted: judging whether a fact belongs here
+        or at a parent means reading the parent or a sibling, which is outside the
+        subject. The judgment was never licensed; it was merely given somewhere to sit.
+      origin: Relocated from coverage-standards.md during the SR-4 remediation, 2026-12-18.
+      added: "2026-12-18"
+
+    - id: project_doc_no_authoring_member
+      keywords: [project doc, generation direction, authoring member, pre-fold, md-audit members, produce-compliant direction, project_reference_md]
+      summary: "Why project documents have no dedicated authoring procedure: the pre-fold member set had no project-doc authoring member, so the generation lane fills that gap by reading project-doc-standards.md in the produce-compliant direction."
+      detail: |
+        History (moved from project-doc-standards.md, "Generation direction"):
+        There was never a project-doc authoring member: project documents are
+        authored directly against these standards plus the
+        `project_reference_md` role in cohesion-principles. The generation lane
+        fills that gap by reading this doc in the produce-compliant direction.
+      origin: Relocated from project-doc-standards.md during the SR-4 remediation, 2026-12-18.
+      added: "2026-12-18"
+
+    - id: skill_standards_history
+      keywords: [schema v1 locked, form-choice default superseded, if unclear prose, cohesion-principles fold, standalone justification expired, consequence bar, genre guard survivors]
+      summary: "History sentences relocated from skill-standards.md during the SR-4 remediation: when schema v1 was locked, the superseded form-choice default, why cohesion-principles stopped being a standalone skill, and the measurement behind the SR-3 consequence bar."
+      detail: |
+        Schema v1 lock (moved from skill-standards.md section 1, "The
+        machine-authoritative floor"):
+        Schema v1 was locked 2026-04-28, after all six then-existing plugins-kit
+        skills converted cleanly.
+
+        Form-choice default (moved from skill-standards.md section 2.3):
+        The earlier default ("if unclear, prose") was the wrong direction for an
+        Audience-Claude framework and is superseded: structure is the default,
+        prose is the documented exception.
+
+        cohesion-principles fold (moved from skill-standards.md section 4.2,
+        the worked example):
+        Its prior justification for staying standalone (two sibling domains,
+        md-authoring and md-audit, would orphan each other) expired when those two
+        domains merged into one.
+
+        SR-3 consequence bar (moved from skill-standards.md section 10.3, SR-3,
+        "Consequence bar"):
+        This bar is what separates the two measured survivors of the
+        genre guard from a real overstatement.
+        (Count note: the run 2 record in this file reports a residual of 3
+        SR-3 findings. Nothing here records how "two" relates to that 3.)
+      origin: Relocated from skill-standards.md during the SR-4 remediation, 2026-12-18.
+      added: "2026-12-18"
 ```

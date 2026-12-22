@@ -432,7 +432,7 @@ if (input.fixMode === 'propose') {
 // relocation. It is NOT executable: it is reported
 // in notExecuted and never dispatched, so no lane applies a partial plan as if it
 // were complete. A file whose only remediations were shortfalls dispatches no lane.
-const SHORTFALL_REASON = 'shortfall: the size plan cannot reach its target by relocation; reported, never dispatched (audit-lane.md, Size remediation target)'
+const SHORTFALL_REASON = 'shortfall: the size plan cannot reach its target by relocation; reported, never dispatched (audit-lane-remediate.md, Size remediation target)'
 const notExecuted = []
 const runnable = []
 for (const f of actionable) {

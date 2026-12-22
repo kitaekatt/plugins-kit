@@ -2167,7 +2167,7 @@ def test_codex_backend_renders_auto_compact_policy():
 class TestRenderedCodexCommandKeepsItsSilentFailureFlags:
     """The rendered command must not quietly lose a flag whose absence is silent.
 
-    references/codex-dispatch.md states the session scratchpad sits outside the
+    references/codex-flag-catalog.md states the session scratchpad sits outside the
     writable root under `-s workspace-write`, so a unit told to write there
     exits 0 having written nothing. The prose beneath the rendered command
     promises "every element is there because a probe showed its absence fails
@@ -2362,7 +2362,7 @@ def _normalize_with(monkeypatch, discovery):
 class TestCodexDispatchDocMatchesTheShippedCommand:
     """The asset_dependencies invariant binds `command:` to the ARGV line only.
 
-    codex-dispatch.md's worked example additionally carries a stdin redirect
+    codex-flag-catalog.md's worked example additionally carries a stdin redirect
     and a `> log 2>&1` stream redirect that an argv list cannot express, so
     the invariant can never claim the command matches the WHOLE worked
     example -- only opencode-dispatch.md's split shape (an argv-only line,
@@ -2391,7 +2391,7 @@ class TestCodexDispatchDocMatchesTheShippedCommand:
 
     def test_doc_names_its_command_source(self):
         text = self._REF_PATH.read_text(encoding="utf-8")
-        assert "Command source: `llm_kit.adapters.harness_adapters.CodexAdapter`" in text
+        assert "Command source: `llm_kit.adapters.codex_command.build_codex_exec_argv`" in text
 
 
 # --------------------------------------------------------------------------

@@ -5,8 +5,7 @@ that this skill routes to. It is not an authoritative schema. The connected
 server's advertised schema and the versioned server source define accepted
 parameters and response fields.
 
-This is a reference companion to `SKILL.md`. The capability surface lists tool
-domains and links here for action summaries. Use the connected server schema
+Each section below summarizes one tool domain's actions. Use the connected server schema
 or versioned server source for parameter and response details; unsupported
 calls must be refused visibly.
 
@@ -15,7 +14,7 @@ calls must be refused visibly.
 Each section below covers one MCP tool domain and names common actions. The
 summaries do not claim to list every action or parameter.
 
-When this file is silent on a parameter, the canonical answer is the MCP server source -- request the user open the relevant Editor source if needed.
+When this file is silent on a parameter, read the connected server's advertised schema, then the versioned MCP server source.
 
 ## control_actor
 
@@ -36,7 +35,7 @@ Drive the Editor itself: PIE control, screenshots, camera, console commands, sav
 Common actions:
 - `play` -- start PIE.
 - `stop_pie` -- stop PIE.
-- `screenshot` -- take an Editor screenshot. (PIE must be stopped, see SKILL.md gotchas.)
+- `screenshot` -- take an Editor screenshot. (Stop PIE first: an editor screenshot taken during PIE completes with no file on disk.)
 - `set_camera` -- position the editor viewport camera.
 - `console_command` -- run a console command (routes through the PIE PlayerController when PIE is active).
 - `save_all` -- write all dirty assets to disk.
@@ -55,7 +54,7 @@ Known limitation: cannot override inherited BlueprintImplementableEvents.
 
 ## manage_asset
 
-List, import, rename, move, delete assets; create material instances.
+List, import, rename, move, delete assets; create materials.
 
 Common actions:
 - `list` / `import` / `rename` / `move` / `delete`

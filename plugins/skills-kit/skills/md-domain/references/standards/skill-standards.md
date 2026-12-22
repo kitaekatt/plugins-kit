@@ -51,8 +51,7 @@ validator (`python -m skills_kit_lib.audit`) validates that block against
 its type's schema. A skill is well-formed when its YAML contract block
 parses successfully against its type's schema.
 
-Schema v1 was locked 2026-04-28, after all six then-existing plugins-kit
-skills converted cleanly. Future schema changes ship as v2 alongside v1;
+Future schema changes ship as v2 alongside v1;
 the validator dispatches on `_schema_version:` in each skill's YAML root.
 
 **The registry wins on divergence.** The type-contract tables in section 6
@@ -154,9 +153,7 @@ toward structured data.**
 | `use_prose_only_when` | Use prose only when the content is naturally narrative or hierarchy carries no meaning. | (a) an identity sentence, an orientation paragraph, a single-paragraph explanation that does not decompose into discrete records; or (b) the hierarchy carries no meaning over prose. The bar for prose is "I can articulate why this would be worse as YAML." If you cannot articulate that, default to YAML. |
 | `embedded_not_pure_yaml` | Embedded YAML in markdown, not a pure-YAML SKILL.md. | SKILL.md keeps a markdown wrapper -- title, identity sentence, brief orientation -- around fenced YAML blocks. Pure-YAML SKILL.md files are harder to skim during review and lose the orientation surface. The YAML carries the load-bearing contract; the markdown carries the priming. |
 
-The earlier default ("if unclear, prose") was the wrong direction for an
-Audience-Claude framework and is superseded: structure is the default,
-prose is the documented exception.
+Structure is the default; prose is the documented exception.
 
 ### 2.4 The conditional-requirement grammar
 
@@ -419,10 +416,7 @@ graph, the per-artifact roles, the packaging razor). It executes nothing;
 it is read. md-domain hosts every consumer of it -- both verb lanes and all
 four artifact standards docs cite it. It therefore folds in as
 [`../cohesion-principles.md`](../cohesion-principles.md), an
-`index.references[]` entry of md-domain, and ceases to be a skill. Its
-prior justification for staying standalone (two sibling domains,
-md-authoring and md-audit, would orphan each other) expired when those two
-domains merged into one.
+`index.references[]` entry of md-domain, and ceases to be a skill.
 
 ### 4.3 When to consolidate skills into a domain (the merge direction)
 
@@ -699,7 +693,7 @@ stub, and the procedure lives in a `references/` document the agent reads once.
 | **Required blocks** | SKILL.md file with frontmatter and trigger; ONE numbered step that follows a procedure document under `references/`; that procedure document, which holds the ordered steps, tool commands and consulted content |
 | **Required patterns** | activation metadata, exclusion clause, a direct citation of every `references/` file the stub names (a cited file that does not exist is a FAIL) |
 | **Optional blocks** | a `technique_wrapper:` YAML block with `procedure` (skill-relative path), optional `identity` and `arguments`; normally absent |
-| **Prohibited patterns** | a body longer than `wrapper_max_lines` lines (default 40; a cut targets 0.8 of the limit; see `../lanes/audit-lane.md`, "Size remediation target"); a `technique_skill:` contract beside it (a skill claims one type); `techniques`, `steps`, `rules`, `counters`, `facts`, `patterns`, `members`, `index` or `anti_patterns` keys in the optional block |
+| **Prohibited patterns** | a body longer than `wrapper_max_lines` lines (default 40; a cut targets 0.8 of the limit; see `../lanes/audit-lane-remediate.md`, "Size remediation target"); a `technique_skill:` contract beside it (a skill claims one type); `techniques`, `steps`, `rules`, `counters`, `facts`, `patterns`, `members`, `index` or `anti_patterns` keys in the optional block |
 | **Audit** | Rules `wrapper-ordered-step`, `wrapper-procedure-cited`, `wrapper-max-lines` (all FAIL). The YAML contract row is judgment-required without a block, never a FAIL. Does the procedure document, read once, let the agent finish the technique on every later firing? |
 
 ### capability-skill
@@ -790,9 +784,7 @@ contract surface: they are stable identifiers referenced by the workflow
 lanes, the rule catalog, the golden corpus, and any user-authored
 `standards_set` overlay. **Do not rename them.**
 
-Section 7 covers the SKILL.md subject only. The reference-document subject
-has its own criteria and taxonomy in section 10; the two sets never run on
-the same file.
+Section 7 is written for the SKILL.md subject. The reference-document subject has its own criteria and taxonomy in section 10; the section 7 rows that also run on a reference (`adp_back_reference`, `hygiene_thresholds`, `link_kind_matches_reading`) are named in 10.2.
 
 ### 7.1 Criteria (severity is the verdict weight)
 
@@ -800,7 +792,7 @@ the same file.
 |---|---|---|---|
 | `required_frontmatter` | Required frontmatter fields present and well-formed: `name`, `description`, a valid `skill-type`; name conforms to the lowercase-hyphen pattern. | FAIL | Mechanical, `audit.py` universal-rules section; the `skill-type` part runs through the shipped criteria `skill-type-tag` (a missing tag is judgment-required) and `skill-type-valid` (an invalid value is a FAIL). Missing or malformed frontmatter blocks all downstream analysis. |
 | `description_quality` | 2.1 -- directive form ("Use when..." / "Invoke when..."), a "Do NOT use for..." exclusion clause contrasting neighbors, at most `desc_max_chars` (default 160) characters. | FAIL | Mechanical, `audit.py`, through the shipped criteria `desc-directive-form`, `desc-exclusion-clause` and `desc-160-char` (`skills_kit_lib/defaults/standards/SKILL-standards.md`). Vague or under-specified descriptions fail to route when the model picks among skills. |
-| `yaml_contract_block` | The body carries a fenced yaml block with the declared skill-type's root key, and it validates against that type's schema (section 6 / the registry). | FAIL | Mechanical schema validator. Captures missing required keys, wrong types, forbidden cross-type keys, contract-floor violations. |
+| `yaml_contract_block` | The body carries a fenced yaml block with the declared skill-type's root key, and it validates against that type's schema (section 6 / the registry). | FAIL | Mechanical schema validator. FAIL when a contract block fails to parse or fails its schema (missing required keys, wrong types, forbidden cross-type keys, contract-floor violations). A body with no recognized contract block is judgment-required and takes the legacy-markdown route (2.1, 3.3). |
 | `mixed_type_signal` | 5.1 -- exactly one canonical contract root key appears in the body YAML. | FAIL | Mechanical `detect_mixed_type_yaml`. Becomes a judgment finding when the orientation-summary exception applies. |
 | `ccp_placement` | 3 / CCP -- SKILL.md content belongs there only when it changes with the skill's contract. Project-convention content belongs in the co-located CLAUDE.md. | JUDGMENT | Judgment per `cohesion-principles` `per_artifact_role.skill_md.audit_rules`: does this content change with the skill's contract or with project conventions? |
 | `crp_placement` | 3.1 -- content in SKILL.md is read together; references/ load on-demand for distinct sub-tasks. Splitting must serve different reading tasks, not arbitrary size reduction. | JUDGMENT | Judgment. CRP guides placement and cannot waive the independent size FAIL. |
@@ -980,6 +972,7 @@ are named here so section 10 does not grow a second copy of them:
   `summarize_and_reference.link_forms`. The text itself is never shortened or
   reworded to meet the target; when no split reaches 0.8X, the relocation
   plan states the shortfall.
+- **Link kind** -- criterion `link_kind_matches_reading` (7.1), taxonomy `U_wrong_link_kind` (7.2).
 
 ### 10.3 Criteria
 
@@ -1071,8 +1064,7 @@ believed the claim AS STATED could act wrongly -- rely on a guarantee that
 does not hold, or skip a check the claim says is unnecessary. A rhetorical
 universal inside an argument, where the argument survives the qualification,
 is not a finding: the remediation would be cosmetic and the reader was never
-going to be misled. This bar is what separates the two measured survivors of
-the genre guard from a real overstatement.
+going to be misled.
 
 **Severity:** JUDGMENT. **Taxonomy:** `Q_overstated_claim`, bucket IMPROVE.
 
@@ -1114,7 +1106,7 @@ The lettered ids continue the section 7.2 sequence and are scoped to this
 lane, exactly like `A_*`..`N_*`. The shared ids that also fire on this shape
 (`H_adp_back_reference`, `J_hygiene_threshold`,
 `M_ancestor_convention_violation`, `N_user_standard_violation`,
-`K_unclassified`, `none`) keep their section 7.2
+`U_wrong_link_kind`, `K_unclassified`, `none`) keep their section 7.2
 meanings.
 
 ### 10.5 Verdict
@@ -1125,6 +1117,6 @@ review mode -> any attributable FAIL -> `NON-COMPLIANT`, else `DIFF-CLEAN`.
 
 A file that is neither a `SKILL.md` nor a `*/skills/*/references/*.md` ->
 `NOT-AUDITED` plus the routing finding, per the decline contract in
-[`../lanes/audit-lane.md`](../lanes/audit-lane.md) step 2a. The shape test
-now admits both subject shapes; a `CLAUDE.md` and a standalone project
+[`../lanes/audit-lane-detect.md`](../lanes/audit-lane-detect.md) step 2a. The shape test
+admits both subject shapes; a `CLAUDE.md` and a standalone project
 document are still declined.

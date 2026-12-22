@@ -39,7 +39,7 @@ The HTML renderer (also runnable directly for dev iteration; supplies the backen
 
 On every file-write invocation the script echoes the resolved absolute path so callers can relay it to the user.
 
-Exit codes: `0` on success (including the no-args usage block); non-zero on argument-parse errors (e.g. an unrecognized `report_type`). The script does not fail on per-file parse problems -- it skips unreadable or malformed SKILL.md files silently and reports what it could parse.
+Exit codes: `0` on success (including the no-args usage block); non-zero on argument-parse errors (e.g. an unrecognized `report_type`). The script does not fail on per-file problems -- it skips unreadable SKILL.md files silently, and lists a file whose frontmatter does not parse with empty frontmatter: the roster names it `SKILL.md`, the hierarchy names it by its directory, and the roster type is `(unknown)` unless the body contract block declares one.
 
 ## Hierarchy report
 
@@ -144,7 +144,7 @@ The flag is surfaced because it differs from the implied `user-invocable: true`.
 
 ## Gotchas
 
-- The script reports based on `installed_plugins.json`. If a plugin was just edited on disk but the manifest has not been refreshed, the new version's SKILL.md may not appear under the Plugin tier. The plugin-version banner echoed before the report is the authoritative signal of which skills-kit version actually ran.
+- The script reports based on `installed_plugins.json`. If a plugin was just edited on disk but the manifest has not been refreshed, the new version's SKILL.md may not appear under the Plugin tier. The script prints no version banner; after a file write it echoes `Wrote <path>` and per-tier counts (user, project, plugins, total), which show what discovery found.
 - `(unknown)` skill-type usually means the SKILL.md is missing both a frontmatter `skill-type:` line and a recognized contract root in its body YAML. Treat it as a hint to inspect the file with `/md-domain audit skill <path>`.
 - Project tier honours `--cwd`. When this skill is invoked from a different working directory the report will reflect that directory's `.claude/skills/`, not the directory the agent typically runs in.
 - The scripts read files only. They do not edit SKILL.md frontmatter, do not call P4 or git, and do not write outside the resolved `out` path.

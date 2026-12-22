@@ -53,7 +53,7 @@ domain_skill:
       containing `--target`, which may be any directory inside it (default:
       the current directory). It reads the target's config at
       `.claude/clean-code-kit/config.yaml`, where every key is required and
-      none has a default, selects from git's file list for a snapshot of the
+      none has a default except `lanes.complexity.min_complexity` (default 1), selects from git's file list for a snapshot of the
       repository (committed HEAD, or the working tree) the files under
       `source_roots` and `test_roots` that survive `exclude` and `languages`,
       copies only those into a temporary directory,
@@ -151,21 +151,35 @@ domain_skill:
         path: references/configuring.md
         keywords: [config, config.yaml, .claude/clean-code-kit, schema, missing
                    config, unknown key, source_roots, test_roots, languages,
-                   exclude, snapshot, head, working-tree, lanes block,
+                   exclude, lanes block,
                    threshold, min_lines, group_identical, coverage, top,
-                   required keys, no defaults, extensions, fnmatchcase,
+                   min_complexity, required keys, no defaults, fnmatchcase,
                    report location, .local-data, git-ignore, check-ignore,
                    report directory exists, parser cache, tree-sitter,
-                   deferred requirement, tree_sitter_parsers, test files
-                   skipped, go, java, rust, clojure, exit codes, refusal
+                   deferred requirement, tree_sitter_parsers, exit codes, refusal
                    messages]
         summary: >-
-          The target's config file: its path, every key and its meaning, the
-          language-to-extension table and what the tools skip or measure
-          beyond it, the two snapshot modes, where reports and the parser
+          The target's config file: its path, every key and its meaning,
+          where reports and the parser
           cache are written and why the report directory must be git-ignored,
           the exit codes and every refusal message. Read it when writing or
           fixing a config, or when a run exits 1 or 2.
+      - id: measured-files
+        path: references/measured-files.md
+        keywords: [extensions, snapshot, head, working-tree, test files
+                   skipped, go, java, rust, clojure, coverage table]
+        summary: >-
+          The language-to-extension table and what the tools skip or measure
+          beyond it, the two snapshot modes, and the report's coverage table.
+          Read it when choosing `languages`, `source_roots`, `exclude` or
+          `snapshot`, or when reading the coverage table.
+      - id: commands
+        path: references/commands.md
+        keywords: [init, propose config, run, --target, --lane, --snapshot,
+                   stdout, REPORT line]
+        summary: >-
+          `init` and `run` usage and stdout. Read it when proposing a config
+          with `init`.
       - id: lane-duplication
         path: references/lane-duplication.md
         keywords: [duplication, duplicate code, copy-paste, dryer, similarity,
@@ -180,13 +194,14 @@ domain_skill:
       - id: lane-complexity
         path: references/lane-complexity.md
         keywords: [complexity, cyclomatic complexity, crapper, crap score,
-                   coverage, no coverage, ranking, top, namespace, symbol,
+                   coverage, no coverage, ranking, top, min_complexity,
+                   complexity distribution, namespace, symbol,
                    file and start line, no end line, gdscript, cpp, javascript as
                    typescript, every function in findings.json, report
                    table, parser cache, follow-up task]
         summary: >-
           The complexity lane (crapper without coverage): what it measures,
-          how to read its ranked table, its known limits (no file location,
+          how to read its ranked table, its known limits (no end line,
           no coverage-backed CRAP score, JavaScript scored as TypeScript, C++ and GDScript
           scored without coverage,
           what crapper skips on its own, the parser cache) and what a
@@ -209,7 +224,7 @@ domain_skill:
         "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${CLAUDE_PLUGIN_ROOT}/scripts/code_audit.py" run --target <dir> [--lane duplication] [--lane complexity] [--snapshot head|working-tree]
       tool: scripts/code_audit.py
       scope_axes: [lanes, snapshot]
-      reference_section: configuring.md
+      reference_section: commands.md
     - id: propose_config
       keywords: [init, propose config, write config, missing config, source_roots guess]
       description: >-
@@ -219,7 +234,7 @@ domain_skill:
       operation: >-
         "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${CLAUDE_PLUGIN_ROOT}/scripts/code_audit.py" init --target <dir>
       tool: scripts/code_audit.py
-      reference_section: configuring.md
+      reference_section: commands.md
     - id: list_lanes
       keywords: [list lanes, which lanes, available lanes, what can it
                  measure, lane names]

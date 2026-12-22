@@ -17,3 +17,7 @@ Before adding project-local bootstrap machinery, consult the repo-wide [reusable
 Keep project-level `bootstrap.py` files thin and declarative: they describe the resources a project requires and expose explicit `install`, `update`, and `check` CLI operations by composing the shared library. A symlink is one kind of managed resource, not a reason to build a project-specific setup or update architecture.
 
 Do not infer automatic startup or session-hook wiring from the existence of a bootstrap entry point. Bootstrap CLIs may be intentionally user-invoked only.
+
+## Cited phrases
+
+Keep the phrase "Every check must log its outcome" exact in `skills/bootstrap/references/engine-design-principles.md` and in its pointer line in `skills/bootstrap/references/engine-internals.md`, because `CLAUDE.md`, `skills/bootstrap/references/manifest-reference.md`, and engine modules cite it.

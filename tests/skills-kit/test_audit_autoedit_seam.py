@@ -13,7 +13,7 @@ Two layers, kept distinct:
   any dispatch, in every remediate lane, rather than reading as "apply".
 
 The SINGLE-FILE path is an agent doing an inline Edit, with no code to execute;
-it is guarded only by an instruction in audit-lane.md. The last test pins that
+it is guarded only by an instruction in audit-lane-remediate.md. The last test pins that
 the instruction text exists -- it is NOT behavioural verification of that path.
 """
 
@@ -30,7 +30,7 @@ from skills_kit_lib import standards_resolve as sr
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MD_DOMAIN = REPO_ROOT / "plugins" / "skills-kit" / "skills" / "md-domain"
-AUDIT_LANE_MD = MD_DOMAIN / "references" / "lanes" / "audit-lane.md"
+AUDIT_REMEDIATE_MD = MD_DOMAIN / "references" / "lanes" / "audit-lane-remediate.md"
 SKILL_REMEDIATE = MD_DOMAIN / "workflow" / "skill-remediate.js"
 
 NODE = shutil.which("node")
@@ -223,7 +223,7 @@ class TestConfigBlock:
 def test_single_file_path_instruction_exists():
     """Pins that the instruction TEXT exists. This is not verification that an
     agent obeys it on the single-file path -- that path has no code to run."""
-    text = AUDIT_LANE_MD.read_text(encoding="utf-8")
+    text = AUDIT_REMEDIATE_MD.read_text(encoding="utf-8")
     assert "Propose-only" in text
     assert "ONE file: no script runs" in text
     assert "never when `fixMode` is `propose`" in text

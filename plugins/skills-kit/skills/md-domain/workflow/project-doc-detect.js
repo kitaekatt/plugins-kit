@@ -154,7 +154,7 @@ if (sizeViolation !== 'fail' && sizeViolation !== 'improve') {
 }
 
 // sizeTargetClause states the size target for each breached size limit as a
-// number: 0.8 of the limit (audit-lane.md, "Size remediation target"), reached
+// number: 0.8 of the limit (audit-lane-remediate.md, "Size remediation target"), reached
 // by relocating content (SIZE_RELOCATION_RULE), never by cutting it. lines and
 // tokens are the measured counts, or null when not precomputed; then each limit
 // gets a conditional target.

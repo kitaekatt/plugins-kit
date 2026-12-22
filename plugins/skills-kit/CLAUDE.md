@@ -68,7 +68,8 @@ claude_md:
         Validators (skills_kit_lib/, invoked by md-domain's capabilities):
         - schema_registry.py -- canonical machine-readable per-type contract;
           SCHEMAS_BY_ROOT dispatches by YAML root key. It wins over
-          references/skill-domain/glossary.md and framework.md on divergence.
+          references/skill-domain/glossary.md, framework.md and the
+          standards/skill-standards.md contract tables on divergence.
         - audit.py -- three states (yaml-validated / contract-staged /
           legacy-fallback); degrades to contract-staged without pyyaml.
         - classify.py -- the YAML root key is deterministic; heuristic scoring
@@ -102,7 +103,7 @@ claude_md:
         - tag operation
       origin: Phase 4.6 P5 plugin-level orientation surface (2026-04-30); re-pointed at the md-domain surfaces (2026-07-29).
       added: "2026-04-30"
-      summary: Vocabulary -> md-domain/references/skill-domain/glossary.md. Contract floor -> skills_kit_lib/schema_registry.py. Framework tables -> md-domain/references/skill-domain/framework.md. What good looks like -> md-domain/references/standards/. Decision provenance -> md-domain/references/provenance/ + md-domain/CLAUDE.md. Validator internals -> skills_kit_lib/CLAUDE.md.
+      summary: Vocabulary -> md-domain/references/skill-domain/glossary.md. Contract floor -> skills_kit_lib/schema_registry.py. Framework tables -> md-domain/references/standards/skill-standards.md section 6. What good looks like -> md-domain/references/standards/. Decision provenance -> md-domain/references/provenance/ + md-domain/CLAUDE.md. Validator internals -> skills_kit_lib/CLAUDE.md.
       detail: |
         - "What does <term> mean?" -> md-domain/references/skill-domain/glossary.md,
           search the appropriate sub-grouping (files / conventions /
@@ -111,8 +112,8 @@ claude_md:
         - "What are the required keys for type X?" -> skills_kit_lib/schema_registry.py
           (canonical, machine-readable contract floor).
         - "What do the type contracts look like for human review?" ->
-          md-domain/references/skill-domain/framework.md tables; schema_registry.py
-          wins on divergence.
+          md-domain/references/standards/skill-standards.md section 6 tables;
+          schema_registry.py wins on divergence.
         - "What does a good SKILL.md / CLAUDE.md / project doc / cross-reference
           look like?" -> md-domain/references/standards/<artifact>-standards.md.
           Same doc for both verbs -- read detecting for an audit, producing for
@@ -243,7 +244,7 @@ claude_md:
       origin: Arch-review finding S19 (2026-06-09); path updated for the md-domain fold (2026-07-29).
       added: "2026-06-10"
   conventions:
-    - rule: "Audit workflow lanes take an explicit model AND effort from the lane_models config slot -- never inherit either from the session and never hard-code a `model:` literal in a workflow script. Every script takes a REQUIRED `laneModels = {run, dropped}` argument and throws when it is absent. The shipped defaults live in skills_kit_lib/defaults/lane_models.yaml (haiku + low then luna low for the decided-edit lanes classify and remediate, sonnet + low then luna high for the rest; audit_job is luna high then sonnet low). lane_models.lane_route ranks each agent-only family with llm-kit describe(caller=session), so the user's disabled and reserve overrides apply, and routes a Claude core id to agent() and a codex harness entry to the md-lane bridge (agents/md-lane-bridge.md running scripts/run_lane.py); any other id is dropped and reported, not rejected. Slot, layers, route and bridge: skills/md-domain/references/lanes/audit-lane.md, 'Lane models'. A new audit workflow script must follow the same shape."
+    - rule: "Audit workflow lanes take an explicit model AND effort from the lane_models config slot -- never inherit either from the session and never hard-code a `model:` literal in a workflow script. Every script takes a REQUIRED `laneModels = {run, dropped}` argument and throws when it is absent. The shipped defaults live in skills_kit_lib/defaults/lane_models.yaml (haiku + low then luna low for the decided-edit lanes classify and remediate, sonnet + low then luna high for the rest; audit_job is luna high then sonnet low). lane_models.lane_route ranks each agent-only family with llm-kit describe(caller=session), so the user's disabled and reserve overrides apply, and routes a Claude core id to agent() and a codex harness entry to the md-lane bridge (agents/md-lane-bridge.md running scripts/run_lane.py); any other id is dropped and reported, not rejected. Slot, layers, route and bridge: skills/md-domain/references/lanes/audit-lane-models.md, 'Lane models'. A new audit workflow script must follow the same shape."
       keywords:
         - workflow lane model
         - lane_models

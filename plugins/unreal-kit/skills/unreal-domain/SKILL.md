@@ -8,8 +8,8 @@ description: Use when automating Unreal Engine -- reading/writing data, MCP edit
 # Unreal Engine Automation
 
 The domain for automating Unreal Engine from a Claude agent. Three skills share one UE runtime (the unreal-kit
-venv + project/engine discovery) and split across two execution channels — host-side Python and in-Editor MCP.
-Say what you want — "read this asset's properties", "spawn an actor in the level", "clean up redirectors" — and
+venv + project/engine discovery) and split across two execution channels -- host-side Python and in-Editor MCP.
+Say what you want -- "read this asset's properties", "spawn an actor in the level", "clean up redirectors" -- and
 this domain routes you to the right member.
 
 The members are independent skills and keep their own triggers/commands; this domain adds the natural-language
@@ -17,10 +17,10 @@ entry, the shared-runtime orientation, and the map among them.
 
 ## Routing
 
-| You want to… | Member skill | Channel | Editor must be… |
+| You want to... | Member skill | Channel | Editor must be... |
 |---|---|---|---|
 | read / write / extract asset or property **data** via Python | `ue-python-api` | host-side Python (`ue_runner`) | open *or* closed |
-| **drive the live Editor** — spawn actors, author graphs, drive PIE | `ue-mcp-server` | in-Editor MCP | open + MCP server running |
+| **drive the live Editor** -- spawn actors, author graphs, drive PIE | `ue-mcp-server` | in-Editor MCP | open + MCP server running |
 | clean up **ObjectRedirector** assets in a P4-backed project | `fix-up-redirectors` (`/fix-up-redirectors`) | host-side Python + P4 | open *or* closed |
 
 ## Domain contract
@@ -78,5 +78,5 @@ domain_skill:
 
 ## Cross-references
 
-- **Shared runtime** — `references/shared-runtime.md`.
-- **Members** — `ue-python-api` (Python data access), `ue-mcp-server` (MCP editor control), `/fix-up-redirectors` (redirector cleanup).
+- **Shared runtime** -- `references/shared-runtime.md`.
+- **Members** -- `ue-python-api` (Python data access), `ue-mcp-server` (MCP editor control), `/fix-up-redirectors` (redirector cleanup).

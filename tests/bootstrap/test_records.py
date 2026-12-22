@@ -2,7 +2,7 @@
 
 The contract under test: the record is COMPLETE and independent of every
 display filter, so presentation is free to shorten anything. Rationale in
-engine-internals.md ("The pass record").
+engine-pass-record.md ("The pass record").
 """
 
 import json

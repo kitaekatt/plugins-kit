@@ -464,7 +464,7 @@ exception, so they must yield one consistent outcome -- an exception that
 silences PD-11 silences the built-in FIX too, and vice versa. This is the
 contradiction the exception-awareness removes (PD-11 silent while the built-in
 check fires on the same instance). When no ancestor paths are supplied, or no
-exception is declared, the built-in checks behave exactly as before.
+exception is declared, the built-in checks fire unconditionally.
 
 ## Decision rules
 
@@ -537,15 +537,14 @@ goldens all key on them, so they are carried verbatim.
 `N_` is deliberately reused: `N_broken_link_identified_target` is this
 artifact's own mechanical-link category, while `N_user_standard_violation` is
 the cross-cutting user-standards category whose letter is shared verbatim across
-the former md-audit members' taxonomies. The suffix disambiguates. Unifying the letter space is a
-flagged follow-up, not a change to make here.
+the md-domain audit lanes' taxonomies. The suffix disambiguates.
 
 ## Generation direction
 
-There was never a project-doc authoring member: project documents are authored
-directly against these standards plus the `project_reference_md` role in
-[cohesion-principles](../cohesion-principles.md). The generation lane fills that
-gap by reading this doc in the produce-compliant direction -- pick the home by
+Project documents have no dedicated authoring procedure: the generation lane
+reads this doc in the produce-compliant direction, with the
+`project_reference_md` role in [cohesion-principles](../cohesion-principles.md)
+-- pick the home by
 trigger shape before writing (PD-2), keep the doc to one reading task (PD-3),
 give it an inbound citation from the owning CLAUDE.md or skill (PD-4), point at
 skill-owned content instead of restating it (PD-8), and honor the named-role

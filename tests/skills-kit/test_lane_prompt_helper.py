@@ -301,7 +301,7 @@ def _size_prompt(tmp_path, lane: str, name: str, **file) -> str:
 
 
 def test_a_size_fail_states_the_target_numbers_not_a_ratio(tmp_path):
-    # audit-lane.md "Size remediation target": the size goes to 0.8 of each
+    # audit-lane-remediate.md "Size remediation target": the size goes to 0.8 of each
     # breached limit X, and the finding states the number. The prompt states
     # the numbers, so the model does not compute them (a lane once gave 0.8 of
     # the current size: 106 lines / ~3498 tokens -> "2800 tokens"). The target

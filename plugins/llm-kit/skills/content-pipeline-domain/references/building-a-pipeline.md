@@ -781,7 +781,7 @@ Six things to get right when composing one:
    `options.max_tokens` (`None` = unset), else the transport wrapper's cap for
    the model: the project model file row matching (endpoint, model), by
    `max_output_tokens`, then `request_defaults.extras.max_tokens`, then none on
-   openrouter.ai and 4096 elsewhere (full statement: `completion-seam-contract.md`,
+   openrouter.ai and 4096 elsewhere (full statement: `completion-protocol-2.md`,
    "Output cap"; rows that disagree for one (endpoint, model) raise
    `ConfigurationError`). A transport call with no cap is priced at
    `pricing[model]["context_window"]` (priced only, never sent as `max_tokens`);

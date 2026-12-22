@@ -1,8 +1,8 @@
 # Work and hand-off
 
 Load `work` for initialization and session registration. Load `refresh` only
-when the user invokes it. Load `hand_off` only after the complete
-user-invocation gate in the capability record passes.
+when the user invokes it.
+Load `hand_off` only when the user's own message invoked /task hand-off or /restart hand-off, or asked in plain words to hand off the task.
 
 ## work
 
@@ -35,7 +35,7 @@ Statusline behavior: [statusline-cell.md](statusline-cell.md).
 Registration adds `session:` lines on stderr without changing stdout or exit
 status. Relay every line in one sentence. A `session: kept:` line names another
 session's release command; run it only when the user asks. Registration lasts
-until hand-off or a /clear releases it. Harness exit or crash does not end it; it appears
+until hand-off, a /clear, or `task.py sessions release` releases it. Harness exit or crash does not end it; it appears
 `not running` locally and `unverified` elsewhere.
 
 ### Step 2: invoke and dispatch immediately

@@ -1,6 +1,7 @@
 """A malformed manifest entry must be a per-item failure, never a pass-ending
-exception (see engine-internals.md: "a malformed manifest entry is a
-per-item failure"). env_vars/fonts/git_config/plugins all already guard
+exception (see manifest-reference.md, the env_checks rules: "per-item failure
+isolation" and "a malformed entry is a descriptive persistent failure, not a
+crash"). env_vars/fonts/git_config/plugins all already guard
 shape; ini_settings, pypi_packages, and sync_to_data did not -- a missing
 required key raised a bare KeyError out of _process_manifest, aborting every
 later phase in the same manifest.

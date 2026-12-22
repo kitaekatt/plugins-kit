@@ -20,7 +20,7 @@ The thing being audited. A subject is either a primitive (a single file) or a co
 
 ### subject_type
 
-The cardinality axis of an audit-skill's subject, declared in the SKILL.md's `audit_skill.subject.subject_type` field. Two values today: `single-file` (the audit evaluates one subject per invocation) and `corpus` (the audit operates over a discovered set, like skill-audit over the User + Project + Plugins skill pool). `subject` (kind) and `subject_type` (cardinality) are orthogonal: skill-md-audit has `subject_type: corpus` but each rule application targets one `skill_md` primitive at a time inside a `skill` composition.
+The cardinality axis of an audit-skill's subject, declared in the SKILL.md's `audit_skill.subject.subject_type` field. Two values: `single-file` (the audit evaluates one subject per invocation) and `corpus` (the audit operates over a discovered set, like skill-audit over the User + Project + Plugins skill pool). `subject` (kind) and `subject_type` (cardinality) are orthogonal: skill-md-audit has `subject_type: corpus` but each rule application targets one `skill_md` primitive at a time inside a `skill` composition.
 
 ### procedure
 
@@ -119,7 +119,7 @@ Scaffolding is the load-bearing convention this framework rests on. Any operatio
 - **Detection and remediation are separate phases.** An audit pass produces findings. A remediation pass consumes findings. Mixing the two in one procedure breaks idempotency -- the audit must produce the same findings on rerun, regardless of which remediations have been applied in between.
 - **Rules live where they are owned.** Each rule's canonical definition (id, severity, summary, detail) lives in the SKILL.md `criteria:` block of the audit-skill that owns it. The framework registry references rule ids; it does not redefine them. A rule change touches one file, not two.
 - **Open under addition.** Primitives, compositions, audit-kinds, and rule bindings grow as needed. Each addition is a registry entry (in `audit-framework.yaml`) plus the rule definition in the owning SKILL.md; no framework-side refactor.
-- **Build only what we need today.** The framework supports exactly the audit-kinds registered in `audit-framework.yaml::audit_kinds`. Forward concerns are registry stubs, not implemented surfaces: planned audit-kinds and primitives under the YAML's `future:` key, planned rules under `future_rules:` -- nothing in either list is checked by any audit today.
+- **Build only what a registered audit-kind needs.** The framework supports exactly the audit-kinds registered in `audit-framework.yaml::audit_kinds`. Forward concerns are registry stubs, not implemented surfaces: planned audit-kinds and primitives under the YAML's `future:` key, planned rules under `future_rules:` -- no audit checks anything in either list.
 
 ## How the lanes use this framework
 
@@ -130,7 +130,7 @@ Operationalizes the **references-audit** audit-kind. The lane:
 1. Picks the **subject** from arguments (a path, a scope, or the default skills-corpus).
 2. Walks the subject performing **discovery**; toggles plugin / skill / directory rules per subtree.
 3. Runs the **scaffolding** (`references_audit.py`) to produce findings against the corpus-resolved skill pool.
-4. Each finding is a `(rule, subject_path, severity, message)` tuple. Severities are FAIL (broken hard-dep), JUDGMENT (none today), INFO (broken soft ref, name mismatch, shadowed skill).
+4. Each finding is a `(rule, subject_path, severity, message)` tuple. Severities are FAIL (broken hard-dep), JUDGMENT (no rule emits it), INFO (broken soft ref, name mismatch, shadowed skill).
 5. Classifies findings into its **taxonomy** (A renamed, B retired, ... K unclassified) and dispatches AUTO / DISCUSS / SPECIAL **buckets** in parallel.
 
 In framework terms: audit_references's subject is one of `directory | skill | plugin | project`; the primitive it parses is `md`; the rules per composition come from the audit-kind's bindings table in `audit-framework.yaml`. The lane's body documents the operational steps; the rule set is canonical in the YAML.
@@ -163,7 +163,7 @@ Operationalizes the **project-doc-audit** audit-kind. The lane:
 1. Picks one or more **subjects** of type `plain_md` -- standalone project documents (`Docs/`, `.claude/docs/`, `<subsystem>/docs/`, READMEs, design notes) that sit outside any skill's `references/` folder and outside the CLAUDE.md hierarchy.
 2. Runs the **scaffolding** (`discover.py`) to enumerate candidates and compute the mechanical signals (effective lines, approx tokens, inbound-citation count); the orphan signal is `inbound_citations == 0`.
 3. Applies the cohesion-principles `project_reference_md` role + `skill_maturation_pipeline` via agent-judgment lanes: Placement (graduate / fold / absorb), CRP (single reading task), ADP (discoverability + one-hop + no-back-reference), CCP (no skill-content duplication).
-4. Classifies findings into its **taxonomy** (A misclassified, B graduate, ... K unclassified, plus the mechanical FIX ids N-R) and assigns each a **disposition** (FIX / SERIOUS / IMPROVE / SILENT; K -> SPECIAL). This audit is NO LONGER blanket no-AUTO: the mechanical convention checks (N broken-link-with-target, O non-ASCII, P foreign-abs-path, Q line-drift, R stale-anchor) plus I dedup are FIX; placement/maturation ids stay IMPROVE.
+4. Classifies findings into its **taxonomy** (A misclassified, B graduate, ... K unclassified, plus the mechanical FIX ids N-R) and assigns each a **disposition** (FIX / SERIOUS / IMPROVE / SILENT; K -> SPECIAL). This audit is not blanket no-AUTO: the mechanical convention checks (N broken-link-with-target, O non-ASCII, P foreign-abs-path, Q line-drift, R stale-anchor) plus I dedup are FIX; placement/maturation ids stay IMPROVE.
 5. Renders a per-file COMPLIANT / NON-COMPLIANT verdict from the FAIL findings.
 
 In framework terms: the subject is `plain_md` over the `directory` / `project` compositions; the only mechanical step is `discover.py` (there is no separate evaluator binary -- the lanes do the judgment); rules come from the audit-kind's bindings table. Skill-attached `reference_doc` is audited transitively via `skill_md_audit`; `claude_md` via `claude_md_audit` -- this audit owns only the standalone project document.

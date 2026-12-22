@@ -21,7 +21,8 @@ Post-fold (md-domain, 2026-07-29) the content moved but the contract did not:
 - the per-artifact rule text is `references/standards/{skill,claude-md,project-doc}-standards.md`
   (taxonomy ids M_ / R_ / S_, deliberately un-unified);
 - the single shared prose statement of the carve-out -- the successor of the
-  per-member SKILL.md inline detect paths -- is `references/lanes/audit-lane.md`.
+  per-member SKILL.md inline detect paths -- is
+  `references/lanes/audit-lane-detect.md`.
 
 The intent is unchanged: keep the three lanes and the two detection paths
 (workflow lane + the shared inline procedure) from silently diverging.
@@ -38,7 +39,8 @@ CLAUDE_MD_DETECT = WORKFLOW / "claude-md-detect.js"
 SKILL_DETECT = WORKFLOW / "skill-detect.js"
 PROJECT_DOC_DETECT = WORKFLOW / "project-doc-detect.js"
 
-AUDIT_LANE = REFERENCES / "lanes" / "audit-lane.md"
+AUDIT_DETECT = REFERENCES / "lanes" / "audit-lane-detect.md"
+AUDIT_REVIEW_MODE = REFERENCES / "lanes" / "audit-lane-review-mode.md"
 SKILL_STANDARDS = REFERENCES / "standards" / "skill-standards.md"
 CLAUDE_MD_STANDARDS = REFERENCES / "standards" / "claude-md-standards.md"
 PROJECT_DOC_STANDARDS = REFERENCES / "standards" / "project-doc-standards.md"
@@ -123,7 +125,7 @@ class TestAncestorClauseIsExceptionAware:
 
 
 class TestSharedLaneProseMirrorsTheDetectLanes:
-    """audit-lane.md is the ONE inline (non-workflow) detect path after the fold.
+    """audit-lane-detect.md is the ONE inline (non-workflow) detect path after the fold.
 
     Pre-fold this carve-out was restated in each member SKILL.md's inline
     single-file path; the fold replaced those three copies with one shared
@@ -131,29 +133,29 @@ class TestSharedLaneProseMirrorsTheDetectLanes:
     """
 
     def test_shared_inline_path_has_exception_awareness(self):
-        text = _flat(AUDIT_LANE)
+        text = _flat(AUDIT_DETECT)
         assert "**Exception awareness** (applies to the ancestor check AND to the built-in" in text
         assert "do NOT flag that instance under either check" in text
         assert "when in doubt the check STILL fires" in text
 
     def test_shared_inline_path_states_scope_and_content_kind(self):
-        text = _flat(AUDIT_LANE)
+        text = _flat(AUDIT_DETECT)
         assert "declares a scoped exception covering the specific instance" in text
         assert "right file scope AND right content kind" in text
         assert "demote it to PASS/INFO and cite the verbatim exception quote + source path" in text
 
     def test_shared_inline_path_states_precedence(self):
-        text = _flat(AUDIT_LANE)
+        text = _flat(AUDIT_DETECT)
         assert "governs both checks so they never contradict" in text
 
     def test_shared_inline_path_keeps_verbatim_quote_posture(self):
-        text = _flat(AUDIT_LANE)
+        text = _flat(AUDIT_DETECT)
         assert "quotable VERBATIM from the ancestor" in text
         assert "No inferred or stretched exceptions" in text
 
     def test_ancestor_check_is_gated_on_supplied_paths(self):
         """Absent ancestors == today's behavior, in the prose as in the code."""
-        text = _read(AUDIT_LANE)
+        text = _read(AUDIT_DETECT)
         assert "when `ancestorClaudeMdPaths` is non-empty" in text
 
 
@@ -225,10 +227,10 @@ class TestReviewModeParityAcrossLanes:
             assert "attributable: false" in text
 
     def test_audit_lane_documents_review_mode(self):
-        text = _read(AUDIT_LANE)
+        text = _read(AUDIT_REVIEW_MODE)
         assert "## Review mode" in text
         assert "**Verdict is `DIFF-CLEAN`, not `COMPLIANT`.**" in text
         assert "### You materialize the pre-images; the workflow never does" in text
         # the threshold override, and the rejected flag combination
-        assert "**REVIEW MODE OVERRIDE: the threshold is 1.**" in text
+        assert "**REVIEW MODE OVERRIDE: the threshold is 1.**" in _read(AUDIT_DETECT)
         assert "Reject the combination rather than guessing." in text

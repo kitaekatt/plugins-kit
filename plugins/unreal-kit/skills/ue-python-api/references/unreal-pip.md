@@ -65,5 +65,4 @@ For the full bootstrapping architecture, see `references/script-bootstrap.md`.
 
 ## Platform note
 
-The current implementation uses `subprocess.STARTUPINFO` which is Windows-specific.
-This matches our current setup (Windows dev machine with UE Editor).
+unreal-pip calls `subprocess.STARTUPINFO` unconditionally and installs to a hardcoded `Win64` site-packages path (see `unreal_pip.py`), so it runs only on a Windows host with the UE Editor.

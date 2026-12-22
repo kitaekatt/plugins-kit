@@ -51,25 +51,31 @@ ties are ordered by the first location. Each row is one finding:
 its `group` list of `{path, start_line, end_line}` records, one per copy. The lane's entry under `lanes` records dryer's commit (`tool_commit`),
 the exact `argv`, the exit status, the run time and the lane `status`.
 
-A status of `no-comparable-source` means the selection held fewer than two
-files dryer reads, so a duplicate could not exist and the tool was not run;
-`report.md` names the extensions dryer ignores (`lanes[].detail.ignored_extensions`
-in `findings.json`). It is not the same as `ok` with zero findings. A status of `no-source-files` with zero findings means the selection
-held no file dryer reads. It is not an error; see the languages-read limit below
-for the usual cause.
+A status of `no-comparable-source` means fewer than two files in the plugin's
+language table were selected for dryer while at least one table-language file
+was selected for some lane, so the tool was not run. Files of languages outside
+the table do not count toward the two, so their duplication is not scanned in
+that case. `report.md` names the extensions dryer ignores
+(`lanes[].detail.ignored_extensions` in `findings.json`). It is not the same as
+`ok` with zero findings, and it is not an error; see the languages-read limit
+below for the usual cause. A status of `no-source-files` with zero findings is
+dryer's own report that it found no source file to analyze.
 
 ## Known limits
 
-- **Languages read.** dryer reads Python, TypeScript, JavaScript
-  (`.js .jsx .mjs .cjs`), GDScript (`.gd`) and C++ (`.cpp .cc .cxx .hpp .hh .h`).
+- **Languages read.** Of the plugin's language table, dryer reads Python,
+  TypeScript, JavaScript (`.js .jsx .mjs .cjs`), GDScript (`.gd`) and C++
+  (`.cpp .cc .cxx .hpp .hh .h`); outside that table it also compares Go
+  (`.go`), Java (`.java`), Rust (`.rs`) and Clojure
+  (`.clj .cljc .cljs .cljd .bb`).
   It skips test directories and test file names (listed in
-  configuring.md), and the coverage table counts those as skipped, not measured. It does not read the C++
+  `measured-files.md`, "Languages and extensions"), and the coverage table counts those as skipped, not measured. It does not read the C++
   extensions `.c++` and `.hxx`; `report.md` lists them as ignored. The first
   run of each grammar needs the parser bundle, which bootstrap pre-fetches.
 - **`.d.ts` declaration files, test files and test directories are
   skipped** by dryer itself, as are vendored and build directories; files in
   languages outside the plugin's table (Go, Java, Rust, Clojure) under a
-  source root are compared. Both lists are in `configuring.md`, "Languages
+  source root are compared. Both lists are in `measured-files.md`, "Languages
   and extensions".
 - **Deliberately vendored copies dominate the ranking.** A helper copied
   byte-for-byte into several packages on purpose shows up as a score-1.00 set
