@@ -2024,6 +2024,46 @@ class TestSnapshotMode:
         assert (root / ".claude" / "force.local.yaml").read_text(encoding="utf-8") == "tracked\n"
         assert not (root / "build").exists()  # only the two config dirs are copied
 
+    def test_ignored_files_with_long_paths_are_copied_and_the_tree_is_replaceable(
+        self, git_repo, capsys
+    ):
+        self._commit_base(git_repo, {".gitignore": ".local-data/\n", "a.txt": "base\n"})
+        snap = self._make_snapshot(git_repo, {"a.txt": "snap\n"})
+        live = git_repo.path
+
+        def fs(path):
+            return "\\\\?\\" + os.path.abspath(path) if os.name == "nt" else str(path)
+
+        # `near` fits under Windows MAX_PATH (260) live but not in the review
+        # tree; `deep` is over it already in the live checkout.
+        pad = 250 - len(str(live / ".local-data" / "x" / "f.txt"))
+        near = Path(".local-data") / ("n" * max(pad, 1)) / "f.txt"
+        deep = Path(".local-data") / ("d" * 100) / ("e" * 100) / ("f" * 100) / "f.txt"
+        try:
+            for rel in (near, deep):
+                os.makedirs(fs((live / rel).parent), exist_ok=True)
+                with open(fs(live / rel), "w", encoding="utf-8") as handle:
+                    handle.write("cfg\n")
+            os.chmod(fs(live / deep), 0o444)
+
+            # The second run has to remove the first run's tree.
+            for _ in range(2):
+                rc, bundle, err = self._review(capsys, "--snapshot", snap)
+
+                assert rc == 0, err
+                root = Path(bundle["snapshot"]["review_root"])
+                assert len(str(root / near)) > 260
+                for rel in (near, deep):
+                    with open(fs(root / rel), encoding="utf-8") as handle:
+                        assert handle.read() == "cfg\n"
+        finally:
+            for base in (live / ".local-data", self.bundle_root):
+                if os.path.exists(fs(base)):
+                    for parent, _, files in os.walk(fs(base)):
+                        for name in files:
+                            os.chmod(os.path.join(parent, name), 0o666)
+                    shutil.rmtree(fs(base))
+
     # -- argument handling -------------------------------------------------
 
     @pytest.mark.parametrize(

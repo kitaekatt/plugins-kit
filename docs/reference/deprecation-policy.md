@@ -57,6 +57,9 @@ the reference implementation:
   or deprecated name that no longer resolves fails; a removed name that resolves
   again fails; a deprecated entry past `remove_after` fails; a name exported in
   a module's `__all__` but absent from the listing fails.
+  Current limitation: the expiry check compares `remove_after` with the llm-kit
+  plugin version, but the entries hold `katsoft-llm-kit` package versions, so it
+  never fires for them.
 
 ## Author workflow
 

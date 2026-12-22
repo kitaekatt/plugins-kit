@@ -1553,7 +1553,7 @@ Project-level `<project>/.claude/bootstrap.json` -- project-specific requirement
 }
 ```
 
-The engine merges these layers before processing plugin `bootstrap.json` files (step 4). Layered configs set up the ecosystem (what marketplaces and plugins to use); plugin bootstrap.json files configure individual plugins.
+The engine merges these layers with each other and processes them before plugin `bootstrap.json` files (step 4), which are never merged with them. Layered configs set up the ecosystem (what marketplaces and plugins to use); plugin bootstrap.json files configure individual plugins.
 
 ### Migration from user-bootstrap.json
 

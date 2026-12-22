@@ -152,6 +152,7 @@ from typing import NoReturn, Optional
 # before importing bootstrap_lib below -- a no-op when already there. The guard
 # is the vendored, stdlib-only bootstrap_guard next to this script; importing it
 # can never itself trip the missing-bootstrap_lib failure.
+import long_paths  # noqa: E402
 from bootstrap_guard import data_dir, reexec_under_plugin_venv  # noqa: E402
 
 reexec_under_plugin_venv("git-kit")
@@ -1179,7 +1180,12 @@ def materialize_snapshot_tree(repo_root: Path, commit: str, bundle_dir: Path) ->
     tree_dir = bundle_dir / _SNAPSHOT_TREE_DIRNAME
     index_file = bundle_dir / _SNAPSHOT_INDEX_FILENAME
     if tree_dir.exists():
-        shutil.rmtree(tree_dir)
+        # The tree holds copied ignored config, which may be over Windows
+        # MAX_PATH or read-only.
+        if os.name == "nt":
+            long_paths.rmtree(tree_dir, windows=True)
+        else:
+            shutil.rmtree(tree_dir)
     index_file.unlink(missing_ok=True)
     env = {"GIT_INDEX_FILE": str(index_file), "GIT_LFS_SKIP_SMUDGE": "1"}
     try:
@@ -1207,10 +1213,12 @@ def copy_ignored_config(repo_root: Path, tree_root: Path) -> list[str]:
 
     Returns the repo-relative paths copied. A path the frozen tree already
     holds is never overwritten: the tree is the snapshot, and an ignored live
-    file at a tracked path is not part of it.
+    file at a tracked path is not part of it. Paths over Windows MAX_PATH are
+    listed (`core.longpaths`) and copied (extended-length form) like any other.
     """
     rc, out, err = run_git(
         [
+            "-c", "core.longpaths=true",
             "ls-files", "-z", "--others", "--ignored", "--exclude-standard",
             "--", *_SNAPSHOT_IGNORED_CONFIG_DIRS,
         ],
@@ -1222,12 +1230,14 @@ def copy_ignored_config(repo_root: Path, tree_root: Path) -> list[str]:
     for rel in out.split("\0"):
         if not rel:
             continue
-        src = repo_root / rel
-        dest = tree_root / rel
-        if os.path.lexists(dest) or not src.is_file():
+        src = str(repo_root / rel)
+        dest = str(tree_root / rel)
+        if os.name == "nt":
+            src, dest = long_paths.extended_path(src), long_paths.extended_path(dest)
+        if os.path.lexists(dest) or not os.path.isfile(src):
             continue
         try:
-            dest.parent.mkdir(parents=True, exist_ok=True)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
             shutil.copy2(src, dest)
         except OSError as e:
             raise ValueError(f"could not copy ignored config {rel!r} into the snapshot: {e}") from e

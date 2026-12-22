@@ -12,9 +12,16 @@ Should read when adding the launch's stream redirects: [codex-flag-catalog.md](c
 
 ## One way to launch
 
-Rule: launch every Codex unit through `scripts/dispatch.py`
-([codex-dispatch-cache.md](codex-dispatch-cache.md) "Dispatch cache"). Never write a `codex exec` command by hand. The command
-shapes in this file explain what dispatch.py runs; they are not a recipe.
+Rule: launch every Codex unit that orchestrate dispatches through `scripts/dispatch.py`
+([codex-dispatch-cache.md](codex-dispatch-cache.md) "Dispatch cache"). Never write a `codex exec` command by hand, outside the two
+exceptions below. The command shapes in this file explain what dispatch.py runs; they are not a recipe.
+
+Tools with their own launcher are outside this rule: skills-kit's md-domain
+lanes (`run_lane.py`) and llm-kit's Codex completion backend
+(`CodexCliBackend`). Two units need an option dispatch.py does not have, so
+write their command by hand: `-s danger-full-access` (only with the user's
+explicit sign-off for that unit) and a custom model provider
+([codex-custom-providers.md](codex-custom-providers.md)).
 
 Hand-written commands caused two failures on 2026-12-01. A unit run with
 `-s read-only` could not write SQLite temporary files. A unit launched
@@ -79,7 +86,9 @@ interruption.
 
 ## What the sandbox does and does not bound
 
-It is an INTEGRITY (write) and EXFILTRATION (network) boundary. It is NOT a
+It is an INTEGRITY (write) boundary. It bounds the network (exfiltration) only
+when network access is off; the launch above turns it on, so a unit that reads
+a secret can also send it. It is NOT a
 confidentiality boundary: there is no read restriction at any level. Under
 `-s read-only`, the most restrictive mode, codex read `~/.codex/config.toml`,
 far outside its `-C` root. Assume a codex unit can read anything the invoking

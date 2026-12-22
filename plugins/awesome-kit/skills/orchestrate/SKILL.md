@@ -425,7 +425,7 @@ technique_skill:
         - Parallel units editing the same files clobber each other -- but a shared-file conflict is a PARTITIONING problem before it is a scheduling one. Re-split the work by file ownership first (one owner per file, stated in each brief), and sequence only what genuinely remains. Reaching for sequencing first serialises work that had no real dependency.
         - A unit that correctly removes or relocates something can silently destroy the only signpost pointing at it -- a green result and a clean diff will not surface that; only the unit's own disclosure does.
         - >-
-          Launch Codex units only through `scripts/dispatch.py`, never a hand-written `codex exec`:
+          Launch Codex units only through `scripts/dispatch.py`, never a hand-written `codex exec` outside the exceptions in
           [references/codex-dispatch.md](references/codex-dispatch.md) "One way to launch".
           Its detail lives beside it.
           Should read when deciding whether a unit needs the Codex harness rather than a completions call: [references/codex-harness-fit.md](references/codex-harness-fit.md).
