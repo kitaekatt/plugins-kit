@@ -284,13 +284,16 @@ def test_live_claude_migration_scope(lifecycle, tmp_path, location: str) -> None
     path = legacy(obj, "live-safe")
     # A real process named claude exercises discovery without starting the harness.
     executable = tmp_path / ("claude.exe" if os.name == "nt" else "claude")
-    executable.symlink_to(sys.executable)
+    # A Windows venv python.exe only starts a second process; the base interpreter then needs its DLLs and home.
+    executable.symlink_to(sys._base_executable if os.name == "nt" else sys.executable)
+    env = {**os.environ, "PYTHONHOME": sys.base_prefix,
+           "PATH": sys.base_prefix + os.pathsep + os.environ["PATH"]} if os.name == "nt" else None
     cwd = path if location == "candidate" else obj.repo if location == "main" else tmp_path
     runtime = path / "runtime.log" if location == "open-file" else tmp_path / "runtime.log"
     child = subprocess.Popen([str(executable), "-c",
         "import sys, time; f = open(sys.argv[1], 'w'); print('ready', flush=True); time.sleep(120)", str(runtime),
         str(path) if location == "argument" else "unused"],
-        cwd=cwd, stdout=subprocess.PIPE, text=True)
+        cwd=cwd, stdout=subprocess.PIPE, text=True, env=env)
     try:
         assert child.stdout.readline().strip() == "ready"
         assert any(row["pid"] == child.pid for row in migration.claude_processes())
