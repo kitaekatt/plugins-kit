@@ -48,15 +48,6 @@ def claude_command(executable: str, command: str | None) -> bool:
 
 def claude_processes() -> list[dict[str, Any]]:
     """Inspect live process names and argv. A failed census refuses cutover."""
-    if os.name == "nt":
-        result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-            "@(Get-CimInstance Win32_Process | Select-Object ProcessId,Name,CommandLine) | ConvertTo-Json -Compress"],
-            capture_output=True, text=True, check=True, timeout=30)
-        rows = json.loads(result.stdout)
-        if not isinstance(rows, list):
-            raise ValueError("Claude process check returned an invalid process census")
-        return [{"pid": row["ProcessId"], "executable": row["Name"], "command": row.get("CommandLine") or ""}
-                for row in rows if claude_command(row["Name"], row.get("CommandLine") or "")]
     rows = procs.table()
     hidden = [row["pid"] for row in rows if row["command"] is None]
     if hidden:

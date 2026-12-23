@@ -133,21 +133,38 @@ def caller_chain(holder: dict[str, Any]) -> list[dict[str, Any]]:
 
 def descendant_processes(roots: Collection[int]) -> list[dict[str, Any]]:
     """Start identities of every process below ``roots``, at any depth."""
-    if os.name == "nt":
-        # Windows directory-use inspection is uncertain and blocks release anyway.
-        return []
     children: dict[int, list[int]] = {}
     for row in procs.table():
         children.setdefault(row["ppid"], []).append(row["pid"])
     found, queue = [], list(roots)
     while queue:
-        for pid in children.get(queue.pop(), []):
+        parent = queue.pop()
+        below = children.get(parent, [])
+        if os.name == "nt" and below:
+            below = _born_after(parent, below)
+        for pid in below:
             queue.append(pid)
             try:
                 found.append(process_identity(pid))
-            except ValueError:
+            except (ValueError, ProcessLookupError):
                 continue  # Exited after the listing; an unknown process is never excluded.
     return found
+
+
+def _born_after(parent: int, pids: list[int]) -> list[int]:
+    """The real children of ``parent``: Windows keeps a dead parent's pid, which a later process can reuse."""
+    kept = []
+    try:
+        started = int(process_identity(parent)["start"])
+    except (ValueError, ProcessLookupError):
+        return kept
+    for pid in pids:
+        try:
+            if int(process_identity(pid)["start"]) >= started:
+                kept.append(pid)
+        except (ValueError, ProcessLookupError):
+            continue
+    return kept
 
 
 def release_callers(holder: dict[str, Any]) -> list[dict[str, Any]]:
@@ -317,7 +334,25 @@ def path_processes(path: Path, *, pids: set[int] | None = None, exclude: Collect
             elif str(path) in row["command"]:
                 blockers.append(f"live process runtime {row['pid']}: {row['command']}")
         return blockers
+    if os.name == "nt":
+        return _windows_processes(path, pids, exclude)
     return ["uncertain process/runtime evidence: directory-use inspection is unavailable on this platform"]
+
+
+def _windows_processes(path: Path, pids: set[int] | None, exclude: Collection[int]) -> list[str]:
+    import worktree_windows as windows
+
+    rows = procs.table() if pids is None else []
+    try:
+        used = windows.users(path, {row["pid"] for row in rows} if pids is None else pids)
+    except OSError as exc:
+        return [f"uncertain process evidence: {exc}"]
+    blockers = [f"live process {pid}: {target}" for pid, target in used.items()
+                if pid not in exclude and (pids is None or pid in pids)]
+    named = os.path.normcase(path)
+    blockers.extend(f"live process runtime {row['pid']}: {row['command']}" for row in rows
+                    if row["pid"] not in exclude and named in os.path.normcase(row["command"]))
+    return blockers
 
 
 def outputs(path: Path, declared: list[str], rebuildable: Sequence[str] = ()) -> tuple[list[str], list[str]]:
@@ -326,11 +361,34 @@ def outputs(path: Path, declared: list[str], rebuildable: Sequence[str] = ()) ->
     if tracked:
         raise ValueError(f"rebuildable glob matches tracked data: {sorted(tracked)}")
     matched = rebuildable_matches(path, rebuildable)
-    reproducible, unique = [], []
+    links: dict[Path, Path | None] = {}
+    # Dicts keep the listing order and drop the repeats of a link that Git listed through.
+    reproducible: dict[str, None] = {}
+    unique: dict[str, None] = {}
     for name in ignored:
-        (reproducible if name in matched or links_outside(path, name)
-         or any(Path(name) == Path(p) or Path(name).is_relative_to(p) for p in declared) else unique).append(name)
-    return reproducible, unique
+        link = linked_parent(path, Path(name).parent, links)
+        entry = name if link is None else link.as_posix()
+        (reproducible if name in matched or links_outside(path, entry)
+         or any(Path(name) == Path(p) or Path(name).is_relative_to(p) for p in declared) else unique)[entry] = None
+    return list(reproducible), list(unique)
+
+
+def linked_parent(root: Path, folder: Path, seen: dict[Path, Path | None]) -> Path | None:
+    """The topmost link at or above ``folder``, relative to ``root``; ``seen`` caches the answers.
+
+    Git for Windows lists the files behind a junction as if they were in the
+    worktree. Removal deletes the link only, so the link is the entry that counts.
+    """
+    if folder == Path("."):
+        return None
+    if folder not in seen:
+        above = linked_parent(root, folder.parent, seen)
+        seen[folder] = above or (folder if is_link(root / folder) else None)
+    return seen[folder]
+
+
+def is_link(path: Path) -> bool:
+    return path.is_symlink() or path.is_junction()
 
 
 def links_outside(root: Path, name: str) -> bool:
@@ -340,7 +398,7 @@ def links_outside(root: Path, name: str) -> bool:
     holds no unique data. A dangling link counts by its non-strict target.
     """
     entry = root / name
-    if not (entry.is_symlink() or entry.is_junction()):
+    if not is_link(entry):
         return False
     return not entry.resolve(strict=False).is_relative_to(root.resolve(strict=True))
 
@@ -348,10 +406,10 @@ def links_outside(root: Path, name: str) -> bool:
 def output_path(root: Path, name: Path, *, resolve_target: bool = True) -> Path:
     """Refuse linked parents; contain selected links by their parent for unlink."""
     target = root / name
-    if any(parent.is_symlink() or parent.is_junction() for parent in target.parents if parent.is_relative_to(root)):
+    if any(is_link(parent) for parent in target.parents if parent.is_relative_to(root)):
         raise ValueError(f"Output path traverses a symlink or junction: {target}")
     if resolve_target:
-        linked = target.is_symlink()
+        linked = is_link(target)
         resolved = target.parent.resolve() if linked else target.resolve()
         if (not linked and resolved == root) or not resolved.is_relative_to(root):
             raise ValueError(f"Output path escapes the worktree: {target}")
@@ -379,7 +437,7 @@ def remove_outputs(path: Path, declared: list[str]) -> None:
         raise ValueError("Refusing to remove outputs from compacted stored evidence; recompute safety evidence first")
     if not declared:
         return
-    if any(parent.is_symlink() or parent.is_junction() for parent in (path, *path.parents)):
+    if any(is_link(parent) for parent in (path, *path.parents)):
         raise ValueError(f"Worktree path traverses a symlink or junction: {path}")
     root = path.resolve(strict=True)
     approved = {Path(relative_path(name)) for name in declared}
@@ -414,7 +472,7 @@ def remove_outputs(path: Path, declared: list[str]) -> None:
     matched = {Path(name) for name in result.stdout.split("\0") if name}
     for name in approved:
         target = root / name
-        if (target.is_symlink() or target.exists()) and name not in matched:
+        if (is_link(target) or target.exists()) and name not in matched:
             raise ValueError(f"Reproducible output is not ignored: {target}")
     selected: set[Path] = set()
     for name in sorted(matched - blocked, key=lambda p: (len(p.parts), p.as_posix())):
@@ -422,10 +480,10 @@ def remove_outputs(path: Path, declared: list[str]) -> None:
             selected.add(name)
     # Validate again at deletion, after collapsing; directories precede single files.
     targets = [output_path(root, name) for name in selected]
-    for target in sorted(targets, key=lambda p: (p.is_symlink() or not p.is_dir(), str(p))):
+    for target in sorted(targets, key=lambda p: (is_link(p) or not p.is_dir(), str(p))):
         output_path(root, target.relative_to(root))
-        if target.is_symlink() or target.is_file():
-            target.unlink()
+        if is_link(target) or target.is_file():
+            target.unlink()  # Deletes a junction or symlink itself, never its target.
         elif target.exists():
             remove_directory(target)
 

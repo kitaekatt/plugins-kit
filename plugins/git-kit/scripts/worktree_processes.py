@@ -1,8 +1,9 @@
-"""POSIX process facts: start time as ps lstart text, parent, argv, and the process census.
+"""Process facts: start time as ps lstart text, parent, argv, and the process census.
 
 macOS reads the kernel in-process (sysctl and libproc through ctypes): /bin/ps
 is setuid root, and a sandbox such as Codex's Seatbelt profile refuses to run
-it. Linux runs ps, which is not setuid. Windows is not served here.
+it. Linux runs ps, which is not setuid. On Windows only ``table`` is served,
+through CIM; its ``command`` is ``""`` for a process that this user cannot read.
 
 Each fact is the one ``ps`` prints: ``start`` is ``ps -o lstart=`` text,
 ``executable`` is ``ps -o comm=`` (argv[0] on macOS), ``command`` is
@@ -23,6 +24,7 @@ from __future__ import annotations
 import ctypes
 import errno
 import functools
+import json
 import os
 import subprocess
 import sys
@@ -67,6 +69,8 @@ def table() -> list[dict[str, Any]]:
             except ProcessLookupError:
                 continue  # Exited after the listing.
         return rows
+    if os.name == "nt":
+        return _windows_table()
     names = subprocess.run(["ps", "-axo", "pid=,ppid=,comm="], capture_output=True, text=True, check=True, timeout=15)
     commands = subprocess.run(["ps", "-axo", "pid=,args="], capture_output=True, text=True, check=True, timeout=15)
     by_pid = {}
@@ -82,6 +86,18 @@ def table() -> list[dict[str, Any]]:
         pid = int(fields[0])
         rows.append({"pid": pid, "ppid": int(fields[1]), "executable": fields[2], "command": by_pid.get(pid, "")})
     return rows
+
+
+def _windows_table() -> list[dict[str, Any]]:
+    result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+        "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+        "@(Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine) | ConvertTo-Json -Compress"],
+        capture_output=True, encoding="utf-8", errors="replace", check=True, timeout=30)
+    rows = json.loads(result.stdout)
+    if not isinstance(rows, list):
+        raise ValueError("The Windows process census is not a list")
+    return [{"pid": row["ProcessId"], "ppid": row["ParentProcessId"], "executable": row["Name"],
+             "command": row["CommandLine"] or ""} for row in rows]
 
 
 def _ps_field(pid: int, field: str, *, utc: bool = False) -> str:

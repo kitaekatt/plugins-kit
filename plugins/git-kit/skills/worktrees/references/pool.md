@@ -323,7 +323,8 @@ Only ignored files that match a glob count as reproducible.
 Unmatched ignored files remain unique data and block retirement.
 An ignored symlink or junction whose target resolves outside the worktree is reproducible:
 removal deletes the link and never its target. A link that resolves inside the
-worktree stays unique data.
+worktree stays unique data. Git for Windows lists the files behind a junction;
+the evidence names the junction instead.
 Untracked files still block retirement, even when a glob matches their names.
 This setting does not add setup commands or guarantee that setup rebuilds these outputs.
 
@@ -743,8 +744,11 @@ same-user command line that a sandbox hides is uncertain evidence: it blocks
 retirement and keeps a dead holder's claim.
 On Linux it reads `/proc` for processes owned by the current UID.
 Other users' processes are skipped. Unreadable same-user evidence blocks retirement.
-On Windows, directory-use inspection reports uncertain evidence and blocks
-automatic retirement. Claims and new builds remain available.
+On Windows it asks NTFS whether any handle is open at or below the worktree,
+which covers the processes of every user, and names each process that holds one.
+It also reads loaded modules and command lines, except those of processes that
+the current user cannot open. A failed or incomplete check is uncertain evidence
+and blocks retirement.
 
 ## Shared state and record schema
 
