@@ -31,10 +31,8 @@ PRACTICE = """## Needs
 A need is a gap in the experience that we close in small steps. Each one is a file in `docs/needs/`, says when it is met, and shows under "Open needs" in the instruction files where work can help it. Your own task comes first.
 
 - **Offer.** When your task and a need both win, tell the user what you would do and which check it closes. Start after a yes. When the user is away, offer it in your report.
-- **Make it smaller.** In the same change, take what is now met out of the need, and sync. When nothing is left and the user agrees, delete its file, and sync.
-- **Propose a need, rarely.** When you close one case and the problem behind it stays (the same report again, a workaround, a part left open), end your answer with one sentence that offers to record it as a need. At most one in a session, and follow how often this user wants to hear it. Create it after a yes.
-
-Create, change and sync with the skill `awesome-kit:create-need`."""
+- **Make it smaller.** In the same change, take what is now met out of the need's file, and sync (the command is in the file). When nothing is left and the user agrees, delete the file, and sync.
+- **Propose a need, rarely.** When you close one case and the problem behind it stays (the same report again, a workaround, a part left open), end your answer with one sentence that offers to record it as a need. At most one in a session, and follow how often this user wants to hear it. The user records it with `/awesome-kit:create-need`. Only the user starts that skill."""
 
 
 def nonempty(value):
