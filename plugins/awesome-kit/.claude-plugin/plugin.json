@@ -1,6 +1,6 @@
 {
   "name": "awesome-kit",
-  "version": "0.94.0",
+  "version": "0.94.1",
   "description": "Provides plugin-ecosystem, orchestrate, debug-context, verbose-updates, arewedone, and create-need skills for plugin browsing, delegated work, answering why-did-you questions from context, progress communication, auditing session work, and tracking gaps in the product experience.",
   "author": {
     "name": "Christina"

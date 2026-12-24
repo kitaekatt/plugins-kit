@@ -1,5 +1,6 @@
 # One need: docs/needs/<slug>.yaml. The file name is its id. Leave out `limits` when there are none.
 # "(reading)" at the end of a text means: an agent's reading, not the user's words.
+# After you change or delete a need, sync: "${BOOTSTRAP_PYTHON:?requires bootstrap >= 0.120.0}" "${AWESOME_KIT_ROOT:?run bootstrap run}/skills/create-need/scripts/needs.py" sync
 
 need: Players can tell two saved games apart        # what the person gets, 100 characters at most
 gap: The list shows only a number and a date        # what is missing today, 200 at most

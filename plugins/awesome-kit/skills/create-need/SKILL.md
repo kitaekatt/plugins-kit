@@ -1,8 +1,9 @@
 ---
 name: create-need
-description: "Use when the user names a need (a gap in the experience to close in steps), or to propose, shrink, sync or retire one. Do NOT use for rules, tasks or features."
+description: "Use when the user names a need (a gap in the experience to close in steps), or to change, shrink, sync or retire one. Do NOT use for rules, tasks or features."
 argument-hint: "<the need, in the user's words> | feedback <the user's words>"
 skill-type: technique-skill
+disable-model-invocation: true
 ---
 
 # create-need
@@ -22,8 +23,10 @@ area. So an agent meets a need while it does related work.
 ```yaml
 technique_skill:
   _schema_version: "1"
-  trigger_model: auto
+  trigger_model: user-only
   identity: Record satisfiable needs as data and keep them visible in the instruction files where work can close them.
+  # Only the user starts this skill (user, 2026-12-24: "The needs skill should be user invocable only").
+  # An agent that closes a part of a need edits the YAML and runs the sync command in the head of that file.
   scope:
     covers:
       - turning the user's words, or a problem that is not fully solved, into a need with a finish line
@@ -39,7 +42,7 @@ technique_skill:
       keywords: [need, goal, gap, improve the experience, finish line, propose a need, self-improve]
       goal: One need file that agents meet while they work in its area, so that a session can offer to close it, whole or in parts.
       preconditions:
-        - The user named the need, or said yes to your proposal. Propose rarely: when you close one case and the problem behind it stays. Follow how often this user wants proposals.
+        - The user started this skill. An agent that sees a gap offers it in one sentence, and the user starts the skill to record it.
       steps:
         - n: 1
           action: |
