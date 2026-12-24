@@ -25,7 +25,7 @@ technique_skill:
   _schema_version: "1"
   trigger_model: user-only
   identity: Record satisfiable needs as data and keep them visible in the instruction files where work can close them.
-  # Only the user starts this skill (user, 2026-12-24: "The needs skill should be user invocable only").
+  # Only the user starts this skill.
   # An agent that closes a part of a need edits the YAML and runs the sync command in the head of that file.
   scope:
     covers:
