@@ -5,6 +5,7 @@ are superseded by test_worktree_lifecycle.py's real-remote safety contracts.
 Run: uv run --extra dev pytest tests/git-kit/test_worktree_pool.py -q.
 """
 
+import os
 from pathlib import Path
 import pytest
 from test_worktrees import wt, manifest  # noqa: F401
@@ -75,3 +76,26 @@ def test_remote_namespace_collision_preserves_records(lifecycle):
     with pytest.raises(ValueError, match="collision"):
         obj.maintain()
     assert not (obj.namespace / "ready").exists()
+
+
+def test_blocking_lock_waits_until_a_slow_holder_ends(tmp_path) -> None:
+    """One removal holds claim.lock for over a minute; Windows LK_LOCK gives up after ten tries, a second apart."""
+    import subprocess
+    import sys
+    import time
+
+    lock = tmp_path / "claim.lock"
+    code = ("import sys, time; from pathlib import Path; from worktree_pool import _file_lock\n"
+            "with _file_lock(Path(sys.argv[1]), blocking=True):\n"
+            "    print('held', flush=True); time.sleep(12)")
+    scripts = str(Path(pool_mod.__file__).parent)
+    holder = subprocess.Popen([sys.executable, "-c", code, str(lock)], stdout=subprocess.PIPE, text=True,
+                              env={**os.environ, "PYTHONPATH": scripts})
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        started = time.monotonic()
+        with pool_mod._file_lock(lock, blocking=True) as held:
+            assert held and time.monotonic() - started > 10
+    finally:
+        holder.wait(timeout=30)
+        holder.stdout.close()

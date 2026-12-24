@@ -83,8 +83,15 @@ def _file_lock(path: Path, blocking: bool) -> Iterator[bool]:
         try:
             if os.name == "nt":
                 import msvcrt
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK, 1)
+                while True:
+                    handle.seek(0)
+                    try:
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                        break
+                    except OSError as exc:
+                        if not blocking or exc.errno != errno.EACCES:
+                            raise
+                        time.sleep(0.1)  # LK_LOCK gives up after ten seconds; a removal can hold the lock longer.
             else:
                 import fcntl
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
