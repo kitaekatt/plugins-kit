@@ -31,6 +31,8 @@ Also in the box, one line each:
   background and reconcile.
 - `arewedone` -- audit this agent's session work for completeness and close
   outstanding authorized work before reporting what remains.
+- `create-need` -- record gaps in the product experience as YAML and keep the
+  relevant instruction files in sync as needs shrink or are retired.
 
 ## Poster personalization
 

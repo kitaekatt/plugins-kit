@@ -1,0 +1,32 @@
+# One need: docs/needs/<slug>.yaml. The file name is its id. Leave out `limits` when there are none.
+# "(reading)" at the end of a text means: an agent's reading, not the user's words.
+
+need: Players can tell two saved games apart        # what the person gets, 100 characters at most
+gap: The list shows only a number and a date        # what is missing today, 200 at most
+met_when: a player finds the save they want without opening another one   # ends "The need is met when ...", 200 at most
+
+# What is still missing, 1 to 5. A check that is met is taken out.
+remaining:
+  - check: A player sees where in the story each save is
+    look: Open the list with saves from three chapters, and ask someone to pick the second chapter
+
+# Facts that show the gap, and pieces that a solution can start from, each with its source.
+today:
+  - Two of five testers loaded the wrong save (playtest, 3 March 2026)
+  - Each save already stores its chapter (src/saves/store.ts)
+
+# What each solution must respect, or the sign that it is time to start.
+limits:
+  - Saves from older versions stay readable
+
+# Ends "Look here when you ...", 160 at most.
+applies_when: change the save list, the save format or the loading screen
+
+# The instruction files that show this need.
+inject:
+  - src/saves/AGENTS.md
+
+source:
+  - who: Ana
+    date: 2026-03-04
+    words: "i keep loading the wrong save"
