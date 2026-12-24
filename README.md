@@ -82,7 +82,7 @@ rest declare it as a dependency, so installing any of them pulls it in.
 | **unreal-kit** | Automation | Unreal Engine automation -- Python asset API, MCP editor control, redirector cleanup. |
 | **hue-kit** | Automation | Philips Hue layered-scene framework -- bridge sync, YAML scenes, meta-group solver. |
 | **clean-code-kit** | Code review | Which code in a git repository is duplicated or most complex: runs pinned metric tools over a snapshot of the repository and writes a ranked findings report. |
-| **awesome-kit** | Utility | Cross-domain skills -- plugin-ecosystem, orchestrate, debug-context, verbose-updates, arewedone. |
+| **awesome-kit** | Utility | Cross-domain skills -- plugin-ecosystem, orchestrate, debug-context, verbose-updates, arewedone, create-need. |
 | **pdf-kit** | Utility | Convert an HTML file to a PDF via headless Chromium (`/html-pdf`). |
 | **llm-kit** | Utility | LLM access (key resolution, model registry, named OpenAI-compatible endpoints), durable agent jobs, and batch content pipelines. |
 | **claude-ui-kit** | Utility | Status line with context-window and rate-limit threshold colors, plus `/statusline`. |

@@ -739,6 +739,9 @@ _PYTHON_ALLOWLIST: dict[str, AllowlistEntry] = {
     "plugins/awesome-kit/skills/orchestrate/scripts/bootstrap_guard.py": AllowlistEntry(
         'for rel in (("Scripts", "python.exe"), ("bin", "python"), ("bin", "python3")):',
         _BOOTSTRAP_GUARD_REASON),
+    "plugins/awesome-kit/skills/create-need/scripts/bootstrap_guard.py": AllowlistEntry(
+        'for rel in (("Scripts", "python.exe"), ("bin", "python"), ("bin", "python3")):',
+        _BOOTSTRAP_GUARD_REASON),
     "plugins/task-kit/skills/task/scripts/bootstrap_guard.py": AllowlistEntry(
         'for rel in (("Scripts", "python.exe"), ("bin", "python"), ("bin", "python3")):',
         _BOOTSTRAP_GUARD_REASON),

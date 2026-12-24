@@ -33,6 +33,7 @@ import importlib.util
 import pytest
 
 import dispatch
+from bootstrap_guard import _REEXEC_GUARD_ENV
 
 
 def _real_model_resolution_available() -> bool:
@@ -971,7 +972,10 @@ def test_an_absent_llm_kit_is_refused_as_unprovisioned(tmp_path):
 def test_dispatched_session_runs_no_bootstrap_pass(tmp_path, monkeypatch, capsys):
     """A dispatched Codex session starts in a scratch directory; BOOTSTRAP_NO_PASS
     stops its bootstrap hook from provisioning that directory as a project."""
-    monkeypatch.delenv("BOOTSTRAP_NO_PASS", raising=False)
+    parent_env = dict(os.environ)
+    parent_env.pop("BOOTSTRAP_NO_PASS", None)
+    parent_env.update([(_REEXEC_GUARD_ENV, sys.executable)])
+    monkeypatch.setattr(os, "environ", parent_env)
     brief = _brief(tmp_path)
     calls: list[dict[str, object]] = []
 
@@ -984,6 +988,8 @@ def test_dispatched_session_runs_no_bootstrap_pass(tmp_path, monkeypatch, capsys
     assert dispatch.main(_run_args(tmp_path, brief, tmp_path / "cache")) == 0
     assert calls[0]["env"]["BOOTSTRAP_NO_PASS"] == "1"
     assert calls[0]["env"]["PATH"] == os.environ["PATH"]
+    assert _REEXEC_GUARD_ENV not in calls[0]["env"]
+    assert os.environ[_REEXEC_GUARD_ENV] == sys.executable
 
 
 def test_global_fallback_cache_is_resolved_through_symlinks(tmp_path, monkeypatch, capsys):

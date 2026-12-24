@@ -30,6 +30,7 @@ from typing import Any, Sequence
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bootstrap_guard import (  # noqa: E402
     EXIT_BOOTSTRAP_MISSING,
+    _REEXEC_GUARD_ENV,
     reexec_under_plugin_venv,
     require_bootstrap,
 )
@@ -803,6 +804,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     # its bootstrap hook from provisioning that directory as a project
     # (bootstrap's BOOTSTRAP_NO_PASS gate, session-bootstrap.sh).
     env = {**os.environ, "BOOTSTRAP_NO_PASS": "1"}
+    # The agent starts a new session with its own bootstrap re-exec.
+    env.pop(_REEXEC_GUARD_ENV, None)
     try:
         blocked = _preflight(run_argv, env, no_commit=args.no_commit)
     except PreflightError as exc:
