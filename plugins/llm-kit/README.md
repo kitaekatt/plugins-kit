@@ -124,6 +124,19 @@ Each effort menu is the measured menu of the exact model (the `luna` family stop
 project file, selection, effort, mode, path, contract or consent is wrong. Codex runs in package mode with no
 `bootstrap_lib`. Details: `references/llm-access.md` and `references/completion-seam-contract.md`.
 
+## Image generation
+
+A registry entry with `output: image` names an OpenAI-compatible image endpoint. Text calls refuse
+such an entry, and it cannot declare `routing`.
+
+```
+llm-kit image generate --model <entry> --prompt "<text>" --output picture.png --width 1024 --height 1024 --seed 7
+```
+
+Width and height are multiples of 16. The command checks the size of the returned PNG, writes the file in
+one step and prints one JSON line. The `output` and `seed_style` fields:
+[llm-kit-formats.md](https://github.com/kitaekatt/katsoft-libs/blob/dev/docs/reference/llm-kit-formats.md).
+
 ## Local model servers and the front door
 
 `scripts/frontdoor.sh` runs `llm-kit frontdoor`; it calls the sibling `bin/llm-kit`
